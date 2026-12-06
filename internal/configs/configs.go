@@ -17,8 +17,10 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
+	"gennix/internal/deploy"
 	"gennix/internal/nixos"
 	"gennix/internal/nixsrc"
 	"gennix/internal/workspace"
@@ -32,13 +34,15 @@ type Deploy struct {
 }
 
 type Config struct {
-	Name     string    `json:"-"`
-	Dir      string    `json:"-"`
-	From     string    `json:"from"`
-	Created  time.Time `json:"created"`
-	Deployed *Deploy   `json:"deployed,omitempty"`
-	MainRel  string    `json:"main,omitempty"` // main file relative to Dir, when not configuration.nix
-	Host     string    `json:"host,omitempty"` // flake: the nixosConfigurations entry
+	Name      string    `json:"-"`
+	Dir       string    `json:"-"`
+	From      string    `json:"from"`
+	Created   time.Time `json:"created"`
+	Deployed  *Deploy   `json:"deployed,omitempty"`
+	MainRel   string    `json:"main,omitempty"`      // main file relative to Dir, when not configuration.nix
+	Host      string    `json:"host,omitempty"`      // flake: the nixosConfigurations entry
+	Secrets   []string  `json:"-"`                   // at creation: secret-looking files kept out of the history
+	Untrusted string    `json:"untrusted,omitempty"` // adopted from here and not reviewed yet
 }
 
 // Main is the path of the configuration's main file.
@@ -55,8 +59,11 @@ type state struct {
 }
 
 type Store struct {
-	Root      string // e.g. ~/nixos
-	statePath string
+	Root string // e.g. ~/nixos
+	// KeepSelection: creating a configuration does not select it (the MCP
+	// server keeps its own selection, so an agent never changes yours)
+	KeepSelection bool
+	statePath     string
 }
 
 // Open opens the store in ~/nixos (override with GENNIX_HOME).
@@ -94,7 +101,24 @@ func (s *Store) save(st *state) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.statePath, append(b, '\n'), 0o644)
+	// atomically: a crash never leaves a half-written state file
+	tmp := s.statePath + ".gennix-tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.statePath)
+}
+
+// lock serialises changes to the state file between gennix processes (the
+// TUI, the command line and an agent's MCP server can run at once).
+func (s *Store) lock() func() {
+	os.MkdirAll(s.Root, 0o755)
+	f, err := os.OpenFile(filepath.Join(s.Root, ".gennix.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return func() {}
+	}
+	syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+	return func() { syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }
 }
 
 // List returns all configurations (directories with a configuration.nix) and
@@ -116,7 +140,7 @@ func (s *Store) List() ([]Config, string, error) {
 		}
 		c := Config{Name: e.Name(), Dir: dir}
 		if m, ok := st.Configs[e.Name()]; ok {
-			c.From, c.Created, c.Deployed, c.MainRel, c.Host = m.From, m.Created, m.Deployed, m.MainRel, m.Host
+			c.From, c.Created, c.Deployed, c.MainRel, c.Host, c.Untrusted = m.From, m.Created, m.Deployed, m.MainRel, m.Host, m.Untrusted
 		}
 		if _, err := os.Stat(c.Main()); err != nil {
 			continue
@@ -165,6 +189,7 @@ func (s *Store) Use(name string) error {
 	if _, err := s.Get(name); err != nil {
 		return err
 	}
+	defer s.lock()()
 	st, err := s.load()
 	if err != nil {
 		return err
@@ -176,7 +201,7 @@ func (s *Store) Use(name string) error {
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 func (s *Store) prepare(name string) (string, error) {
-	if err := workspace.EnsureRepo(s.Root, ".gennix.json"); err != nil {
+	if err := workspace.EnsureRepo(s.Root, ".gennix.json", ".gennix.lock", "*.gennix-tmp"); err != nil {
 		return "", err
 	}
 	if !nameRe.MatchString(name) {
@@ -190,12 +215,15 @@ func (s *Store) prepare(name string) (string, error) {
 }
 
 func (s *Store) register(name, from string) (Config, error) {
+	defer s.lock()()
 	st, err := s.load()
 	if err != nil {
 		return Config{}, err
 	}
 	st.Configs[name] = &Config{From: from, Created: time.Now()}
-	st.Current = name
+	if !s.KeepSelection {
+		st.Current = name
+	}
 	if err := s.save(st); err != nil {
 		return Config{}, err
 	}
@@ -211,11 +239,14 @@ func (s *Store) NewFromSystem(name string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if _, err := workspace.Init(systemDir(), dir, "Copy of the current system ("+systemDir()+")"); err != nil {
+	_, secrets, err := workspace.Init(systemDir(), dir, "Copy of the current system ("+systemDir()+")", true)
+	if err != nil {
 		os.RemoveAll(dir)
 		return Config{}, err
 	}
-	return s.register(name, "current system ("+systemDir()+")")
+	c, err := s.register(name, "current system ("+systemDir()+")")
+	c.Secrets = secrets
+	return c, err
 }
 
 // NewFrom creates a configuration as a copy of another one.
@@ -228,11 +259,20 @@ func (s *Store) NewFrom(name, other string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if _, err := workspace.Init(src.Dir, dir, "Copy of configuration "+other); err != nil {
+	_, secrets, err := workspace.Init(src.Dir, dir, "Copy of configuration "+other, false)
+	if err != nil {
 		os.RemoveAll(dir)
 		return Config{}, err
 	}
-	return s.register(name, "copy of "+other)
+	c, err := s.register(name, "copy of "+other)
+	c.Secrets = secrets
+	if err == nil && src.Untrusted != "" {
+		// a copy of code nobody reviewed is just as unreviewed
+		if err = s.SetUntrusted(name, src.Untrusted); err == nil {
+			c.Untrusted = src.Untrusted
+		}
+	}
+	return c, err
 }
 
 // NewClean creates a minimal configuration. It keeps this machine's
@@ -331,6 +371,7 @@ func releaseFromOSRelease() string {
 
 // MarkDeployed records that a configuration (at a version) was deployed.
 func (s *Store) MarkDeployed(name, version string) error {
+	defer s.lock()()
 	st, err := s.load()
 	if err != nil {
 		return err
@@ -344,23 +385,18 @@ func (s *Store) MarkDeployed(name, version string) error {
 	return s.save(st)
 }
 
-// Deployed returns the name of the configuration that was deployed last.
+// Deployed returns the name of the configuration that runs now, read from the
+// running system itself (right after a rollback or a boot-menu choice too).
 func (s *Store) Deployed() string {
-	list, _, _ := s.List()
-	var best string
-	var when time.Time
-	for _, c := range list {
-		if c.Deployed != nil && c.Deployed.When.After(when) {
-			best, when = c.Name, c.Deployed.When
-		}
-	}
-	return best
+	name, _ := deploy.RunningConfig()
+	return name
 }
 
 // NewFromSource creates a configuration from a copy of src (a directory, or a
 // single .nix file which becomes configuration.nix). mainRel is the main file
 // relative to the copy; host is the flake machine, if any.
 func (s *Store) NewFromSource(name, src, mainRel, host, from string) (Config, error) {
+	var secrets []string
 	dir, err := s.prepare(name)
 	if err != nil {
 		return Config{}, err
@@ -381,10 +417,12 @@ func (s *Store) NewFromSource(name, src, mainRel, host, from string) (Config, er
 		if err != nil {
 			return Config{}, err
 		}
-	} else if _, err := workspace.Init(src, dir, strings.ToUpper(from[:1])+from[1:]); err != nil {
+	} else if _, secrets, err = workspace.Init(src, dir, strings.ToUpper(from[:1])+from[1:], false); err != nil {
 		os.RemoveAll(dir)
 		return Config{}, err
 	}
+	unlock := s.lock()
+	defer unlock()
 	st, err := s.load()
 	if err != nil {
 		return Config{}, err
@@ -393,9 +431,29 @@ func (s *Store) NewFromSource(name, src, mainRel, host, from string) (Config, er
 		mainRel = ""
 	}
 	st.Configs[name] = &Config{From: from, Created: time.Now(), MainRel: mainRel, Host: host}
-	st.Current = name
+	if !s.KeepSelection {
+		st.Current = name
+	}
 	if err := s.save(st); err != nil {
 		return Config{}, err
 	}
-	return s.Get(name)
+	c, err := s.Get(name)
+	c.Secrets = secrets
+	return c, err
+}
+
+// SetUntrusted marks a configuration as adopted from src and not reviewed
+// yet (src == "": reviewed and trusted).
+func (s *Store) SetUntrusted(name, src string) error {
+	defer s.lock()()
+	st, err := s.load()
+	if err != nil {
+		return err
+	}
+	c, ok := st.Configs[name]
+	if !ok {
+		return fmt.Errorf("no configuration named %q", name)
+	}
+	c.Untrusted = src
+	return s.save(st)
 }

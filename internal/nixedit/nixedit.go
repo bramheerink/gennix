@@ -286,17 +286,28 @@ func insert(f *nixsrc.File, segs []string, val string) []byte {
 	}
 	if after >= 0 && !items[after].stateVer {
 		it := items[after]
+		if !ownLine(f.Src, it.start, it.end) { // e.g. a module on one line
+			return splice(f.Src, it.end, it.end, " "+line)
+		}
 		end := nixsrc.LineEnd(f.Src, it.end)
 		return splice(f.Src, end, end, "\n"+nixsrc.LineIndent(f.Src, it.start)+line)
 	}
 	if n := len(items); n > 0 && items[n-1].stateVer {
 		// before system.stateVersion and before the comment that explains it
 		it := items[n-1]
+		if !ownLine(f.Src, it.start, it.end) {
+			return splice(f.Src, it.start, it.start, line+" ")
+		}
 		ls := headingStart(f.Src, nixsrc.LineStart(f.Src, it.start))
 		ind := nixsrc.LineIndent(f.Src, it.start)
 		return splice(f.Src, ls, ls, ind+line+"\n")
 	}
 	return insertInBlock(f.Src, body, line)
+}
+
+// ownLine reports whether [start,end) stands on its own line(s).
+func ownLine(src []byte, start, end uint) bool {
+	return blank(src[nixsrc.LineStart(src, start):start]) && onlyComment(src[end:nixsrc.LineEnd(src, end)])
 }
 
 func insertInBlock(src []byte, blk nixsrc.Block, line string) []byte {

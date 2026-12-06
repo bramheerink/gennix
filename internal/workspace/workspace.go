@@ -15,7 +15,7 @@ import (
 	"fmt"
 	"gennix/internal/nixos"
 	"io"
-	"io/fs"
+
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,48 +32,6 @@ import (
 func DefaultDir() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, "nixos")
-}
-
-// Copy copies src to dir (which must be empty or not exist), skipping .git.
-func Copy(src, dir string) (copied []string, err error) {
-	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
-		return nil, fmt.Errorf("%s already exists and is not empty", dir)
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(src, p)
-		target := filepath.Join(dir, rel)
-		if d.IsDir() {
-			if d.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			return os.MkdirAll(target, 0o755)
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		in, err := os.Open(p)
-		if err != nil {
-			return fmt.Errorf("%s: %w", p, err)
-		}
-		defer in.Close()
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			return err
-		}
-		if _, err := io.Copy(out, in); err != nil {
-			out.Close()
-			return err
-		}
-		copied = append(copied, rel)
-		return out.Close()
-	})
-	return copied, err
 }
 
 // EnsureRepo makes root a git repository if it is not one yet. Machine-local
@@ -97,13 +55,18 @@ func EnsureRepo(root string, ignore ...string) error {
 }
 
 // Init copies src (e.g. /etc/nixos) into the configuration directory dir and
-// records it as the first version, with message msg.
-func Init(src, dir, msg string) ([]string, error) {
-	copied, err := Copy(src, dir)
+// records it as the first version, with message msg. Files that look like
+// secrets (private keys, …) are copied but kept out of the history; they are
+// returned in secrets so the caller can warn about them.
+func Init(src, dir, msg string, outside bool) (copied, secrets []string, err error) {
+	copied, err = Copy(src, dir, outside)
 	if err != nil {
-		return copied, err
+		return copied, nil, err
 	}
-	return copied, Commit(dir, msg)
+	if secrets, err = ignoreSecrets(dir); err != nil {
+		return copied, secrets, err
+	}
+	return copied, secrets, Commit(dir, msg)
 }
 
 // open finds the repository that contains dir and dir's path inside it.
@@ -235,14 +198,35 @@ func resolve(r *git.Repository, id string) (*object.Commit, error) {
 
 // Restore sets the configuration in dir back to version id and records that as
 // a new version (so a restore can itself be undone).
-func Restore(dir, id string) (string, error) {
+//
+// Only versions from this configuration's own history are accepted, and only
+// ones that contain its main file (mainRel, relative to dir): a restore can
+// never wipe a configuration.
+func Restore(dir, id, mainRel string) (string, error) {
 	r, root, prefix, err := open(dir)
 	if err != nil {
+		return "", err
+	}
+	if err := Clean(dir); err != nil {
 		return "", err
 	}
 	target, err := resolve(r, id)
 	if err != nil {
 		return "", err
+	}
+	own, err := History(dir, 1<<30)
+	if err != nil {
+		return "", err
+	}
+	mine := false
+	for _, v := range own {
+		mine = mine || v.hash == target.Hash
+	}
+	if !mine {
+		return "", fmt.Errorf("version %q is not in the history of this configuration (see: gennix history)", id)
+	}
+	if !hasFile(target, prefix, mainRel) {
+		return "", fmt.Errorf("version %q does not contain %s, so restoring it would leave no configuration; pick a later version", id, mainRel)
 	}
 	if err := restoreTree(r, root, prefix, target); err != nil {
 		return "", err
@@ -252,33 +236,43 @@ func Restore(dir, id string) (string, error) {
 }
 
 // Undo returns the configuration to its state before its latest version.
-func Undo(dir string) (string, error) {
+//
+// Undos in a row walk further back: the first undoes the latest change, the
+// next one the change before it, and so on (an undo is itself a version, so
+// it can be restored like any other).
+func Undo(dir, mainRel string) (string, error) {
 	r, root, prefix, err := open(dir)
 	if err != nil {
 		return "", err
 	}
-	vs, err := History(dir, 1)
+	if err := Clean(dir); err != nil {
+		return "", err
+	}
+	vs, err := History(dir, 1<<30)
 	if err != nil {
 		return "", err
 	}
-	if len(vs) == 0 {
+	k := 0 // undos in a row at the top
+	for k < len(vs) && strings.HasPrefix(vs[k].Message, "Undo: ") {
+		k++
+	}
+	undo, target := 2*k, 2*k+1 // the change to undo, and the version before it
+	if undo >= len(vs) {
 		return "", fmt.Errorf("nothing to undo yet")
 	}
-	last, err := r.CommitObject(vs[0].hash)
-	if err != nil {
+	var before *object.Commit
+	if target < len(vs) {
+		if before, err = r.CommitObject(vs[target].hash); err != nil {
+			return "", err
+		}
+	}
+	if before == nil || !hasFile(before, prefix, mainRel) {
+		return "", fmt.Errorf("this is the first version of the configuration; there is nothing before it to go back to")
+	}
+	if err := restoreTree(r, root, prefix, before); err != nil {
 		return "", err
 	}
-	if last.NumParents() == 0 {
-		return "", fmt.Errorf("nothing to undo yet")
-	}
-	parent, err := last.Parent(0)
-	if err != nil {
-		return "", err
-	}
-	if err := restoreTree(r, root, prefix, parent); err != nil {
-		return "", err
-	}
-	return vs[0].Message, Commit(dir, "Undo: "+vs[0].Message)
+	return vs[undo].Message, Commit(dir, "Undo: "+vs[undo].Message)
 }
 
 // restoreTree makes the files below prefix match target's tree.
@@ -390,6 +384,9 @@ func VMDir() string {
 // BuildVM builds the VM (no root needed) and returns the path of its start
 // script. progress receives Nix's build output.
 func BuildVM(ctx context.Context, t nixos.Target, progress io.Writer) (string, error) {
+	if err := t.Allowed(); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(VMDir(), 0o755); err != nil {
 		return "", err
 	}

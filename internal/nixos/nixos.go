@@ -43,6 +43,9 @@ type Option struct {
 }
 
 func run(ctx context.Context, t Target, args ...string) ([]byte, error) {
+	if err := t.Allowed(); err != nil {
+		return nil, err
+	}
 	args = append(args, t.Args()...)
 	cmd := exec.CommandContext(ctx, "nix-instantiate", args...)
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")

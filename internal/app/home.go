@@ -175,6 +175,10 @@ func (a *App) HomeInit(ctx context.Context, userName string) (string, error) {
 		return "", a.explainErr(ctx, err)
 	}
 	branch := "release-" + release
+	// unstable (nixos-unstable, version suffix "pre…") has no release branch yet
+	if suffix, err := evalString(ctx, t, "{ sys }: sys.pkgs.lib.trivial.versionSuffix"); err == nil && strings.HasPrefix(strings.TrimPrefix(suffix, "."), "pre") {
+		branch = "master"
+	}
 
 	// remember everything we touch, to roll back
 	saved := map[string][]byte{}

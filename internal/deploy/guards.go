@@ -124,6 +124,9 @@ func Guards(f *Facts, currentStateVersion string) []Finding {
 			} else {
 				add(Risky, "%q would no longer be an administrator (not in wheel, or sudo/doas disabled): you could not fix things afterwards", name)
 			}
+			if !f.Sudo {
+				add(Block, "sudo is disabled in this configuration, but gennix needs sudo to keep a deploy (and to deploy again later); it would always switch back")
+			}
 		}
 	}
 	for n, u := range f.Users {
@@ -281,4 +284,13 @@ func lastLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// RunningStateVersion is the stateVersion of the running system: recorded in
+// it when gennix built it, else read from /etc/nixos (may be stale or empty).
+func RunningStateVersion() string {
+	if v := readTrim("/run/current-system/gennix-state-version"); v != "" {
+		return v
+	}
+	return CurrentStateVersion(nixos.ConfigPath())
 }

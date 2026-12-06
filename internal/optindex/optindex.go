@@ -371,6 +371,39 @@ var advancedPrefixes = []string{
 	"security.wrappers", "nix.settings.", "nix.package", "systemd.", "networking.interfaces.",
 	"networking.useNetworkd", "nixpkgs.hostPlatform", "nixpkgs.system", "nixpkgs.overlays",
 	"hardware.enableAllFirmware", "powerManagement.resumeCommands", "zramSwap.",
+	// security: who can log in or run things as root, and what is exposed
+	"security.", "environment.etc", "services.cron.", "networking.firewall.enable", "services.openssh.settings.",
+	"services.getty.autologin", "services.displayManager.autoLogin", "nix.extraOptions",
+	"services.openssh.extraConfig", "services.openssh.authorizedKeysCommand", "networking.firewall.extraCommands",
+	"networking.firewall.extraStopCommands", "networking.nftables.ruleset", "services.udev.extraRules",
+	"environment.shellInit", "environment.loginShellInit", "environment.interactiveShellInit",
+	"programs.bash.shellInit", "programs.bash.loginShellInit", "programs.bash.interactiveShellInit",
+	"programs.zsh.shellInit", "programs.zsh.loginShellInit",
+}
+
+// advancedParts are option name parts that make an option Advanced wherever
+// they appear (e.g. users.users.<name>.openssh.authorizedKeys.keys).
+var advancedParts = []string{".openssh.authorizedKeys", ".password", ".initialPassword", ".hashedPassword", ".initialHashedPassword", ".hashedPasswordFile", ".passwordFile"}
+
+// AdvancedWhy explains, for some Advanced options, more than the general risk.
+func (o Option) AdvancedWhy() string {
+	switch {
+	case strings.HasSuffix(o.Name, ".password") || strings.HasSuffix(o.Name, ".initialPassword"):
+		return "a password written here is stored in plain text, in the version history and in the world-readable Nix store; use hashedPassword (make one with: mkpasswd) or passwd"
+	case strings.Contains(o.Name, ".openssh.authorizedKeys"):
+		return "every key listed here can log in as that user over SSH"
+	case strings.HasPrefix(o.Name, "security.") || strings.HasPrefix(o.Name, "services.openssh.settings."):
+		return "it decides who can log in or become root"
+	case strings.HasPrefix(o.Name, "environment.etc") || strings.HasPrefix(o.Name, "services.cron."):
+		return "it can change any system file or run commands as root"
+	case strings.HasPrefix(o.Name, "nix."):
+		return "it changes how Nix builds as root (hooks, trusted users, sandbox)"
+	case strings.Contains(o.Name, "extraRules") || strings.Contains(o.Name, "extraCommands") || strings.Contains(o.Name, "extraConfig") || strings.Contains(o.Name, "ShellInit") || strings.HasSuffix(o.Name, "ruleset"):
+		return "it runs or configures code as root for every login or packet"
+	case o.Name == "networking.firewall.enable":
+		return "turning the firewall off exposes every listening service to the network"
+	}
+	return "a wrong value can make the machine unbootable or lock you out"
 }
 
 // Advanced reports whether the option belongs to the Advanced section.
@@ -383,5 +416,30 @@ func (o Option) Advanced() bool {
 			return true
 		}
 	}
+	for _, p := range advancedParts {
+		if strings.Contains(o.Name, p+".") || strings.HasSuffix(o.Name, p) {
+			return true
+		}
+	}
 	return false
+}
+
+// LookupParent finds the nearest enclosing option of name whose value is an
+// attribute set or submodule that the catalogue does not describe further
+// (e.g. programs.dconf.profiles for programs.dconf.profiles.user.databases).
+// Settings below it exist, but only NixOS itself can check them.
+func (ix *Index) LookupParent(name string) (Option, bool) {
+	segs := strings.Split(name, ".")
+	for n := len(segs) - 1; n >= 2; n-- {
+		o, ok := ix.Lookup(strings.Join(segs[:n], "."))
+		if !ok {
+			continue
+		}
+		t := o.Type
+		if strings.Contains(t, "attribute set of") || strings.Contains(t, "submodule") {
+			return o, true
+		}
+		return Option{}, false // a plain value: nothing can be below it
+	}
+	return Option{}, false
 }

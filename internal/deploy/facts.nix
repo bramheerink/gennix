@@ -50,7 +50,7 @@ in
     isContainer = cfg.boot.isContainer;
   };
   mutableUsers = cfg.users.mutableUsers;
-  sudo = cfg.security.sudo.enable;
+  sudo = cfg.security.sudo.enable || (cfg.security.sudo-rs.enable or false);
   doas = cfg.security.doas.enable;
   users = lib.mapAttrs (_: u: {
     groups = u.extraGroups;

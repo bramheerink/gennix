@@ -42,6 +42,7 @@ type App struct {
 	// ~/nixos/<name>/configuration.nix. ConfigName is its display name.
 	SystemConfig string
 	ConfigName   string
+	Untrusted    string // the configuration was adopted from here and not reviewed: nothing evaluates it
 	// DryRun: only show what would change, write nothing.
 	DryRun bool
 	// Advanced allows changing options that can lock you out or stop the machine from booting.
@@ -249,6 +250,18 @@ func (a *App) Check(ctx context.Context, c Change) error {
 	}
 	o, ok := ox.Lookup(c.Option)
 	if !ok {
+		if p, ok := ox.LookupParent(c.Option); ok {
+			// below an attribute set the catalogue does not describe: NixOS
+			// checks it in the full evaluation that follows every change
+			if self := (optindex.Option{Name: c.Option}); (self.Advanced() || p.Advanced()) && !a.Advanced {
+				why := self.AdvancedWhy()
+				if !self.Advanced() {
+					why = p.AdvancedWhy()
+				}
+				return fmt.Errorf("%s is an Advanced setting: %s. Change it with --advanced", c.Option, why)
+			}
+			return nil
+		}
 		if d, ok := a.deprecated(ctx, c.Option); ok {
 			return fmt.Errorf("%s", d.Explain())
 		}
@@ -257,9 +270,12 @@ func (a *App) Check(ctx context.Context, c Change) error {
 		}
 		return fmt.Errorf("%q is not a known %s option; search with: gennix option search <words>", c.Option, a.layerName())
 	}
+	if g := adminGroups(c); g != "" && !a.Advanced {
+		return fmt.Errorf("%s: the group %s gives root rights. Add it with --advanced", c.Option, g)
+	}
 	if o.Advanced() && !a.Advanced {
-		return fmt.Errorf("%s is an Advanced setting: a wrong value can make the machine unbootable or lock you out. "+
-			"Change it with --advanced (and try the result with gennix vm before deploying)", c.Option)
+		return fmt.Errorf("%s is an Advanced setting: %s. "+
+			"Change it with --advanced (and try the result with gennix vm before deploying)", c.Option, o.AdvancedWhy())
 	}
 	return o.Validate(c.Value)
 }
@@ -357,13 +373,15 @@ func restore(orig map[string][]byte) {
 // Preview applies the changes to a temporary copy of the configuration and
 // returns the combined diff. Fast: nothing is evaluated.
 func (a *App) Preview(ctx context.Context, changes []Change) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	tmp, err := os.MkdirTemp("", "gennix-preview-")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(tmp)
 	work := filepath.Join(tmp, "w")
-	if _, err := workspace.Copy(a.Dir(), work); err != nil {
+	if _, err := workspace.Copy(a.Dir(), work, false); err != nil {
 		return "", err
 	}
 	orig, summaries, notes, _, err := applyAll(ctx, a, filepath.Join(work, filepath.Base(a.editRoot())), work, changes)
@@ -468,6 +486,9 @@ func (a *App) writable() error {
 	if a.SystemConfig == "" {
 		return errNoConfig
 	}
+	if err := (nixos.Target{Untrusted: a.Untrusted}).Allowed(); err != nil {
+		return err
+	}
 	if a.Home && !a.HasHome() {
 		return fmt.Errorf("Home Manager is not set up for configuration %s; set it up with: gennix home init", a.ConfigName)
 	}
@@ -475,7 +496,92 @@ func (a *App) writable() error {
 	if err != nil {
 		return fmt.Errorf("configuration %s (%s) cannot be changed here; create your own with: gennix new <name>", a.ConfigName, a.SystemConfig)
 	}
-	return f.Close()
+	f.Close()
+	if a.ConfigName == "system" {
+		return nil
+	}
+	// every change starts from a saved version, so a version holds exactly
+	// one change and undo never takes your own edits with it
+	return workspace.Clean(a.Dir())
+}
+
+// mainRel is the main file relative to the configuration directory.
+func (a *App) mainRel() string {
+	rel, err := filepath.Rel(a.Dir(), a.SystemConfig)
+	if err != nil {
+		return filepath.Base(a.SystemConfig)
+	}
+	return rel
+}
+
+// Save records your own edits to the configuration's files as a version,
+// after checking that the configuration still works.
+func (a *App) Save(ctx context.Context, msg string) (string, error) {
+	if a.SystemConfig == "" {
+		return "", errNoConfig
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	dirty, err := workspace.Dirty(a.Dir())
+	if err != nil {
+		return "", err
+	}
+	if len(dirty) == 0 {
+		return "Nothing to save: every file matches the latest version.\n", nil
+	}
+	res, err := nixos.Check(ctx, a.Target(ctx), a.userPaths())
+	if err == nil {
+		err = res.Err()
+	}
+	if err != nil {
+		return "", fmt.Errorf("not saved: with these edits the configuration does not work:\n%v\nFix them, or throw them away with: gennix discard", a.explainErr(ctx, err))
+	}
+	if msg == "" {
+		msg = "Own edits: " + strings.Join(dirty, ", ")
+	}
+	secrets, err := workspace.Save(a.Dir(), msg)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "✓ verified and saved as version %s: %s\n", workspace.Head(a.Dir()), strings.Join(dirty, ", "))
+	b.WriteString(SecretsNote(secrets))
+	return b.String(), nil
+}
+
+// Discard throws away unsaved edits (files get their saved content back).
+func (a *App) Discard() (string, error) {
+	if a.SystemConfig == "" {
+		return "", errNoConfig
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	restored, untracked, err := workspace.Discard(a.Dir())
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	if len(restored) == 0 {
+		b.WriteString("No unsaved changes to saved files.\n")
+	} else {
+		fmt.Fprintf(&b, "✓ back to the saved version: %s\n", strings.Join(restored, ", "))
+	}
+	if len(untracked) > 0 {
+		fmt.Fprintf(&b, "New files were left alone (delete them yourself if you do not want them, or save them): %s\n", strings.Join(untracked, ", "))
+	}
+	return b.String(), nil
+}
+
+// SecretsNote explains secret-looking files that were kept out of the history.
+func SecretsNote(secrets []string) string {
+	if len(secrets) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("! These look like secrets (private keys, passwords): %s\n"+
+		"  They stay in the folder but are NOT saved in the version history (or on GitHub).\n"+
+		"  Note: a secret the configuration refers to as a path is copied into the world-readable\n"+
+		"  Nix store when you deploy; keep secrets outside the configuration (e.g. /run/keys or sops-nix).\n",
+		strings.Join(secrets, ", "))
 }
 
 // Convenience wrappers for a single change.
@@ -541,7 +647,7 @@ func (a *App) Undo(ctx context.Context) (string, error) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	what, err := workspace.Undo(a.Dir())
+	what, err := workspace.Undo(a.Dir(), a.mainRel())
 	if err != nil {
 		return "", err
 	}
@@ -554,7 +660,7 @@ func (a *App) Restore(ctx context.Context, id string) (string, error) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	what, err := workspace.Restore(a.Dir(), id)
+	what, err := workspace.Restore(a.Dir(), id, a.mainRel())
 	if err != nil {
 		return "", err
 	}
@@ -1212,10 +1318,14 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 	if a.SystemConfig == "" {
 		return t
 	}
+	t.Untrusted = a.Untrusted
 	if _, err := os.Stat(filepath.Join(a.Dir(), "flake.nix")); err != nil {
 		return t
 	}
 	t.Kind, t.Flake, t.Host = "flake", workspace.FlakeRef(a.Dir()), a.Host
+	if t.Untrusted != "" {
+		return t // not even its machine list is evaluated
+	}
 	if t.Host == "" {
 		if hosts, err := nixos.FlakeHosts(ctx, t.Flake); err == nil && len(hosts) > 0 {
 			t.Host = hosts[0]
@@ -1229,4 +1339,20 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 		}
 	}
 	return t
+}
+
+// adminGroups names a group in an extraGroups value that amounts to root
+// (wheel, or control over containers/VMs that can mount the host).
+func adminGroups(c Change) string {
+	if !strings.HasSuffix(c.Option, ".extraGroups") {
+		return ""
+	}
+	list, _ := c.Value.([]any)
+	for _, v := range list {
+		switch s, _ := v.(string); s {
+		case "wheel", "docker", "lxd", "incus-admin", "libvirtd", "podman", "root", "sudo", "adm":
+			return s
+		}
+	}
+	return ""
 }

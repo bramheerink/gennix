@@ -152,7 +152,7 @@ type Model struct {
 	hostChoices []string
 	hostCursor  int
 	adopted     string
-	promptKind  string // "source" or "adoptname" while the edit field asks for one
+	promptKind  string // "source", "adoptname" or "trust" while the edit field asks for one
 
 	// Advanced settings are hidden unless switched on (key a)
 	advanced bool
@@ -569,6 +569,17 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		} else {
 			m.setStatus(stDim, "Advanced settings hidden")
 		}
+	case "T":
+		if m.a.Untrusted == "" {
+			m.setStatus(stDim, "This configuration does not need a review (only adopted ones do)")
+			return nil
+		}
+		m.promptKind = "trust"
+		m.editing = true
+		m.input.Placeholder = "yes"
+		m.input.SetValue("")
+		m.input.Focus()
+		return nil
 	case "I":
 		if m.a.SystemConfig == "" {
 			m.setStatus(stWarn, "Pick or create a configuration first (C)")
@@ -588,7 +599,7 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 			m.setStatus(stWarn, "Apply (s) or discard (r) your pending changes before switching between System and Home")
 			return nil
 		}
-		m.a.Home = !m.a.Home
+		m.a.SetHome(!m.a.Home)
 		m.stack, m.nav, m.wins = nil, nav{view: vCats}, nil
 		m.ox = nil
 		m.reloadConfig()
@@ -637,13 +648,23 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 			return m.a.Undo(ctx)
 		})
 	case "R":
-		return m.run("Refreshing the catalogues from channels.nixos.org…", false, false, func(ctx context.Context) (string, error) {
-			s, err := m.a.Refresh(ctx)
-			if err == nil {
-				m.ox, _ = m.a.Options(ctx)
-				m.ix, _ = m.a.Index(ctx)
+		if m.busy != "" {
+			return nil
+		}
+		// the model is only changed by the loadedMsg, on the UI goroutine
+		m.busy, m.busyStart = "Refreshing the catalogues from channels.nixos.org…", time.Now()
+		a := m.a
+		return tea.Batch(spinTick(), func() tea.Msg {
+			ctx := context.Background()
+			if _, err := a.Refresh(ctx); err != nil {
+				return loadedMsg{err: err}
 			}
-			return s, err
+			ox, err := a.Options(ctx)
+			if err != nil {
+				return loadedMsg{err: err}
+			}
+			ix, err := a.Index(ctx)
+			return loadedMsg{ox: ox, ix: ix, err: err}
 		})
 	case "V", "A":
 		if m.pendingCount() > 0 {
@@ -808,7 +829,7 @@ func (m *Model) startEdit(o optindex.Option) {
 
 // switchTo makes c the configuration the TUI works on and goes to the categories.
 func (m *Model) switchTo(c configs.Config) {
-	m.a.SystemConfig, m.a.ConfigName, m.a.Root, m.a.Host = c.Main(), c.Name, c.Dir, c.Host
+	m.a.Select(c)
 	m.result, m.preview, m.previewErr = "", "", ""
 	m.stack = nil
 	m.nav = nav{view: vCats}
@@ -853,6 +874,13 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 			}
 			if k == "source" {
 				return m.startInspect(val, "")
+			}
+			if k == "trust" {
+				if strings.ToLower(val) != "yes" {
+					m.setStatus(stDim, "Not allowed; nothing was evaluated")
+					return nil
+				}
+				return m.run("Allowed; checking it on this machine…", true, false, func(ctx context.Context) (string, error) { return m.a.Trust(ctx, m.store) })
 			}
 			return m.startAdopt(val)
 		}

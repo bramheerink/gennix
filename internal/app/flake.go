@@ -312,7 +312,11 @@ func (a *App) FlakeUpdate(ctx context.Context) (string, error) {
 			err = res.Err()
 		}
 		e := a.explainErr(ctx, err)
-		os.WriteFile(lockPath, old, 0o644)
+		if old == nil {
+			os.Remove(lockPath)
+		} else {
+			os.WriteFile(lockPath, old, 0o644)
+		}
 		return "", fmt.Errorf("with the updated inputs the configuration does not evaluate, so the update was undone:\n%v", e)
 	}
 	if err := workspace.Commit(a.Dir(), "Update flake inputs"); err != nil {

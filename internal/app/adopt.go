@@ -21,7 +21,12 @@ import (
 // directory, a .nix file, github:owner/repo or a git URL) and makes it fit
 // this machine: this machine's hardware settings, host name and
 // system.stateVersion, and your own user. The running system does not change.
-func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host string) (string, error) {
+//
+// Unless trust is set (a person who has just read what it does, in the TUI),
+// the copy is marked as not reviewed and nothing evaluates its code until a
+// person allows it with Trust: evaluating Nix code can read files on this
+// machine and send them anywhere.
+func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host string, trust bool) (string, error) {
 	dir, label, err := resolveSource(ctx, src)
 	if err != nil {
 		return "", err
@@ -49,7 +54,13 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 	if err != nil {
 		return "", err
 	}
-	a.SystemConfig, a.ConfigName, a.Root, a.Host, a.opts, a.withOwn, a.ownFor = c.Main(), c.Name, c.Dir, c.Host, nil, nil, ""
+	if !trust {
+		if err := store.SetUntrusted(c.Name, label); err != nil {
+			return "", err
+		}
+		c.Untrusted = label
+	}
+	a.Select(c)
 
 	var done, notes []string
 	write := func(what string, f func() (*nixedit.Plan, error)) {
@@ -97,7 +108,7 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 	if me, err := os.Hostname(); err == nil {
 		write("set the host name to this machine's ("+me+")", func() (*nixedit.Plan, error) { return nixedit.Set(a.SystemConfig, "networking.hostName", me) })
 	}
-	if sv := deploy.CurrentStateVersion(nixos.ConfigPath()); sv != "" {
+	if sv := deploy.RunningStateVersion(); sv != "" {
 		write("keep this machine's system.stateVersion ("+sv+")", func() (*nixedit.Plan, error) { return nixedit.Set(a.SystemConfig, "system.stateVersion", sv) })
 	}
 
@@ -139,6 +150,12 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 	for _, n := range notes {
 		b.WriteString("  ! " + n + "\n")
 	}
+	b.WriteString(SecretsNote(c.Secrets))
+	if c.Untrusted != "" {
+		b.WriteString("\nIts Nix code has NOT been run: nothing checks or builds it until you allow that.\n")
+		fmt.Fprintf(&b, "Review it with: gennix inspect %s\nthen allow it with: gennix -c %s trust (or key T in the TUI)\n", c.Dir, c.Name)
+		return b.String(), nil
+	}
 	b.WriteString("\nChecking it on this machine…\n")
 	res, err := nixos.Check(ctx, a.Target(ctx), nil)
 	if err == nil {
@@ -153,4 +170,46 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 	b.WriteString("  gennix vm                     try it in a throwaway VM\n")
 	b.WriteString("  gennix apply                  deploy it (with the automatic way back)\n")
 	return b.String(), nil
+}
+
+// Select makes c the configuration that the App works on.
+func (a *App) Select(c configs.Config) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.SystemConfig, a.ConfigName, a.Root, a.Host, a.Untrusted = c.Main(), c.Name, c.Dir, c.Host, c.Untrusted
+	a.opts, a.withOwn, a.ownFor = nil, nil, ""
+}
+
+// Trust records that a person reviewed the adopted configuration and allows
+// gennix to evaluate it, then checks it. Never offered to agents.
+func (a *App) Trust(ctx context.Context, store *configs.Store) (string, error) {
+	if a.Untrusted == "" {
+		return fmt.Sprintf("Configuration %s is already allowed.\n", a.ConfigName), nil
+	}
+	if err := store.SetUntrusted(a.ConfigName, ""); err != nil {
+		return "", err
+	}
+	from := a.Untrusted
+	a.Untrusted = ""
+	a.withOwn, a.ownFor = nil, "" // its own options can be read now
+	var b strings.Builder
+	fmt.Fprintf(&b, "Configuration %s (from %s) is allowed. Checking it on this machine…\n", a.ConfigName, from)
+	res, err := nixos.Check(ctx, a.Target(ctx), nil)
+	if err == nil {
+		err = res.Err()
+	}
+	if err != nil {
+		fmt.Fprintf(&b, "%v\n\nFix it with gennix overview / explain / set; nothing on your system changed.\n", a.explainErr(ctx, err))
+		return b.String(), nil
+	}
+	b.WriteString("  ✓ it evaluates on this machine. Try it with gennix vm; deploy with gennix apply.\n")
+	return b.String(), nil
+}
+
+// SetHome switches between the System and the Home layer. It waits for a
+// running preview or change, which read the layer.
+func (a *App) SetHome(home bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.Home = home
 }

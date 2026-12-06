@@ -56,13 +56,18 @@ pkgs.testers.runNixOSTest {
     def as_alice(cmd):
         return machine.execute(f"su - alice -c 'bash -c \"{cmd}\"' 2>&1")
 
+    def settled():
+        # a revert finishes after the switch itself: wait until the trial is over
+        machine.wait_until_succeeds("test ! -e /run/gennix-trial", timeout=120)
+
     def profile():
         return machine.succeed("readlink -f /nix/var/nix/profiles/system").strip()
 
     with subtest("declining the trial switches back"):
         rc, out = as_alice(f"echo no | GENNIX_TRIAL_SECONDS=60 gennix activate {trial}")
         print(out)
-        assert rc != 0, "declining should report that nothing was kept"
+        assert rc != 0 and "not kept" in out, "declining should report that nothing was kept"
+        settled()
         machine.fail("test -e /etc/gennix-marker")
         assert profile() == base
 
@@ -75,13 +80,15 @@ pkgs.testers.runNixOSTest {
         machine.succeed("pkill -KILL -x gennix")
         machine.succeed("test -e /etc/gennix-marker")  # still on trial
         machine.wait_until_fails("test -e /etc/gennix-marker", timeout=120)
+        settled()
         assert profile() == base
         print(machine.succeed("cat /tmp/act.log"))
 
     with subtest("an activation in which a service fails is reverted"):
         rc, out = as_alice(f"GENNIX_TRIAL_SECONDS=60 gennix activate {broken} < /dev/null")
         print(out)
-        assert rc != 0, "a failing activation must be reported"
+        assert rc != 0 and "activation failed" in out, "a failing activation must be reported as such"
+        settled()
         machine.fail("test -e /etc/gennix-marker")
         machine.fail("systemctl cat gennix-fails.service")
         assert profile() == base

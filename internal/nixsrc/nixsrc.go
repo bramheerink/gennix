@@ -526,13 +526,20 @@ func (w *walker) attrpath(ap *sitter.Node) []string {
 func RenderPath(segs []string) string {
 	out := make([]string, len(segs))
 	for i, s := range segs {
-		if identRe.MatchString(s) || strings.HasPrefix(s, "${") {
+		if identRe.MatchString(s) {
 			out[i] = s
 		} else {
-			out[i] = strconv.Quote(s)
+			// always a plain string: a name is data, never code (${…} would
+			// run as Nix)
+			out[i] = NixString(s)
 		}
 	}
 	return strings.Join(out, ".")
+}
+
+// NixString renders s as a Nix string literal.
+func NixString(s string) string {
+	return strings.ReplaceAll(strconv.Quote(s), "${", "\\${")
 }
 
 // QuotePath turns a dotted option path (possibly with quoted segments) into Nix syntax.

@@ -73,6 +73,9 @@ Versions
   show <version>              what a version changed
   restore <version>           go back to a version (saved as a new version)
   undo                        go back to the version before the latest one
+  trust                       allow checking an adopted configuration after you reviewed it
+  save ["message"]            save your own edits to the files (made outside gennix) as a version
+  discard                     throw away unsaved edits (asks first)
 
 Try and deploy
   vm [-reset]                 boot the configuration in a throwaway VM (password: gennix)
@@ -80,7 +83,7 @@ Try and deploy
   apply [--test] [--boot-test] [--dry] [--advanced]
                               deploy: syntax → evaluation → full build → (boot test) → activate;
                               nothing changes unless every step succeeds. --test: until reboot
-  rollback                    go back to the previous system generation
+  rollback [N] [--test]        go back to an earlier system generation (tried first, like a deploy)
   boottest                    boot the configuration headless in a VM and check that it comes up
                               (no failed services; screenshot of the login screen for desktops)
 
@@ -126,12 +129,12 @@ func main() {
 	case *name != "":
 		var c configs.Config
 		if c, cfgErr = store.Get(*name); cfgErr == nil {
-			a.SystemConfig, a.ConfigName, a.Root, a.Host = c.Main(), c.Name, c.Dir, c.Host
+			a.Select(c)
 		}
 	default:
 		var c configs.Config
 		if c, cfgErr = store.Current(); cfgErr == nil {
-			a.SystemConfig, a.ConfigName, a.Root, a.Host = c.Main(), c.Name, c.Dir, c.Host
+			a.Select(c)
 		}
 	}
 
@@ -152,7 +155,7 @@ func listConfigs(store *configs.Store) (string, error) {
 			"  gennix new <name>                 start from your current system\n" +
 			"  gennix new <name> --clean         start from a clean, minimal configuration\n", nil
 	}
-	deployed := store.Deployed()
+	running, runningVer := deploy.RunningConfig()
 	var b strings.Builder
 	for _, c := range list {
 		mark := "  "
@@ -162,9 +165,9 @@ func listConfigs(store *configs.Store) (string, error) {
 		state := ""
 		if c.Deployed != nil {
 			state = fmt.Sprintf("  deployed %s (version %s)", c.Deployed.When.Format("2006-01-02 15:04"), c.Deployed.Version)
-			if c.Name == deployed {
-				state += " ← running"
-			}
+		}
+		if c.Name == running {
+			state += fmt.Sprintf("  ← running (version %s)", runningVer)
 		}
 		kind := "channel"
 		if _, err := os.Stat(filepath.Join(c.Dir, "flake.nix")); err == nil {
@@ -238,7 +241,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 	// commands that do not need a selected configuration
 	switch cmd {
 	case "rollback":
-		return deploy.Rollback(os.Stdin, os.Stderr)
+		return runRollback(rest)
 	case "activate":
 		return runActivate(rest)
 	case "configs", "list":
@@ -277,6 +280,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return err
 		}
 		fmt.Printf("Created configuration %q (%s) in %s and selected it.\n", c.Name, c.From, c.Dir)
+		fmt.Print(app.SecretsNote(c.Secrets))
 		fmt.Println("Nothing on your system has changed. Build it with set / pkg add / the TUI, try it with")
 		fmt.Println("gennix vm, and deploy it with gennix apply.")
 		if *clean {
@@ -294,7 +298,12 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return err
 		}
 		busy("Adopting " + rest[0] + " as configuration " + rest[1] + " (nothing on your system changes)…")
-		return out(a.Adopt(ctx, store, rest[0], rest[1], *host))
+		s, err := a.Adopt(ctx, store, rest[0], rest[1], *host, false)
+		if err != nil || a.Untrusted == "" {
+			return out(s, err)
+		}
+		fmt.Print(s)
+		return out(askTrust(ctx, a, store))
 	case "help", "-h", "--help":
 		usage()
 		return nil
@@ -465,6 +474,27 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 	case "undo":
 		busy("Undoing and verifying…")
 		return out(a.Undo(ctx))
+	case "trust":
+		if a.Untrusted == "" {
+			return out(fmt.Sprintf("Configuration %s is not an unreviewed adopted configuration; nothing to do.\n", a.ConfigName), nil)
+		}
+		return out(askTrust(ctx, a, store))
+	case "save":
+		busy("Checking your edits…")
+		return out(a.Save(ctx, strings.Join(rest, " ")))
+	case "discard":
+		dirty, err := workspace.Dirty(a.Dir())
+		if err != nil {
+			return err
+		}
+		if len(dirty) == 0 {
+			return out("Nothing to throw away: every file matches the latest version.\n", nil)
+		}
+		fmt.Fprintf(os.Stderr, "Throw away your unsaved edits to %s? This cannot be undone. Type \"yes\": ", strings.Join(dirty, ", "))
+		if deploy.Ask(deploy.Input) != "yes" {
+			return fmt.Errorf("not confirmed; nothing changed")
+		}
+		return out(a.Discard())
 
 	// --- try and deploy
 	case "vm":
@@ -498,16 +528,13 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		}
 		fmt.Print(r.String())
 		return nil
-	case "rollback":
-		busy("Switching back to the previous system generation (needs sudo)…")
-		return deploy.Rollback(os.Stdin, os.Stderr)
 
 	// --- other
 	case "export":
 		if err := need(1, "export <dir>"); err != nil {
 			return err
 		}
-		copied, err := workspace.Copy(a.Dir(), rest[0])
+		copied, err := workspace.Copy(a.Dir(), rest[0], false)
 		if err != nil {
 			return err
 		}
@@ -516,4 +543,15 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 	}
 	usage()
 	return fmt.Errorf("unknown command %q", cmd)
+}
+
+// askTrust asks a person to allow evaluating an adopted configuration.
+func askTrust(ctx context.Context, a *app.App, store *configs.Store) (string, error) {
+	fmt.Fprintf(os.Stderr, "\nConfiguration %s came from %s. Checking it runs its Nix code with your\n"+
+		"permissions (it could read your files). Read what it does first: gennix inspect %s\n"+
+		"Allow gennix to check and build it? Type \"yes\": ", a.ConfigName, a.Untrusted, a.Dir())
+	if deploy.Ask(deploy.Input) != "yes" {
+		return fmt.Sprintf("Not allowed yet; allow it later with: gennix -c %s trust\n", a.ConfigName), nil
+	}
+	return a.Trust(ctx, store)
 }

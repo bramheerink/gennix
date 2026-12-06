@@ -249,3 +249,34 @@ func TestSnapshotInspectAdopt(t *testing.T) {
 		shot("12-hosts")
 	}
 }
+
+// An adopted configuration that nobody reviewed is marked, and T asks first.
+func TestUntrusted(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "theirs")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: { networking.hostName = \"box\"; }\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "theirs", Untrusted: "github:someone/cfg"}
+	m0, err := New(a, configs.Open())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ox, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 34})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	if v := m.View(); !strings.Contains(v, "NOT REVIEWED") {
+		t.Fatalf("no NOT REVIEWED mark:\n%s", v)
+	}
+	m, _ = m.Update(key("T"))
+	if v := m.View(); !strings.Contains(v, "Type yes") || !strings.Contains(v, "github:someone/cfg") {
+		t.Fatalf("T does not ask:\n%s", v)
+	}
+	m, _ = m.Update(key("n"))
+	m, _ = m.Update(key("o"))
+	m, _ = m.Update(key("enter"))
+	if v := m.View(); !strings.Contains(v, "Not allowed") || a.Untrusted == "" {
+		t.Fatalf("anything but yes must keep it unreviewed:\n%s", v)
+	}
+}

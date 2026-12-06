@@ -373,13 +373,27 @@ There are two kinds of "going back":
   ✓ verified
   ```
 
-  `gennix show <version>` shows exactly what a version changed. Remember to
-  run `apply` again if you want the machine to run the older version.
+  `gennix show <version>` shows exactly what a version changed. Undo again to
+  go one more step back (undos in a row walk back through the history).
+  Remember to run `apply` again if you want the machine to run the older
+  version.
+
+- **Your own edits.** You may edit the files in `~/nixos/<name>` yourself.
+  gennix never mixes them into one of its own versions: until you save them,
+  `set`, `undo` and `apply` stop and tell you which files changed.
+  `gennix save "what I changed"` checks the configuration and saves them as a
+  version; `gennix discard` (it asks first) gives the files their saved
+  content back. Files that look like secrets (private keys and the like) stay
+  in the folder but are never saved in the history.
 
 - **Switch the running system back** to the previous deploy:
-  `gennix rollback`. It lists the system generations (newest first, with
-  the gennix version each one came from) and asks you to type `yes`. It
-  needs sudo.
+  `gennix rollback`, or to any generation: `gennix rollback 12`. It lists the
+  system generations (newest first, with the configuration and version each
+  one came from, and which one runs now) and asks you to type `yes`. Going
+  back is tried first, exactly like a deploy, with the same automatic way
+  back, and becomes a new entry at the top of the boot menu. It needs sudo.
+  `gennix configs` always shows what really runs, also after a rollback or a
+  choice in the boot menu.
 
 ## 5. The TUI
 
@@ -426,7 +440,8 @@ Start it with `gennix` (or `gennix tui`). The terminal must be at least
 | `p` | software: search, install, remove |
 | `s` | apply all pending changes (verified, saved as one version) |
 | `r` | discard all pending changes |
-| `u` | undo the last version |
+| `u` | undo the last version (again: one more step back) |
+| `T` | allow checking an adopted configuration you reviewed (only shown when one is NOT REVIEWED) |
 | `a` | show or hide Advanced settings |
 | `H` | switch between System and Home (after `gennix home init`) |
 | `I` | explain the selected configuration ("what does this do for me?") **(new)** |
@@ -629,9 +644,16 @@ whole flake is copied. `adopt`:
   it, so you can still log in;
 - lists the hardware profiles that came with it (for example nixos-hardware
   AMD modules), so you can decide whether to keep them;
-- verifies the result and tells you honestly what doesn't work yet (for
-  example secrets that only the original owner has). If it doesn't evaluate
-  yet, it keeps the configuration so you can fix it.
+- does **not** run its Nix code yet. Evaluating a configuration runs its
+  code with your permissions, and that code could read your files. The copy
+  is marked as not reviewed: nothing checks or builds it until you allow it.
+  The command line asks right away; later it is `gennix -c <name> trust`, or
+  `T` in the TUI (the header shows a red NOT REVIEWED until then). A copy
+  of an unreviewed configuration is just as unreviewed. Links that lead out
+  of someone else's configuration are refused.
+- once allowed, verifies the result and tells you honestly what doesn't work
+  yet (for example secrets that only the original owner has). If it doesn't
+  evaluate yet, it keeps the configuration so you can fix it.
 
 ```
 $ gennix adopt ~/Downloads/theirs zen
@@ -750,6 +772,13 @@ plus `adopt_config` **(new)**. Changes can be previewed with `dry_run`, and
 version. Advanced settings need `advanced: true`, which the agent is told to
 use only when you explicitly asked for that change.
 
+The agent works on its own selection: selecting or creating a configuration
+there never changes the one *you* work on and deploy. A configuration the
+agent adopts is not evaluated until you review it and run `gennix trust`;
+the agent cannot do that. Settings that decide who can log in or become
+root (SSH keys, passwords, sudo, the firewall, `/etc` files, cron) are
+Advanced, so an agent needs `advanced: true` and you see it in the history.
+
 **What an agent can't do:** deploy. There's no tool for `apply`, `vm`,
 `rollback` or anything that needs sudo. The agent is told to ask you to run
 `gennix vm` and `gennix apply` yourself. Its changes get the same checks and
@@ -824,7 +853,10 @@ command.**
 | `history` | recent versions |
 | `show <version>` | what a version changed |
 | `restore <version>` | go back to a version (saved as a new version) |
-| `undo` | go back to the version before the latest one |
+| `undo` | go back to the version before the latest one (again: one more step) |
+| `save ["message"]` | **new:** check and save your own edits to the files as a version |
+| `discard` | **new:** throw away unsaved edits (asks first) |
+| `trust` | **new:** allow checking and building an adopted configuration after you reviewed it |
 
 **Try and deploy**
 
@@ -834,7 +866,7 @@ command.**
 | `build` | build the complete system without activating it |
 | `boottest` | boot it headless in a VM and check that it comes up |
 | `apply [--dry] [--test] [--boot-test] [--advanced]` | deploy in six steps with a 120-second trial (`deploy` also works) |
-| `rollback` | switch back to the previous system generation (sudo) |
+| `rollback [N] [--test] [--dry]` | switch back to the previous or to generation N, tried first like a deploy (sudo) |
 
 **Home, flakes, other**
 

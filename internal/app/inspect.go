@@ -35,7 +35,9 @@ func resolveSource(ctx context.Context, src string) (string, string, error) {
 	case strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "git@"):
 		cache, _ := os.UserCacheDir()
 		dir := filepath.Join(cache, "gennix", "inspect", fmt.Sprintf("%x", sha256.Sum256([]byte(src)))[:16])
-		if !fileExists(dir) {
+		// always the current state of the repository: never a stale copy
+		os.RemoveAll(dir)
+		{
 			if err := workspace.Clone(ctx, src, dir); err != nil {
 				os.RemoveAll(dir)
 				return "", "", fmt.Errorf("could not download %s: %w", src, err)

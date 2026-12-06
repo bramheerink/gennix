@@ -60,7 +60,7 @@ func (m *Model) run2(what string, fn func() tea.Msg) tea.Cmd {
 func (m *Model) startAdopt(name string) tea.Cmd {
 	a, store, src, host := m.a, m.store, m.reportSrc, m.reportHost
 	return m.run2("Adopting it as configuration "+name+" (nothing on your system changes)…", func() tea.Msg {
-		s, err := a.Adopt(context.Background(), store, src, name, host)
+		s, err := a.Adopt(context.Background(), store, src, name, host, false) // reviewing = pressing T afterwards
 		return adoptMsg{text: s, name: name, err: err}
 	})
 }

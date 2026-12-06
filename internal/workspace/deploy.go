@@ -17,6 +17,9 @@ import (
 // rev (may be empty) is recorded as system.configurationRevision, so every
 // generation in the boot menu can be traced back to a configuration version.
 func Build(ctx context.Context, t nixos.Target, rev string, progress io.Writer) (string, error) {
+	if err := t.Allowed(); err != nil {
+		return "", err
+	}
 	dir := filepath.Join(VMDir(), "..", "build")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -34,5 +37,12 @@ func Build(ctx context.Context, t nixos.Target, rev string, progress io.Writer) 
 // buildExpr: the system of the target (%s), with the configuration version recorded.
 const buildExpr = `{ rev }:
 ((%s).extendModules {
-  modules = [ ({ lib, ... }: { system.configurationRevision = lib.mkIf (rev != "") (lib.mkDefault rev); }) ];
+  modules = [ ({ config, lib, ... }: {
+    system.configurationRevision = lib.mkIf (rev != "") (lib.mkDefault rev);
+    # so the next deploy can compare stateVersion with what really runs
+    # gennix's own label in a file of its own: a flake may set
+    # configurationRevision itself (e.g. to self.rev), and that must keep working
+    system.systemBuilderCommands = "echo -n ${config.system.stateVersion} > $out/gennix-state-version\n"
+      + lib.optionalString (rev != "") "echo -n ${lib.escapeShellArg rev} > $out/gennix-revision\n";
+  }) ];
 }).config.system.build.toplevel`

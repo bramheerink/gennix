@@ -8,6 +8,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -92,20 +93,29 @@ func result(s string, err error) (*mcp.CallToolResult, any, error) {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}, nil, nil
 }
 
+// calls serialises tool calls: the SDK runs them concurrently, and a call's
+// dry_run, advanced and selection must never leak into another call.
+var calls sync.Mutex
+
 func tool[In any](srv *mcp.Server, name, desc string, fn func(context.Context, In) (string, error)) {
 	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: desc},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+			calls.Lock()
+			defer calls.Unlock()
 			return result(fn(ctx, in))
 		})
 }
 
 // Run starts the server on stdin/stdout and blocks until the client stops.
 func Run(ctx context.Context, a *app.App, store *configs.Store, version string) error {
+	// The agent keeps its own selection: creating or selecting a configuration
+	// here never changes the one the user works on (and deploys) with gennix.
+	store.KeepSelection = true
 	srv := mcp.NewServer(&mcp.Implementation{Name: "gennix", Version: version}, &mcp.ServerOptions{Instructions: instructions})
 
 	// Configurations
 	tool(srv, "list_configs", "List the named configurations: which one is selected, where it came from, and which one is deployed (running).",
-		func(ctx context.Context, _ noArgs) (string, error) { return ConfigList(store) })
+		func(ctx context.Context, _ noArgs) (string, error) { return ConfigList(store, a.ConfigName) })
 	tool(srv, "create_config", "Create a new named configuration and select it. from=\"system\" (default) copies the current system's configuration, from=<name> copies another configuration, clean=true starts minimal (keeps this machine's hardware setup).",
 		func(ctx context.Context, in createArgs) (string, error) {
 			var c configs.Config
@@ -121,21 +131,21 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 			if err != nil {
 				return "", err
 			}
-			a.SystemConfig, a.ConfigName, a.Root, a.Host = c.Main(), c.Name, c.Dir, c.Host
-			return fmt.Sprintf("Created configuration %q (%s) and selected it.", c.Name, c.From), nil
+			a.Select(c)
+			return fmt.Sprintf("Created configuration %q (%s) and selected it for this session.%s", c.Name, c.From, app.SecretsNote(c.Secrets)), nil
 		})
 	tool(srv, "adopt_config", "Create a new named configuration from another configuration (directory, file, github:owner/repo or git URL), made to fit this machine: this machine's hardware settings, host name and stateVersion, and the user's account. Inspect it first with inspect_config. Nothing on the system changes.",
 		func(ctx context.Context, in adoptArgs) (string, error) {
-			return a.Adopt(ctx, store, in.Source, in.Name, in.Host)
+			return a.Adopt(ctx, store, in.Source, in.Name, in.Host, false)
 		})
 	tool(srv, "select_config", "Select the configuration that the other tools work on.",
 		func(ctx context.Context, in configArgs) (string, error) {
-			if err := store.Use(in.Name); err != nil {
+			c, err := store.Get(in.Name)
+			if err != nil {
 				return "", err
 			}
-			c, _ := store.Get(in.Name)
-			a.SystemConfig, a.ConfigName, a.Root, a.Host = c.Main(), c.Name, c.Dir, c.Host
-			return fmt.Sprintf("Now working on configuration %q.", c.Name), nil
+			a.Select(c)
+			return fmt.Sprintf("Now working on configuration %q (in this session; the user's own selection is unchanged).", c.Name), nil
 		})
 
 	// Reading
@@ -210,6 +220,8 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 	mcp.AddTool(srv, &mcp.Tool{Name: "verify_system",
 		Description: "Verify the complete configuration: syntax of every imported file + full NixOS evaluation (nothing is built or deployed)."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*mcp.CallToolResult, any, error) {
+			calls.Lock()
+			defer calls.Unlock()
 			s, ok, err := a.Verify(ctx)
 			if err != nil {
 				return nil, nil, err
@@ -229,7 +241,7 @@ func defLimit(n int) int {
 	return n
 }
 
-// with runs fn with DryRun temporarily set (MCP calls are handled one at a time).
+// with runs fn with DryRun temporarily set (safe: tool calls are serialised).
 func with(a *app.App, dry bool, fn func() (string, error)) (string, error) {
 	prev := a.DryRun
 	a.DryRun = dry
@@ -238,8 +250,8 @@ func with(a *app.App, dry bool, fn func() (string, error)) (string, error) {
 }
 
 // ConfigList renders the configurations for the list_configs tool.
-func ConfigList(store *configs.Store) (string, error) {
-	list, cur, err := store.List()
+func ConfigList(store *configs.Store, cur string) (string, error) {
+	list, _, err := store.List()
 	if err != nil {
 		return "", err
 	}

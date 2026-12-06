@@ -664,3 +664,90 @@ minimal edits (host name, stateVersion, your user, hardware file).
 
 Walked through end to end in a TUI snapshot test (start → report → adopt
 prompt, plus the 7-machine picker).
+
+### Status: hardening after the independent review (2026-12-06)
+
+An independent review found holes in the safety net. They were fixed, a re-review
+found four more (a stale-lock race that let two trials overlap and an exit-code
+collision that hid it in the test, Advanced bypassed below freeform attribute
+sets, trust laundered through `new --from`, symlinks followed out of someone
+else's tree); those are fixed too. Known gaps are listed at the end.
+
+**Deploy safety net (internal/deploy/trial.go).** All root work runs as small
+scripts, one sudo call per phase, with tools from the previously running
+system:
+- *trial*: a host-wide lock (`/run/gennix-trial`; a second deploy is refused),
+  a GC root for the running system, watchdog 1 (budget + trial), the activation
+  as its own systemd unit with `RuntimeMaxSec` (like nixos-rebuild: it survives
+  gennix and the terminal; a hang is stopped), then watchdog 2 for the user's
+  window, which starts *after* activation.
+- *revert* goes to the system that was **running** before (not the profile, which
+  differs after `apply --test`), stops a hanging activation, waits for
+  switch-to-configuration's lock with `flock` (only to wait; it takes the lock
+  itself), and retries a bounded number of times.
+- *keep* registers and switches; if the boot loader cannot be updated (full
+  /boot) the profile is rolled back and the half-made generation deleted, so
+  profile and boot menu always agree. A running system that is not the boot
+  default (power cut between the two) is repaired by the next deploy.
+- `rollback [N]` uses the same trial; generations are read from the profile
+  links; "running" comes from the running system's `configurationRevision`
+  (`gennix:<config>:<version>`), and the stateVersion guard reads the value
+  recorded in the running system.
+
+**Versions.** Every change starts from a saved version (`workspace.Clean`), so a
+version holds exactly one change; own edits are saved with `save` or dropped with
+`discard`. Consecutive undos walk back. `restore` only accepts versions from the
+configuration's own history that contain its main file. Copies follow symbolic
+links; secret-looking files are git-ignored and reported; the state file is
+written atomically under a cross-process lock.
+
+**Agents and other people's code.** MCP tool calls are serialised; the agent
+keeps its own selection. Adopted configurations are not evaluated until a person
+runs `trust` (`nixos.Target.Untrusted` blocks every evaluation and build).
+Security-relevant options (SSH keys, passwords, sudo/security, firewall, /etc,
+cron, autologin) are Advanced, with a specific reason. Option names are always
+rendered as inert strings (no `${…}`).
+
+**Tests.**
+- `tests/chaos.nix`: 17 rounds in an EFI VM — decline, broken activation script,
+  failing service, slow activation (window starts after it), gennix killed during
+  a slow and a hanging activation, gennix exiting after activation, `--test`
+  then a declined trial (+ garbage collection meanwhile), concurrent deploys
+  (also in the same instant), crash during a trial, power cut between register
+  and switch, lost sudo, kernel change with reboots, full /boot, rollback to a
+  chosen generation, a boot-only change. After every round: on the expected
+  system, no gennix units, lock or GC root left, the user still has sudo.
+- `tests/cli-e2e.sh`: 46 checks of the CLI and MCP server in a throwaway store
+  (adopt/trust, editing and refusals, Advanced reasons, own edits, versions,
+  agent isolation, deploy pre-checks).
+- `tests/deploy.nix`: the original four deploy scenarios.
+
+**After the re-review.**
+- The trial lock is only treated as stale when no gennix unit runs *and* it is
+  older than a minute; switch-to-configuration's own exit codes are passed on as
+  100+code, apart from gennix's 11–14.
+- Keep stops watchdog 2 *before* its checks; then it asks the new system whether
+  the user can still use sudo after logging in again (an explicit "not allowed",
+  sudo gone, or a local account without a password while sudo wants one) and
+  switches back if not. LDAP/SSSD users are not judged.
+- Ctrl-C or a closing terminal no longer cuts a root step in half; Ctrl-C at the
+  keep question means no.
+- gennix's version label is a file in the built system (`gennix-revision`), so a
+  flake's own `configurationRevision` keeps working.
+- Advanced is checked on the full name (also below freeform attribute sets);
+  added: root build hooks, SSH/firewall/udev extras, shell init, password files,
+  and extraGroups that amount to root (wheel, docker, libvirtd, …).
+- Copies of unreviewed configurations stay unreviewed; the TUI adopt no longer
+  trusts (press T). Links out of someone else's tree are refused; copies are
+  capped at 256 MB. Secret-looking files get mode 600.
+- `discard` also clears files an interrupted change staged and removed.
+- A crashed systemd-boot install leaves `loader.tmp`, which blocks every later
+  install; keep removes it while holding the deploy lock.
+
+**Known gaps (not done).** No unit tests for deploy, workspace, configs, app and
+mcpserver (covered only end-to-end); no TUI rollback; no command to delete or
+rename a configuration; no lock between processes editing the *same*
+configuration (only the state file is locked); the TUI's lazy catalogue caches
+are filled without a lock; sudo-rs's listing wording and a user with a real
+password plus `wheelNeedsPassword` are not tested in the VM; `apply` itself (as
+opposed to `activate`) is not run in the VM.

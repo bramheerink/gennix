@@ -53,6 +53,9 @@ func (m Model) header() string {
 		if m.store != nil && m.store.Deployed() == m.a.ConfigName {
 			cfg += " " + pill("running", cGreen)
 		}
+		if m.a.Untrusted != "" {
+			cfg += " " + pill("NOT REVIEWED · T", cRed)
+		}
 	}
 	state := sSubtle.Render("✓ nothing pending")
 	if n := m.pendingCount(); n > 0 {
@@ -473,6 +476,8 @@ func (m Model) footer() string {
 	switch {
 	case m.editing && m.promptKind == "source":
 		return sBold.Render(" Which configuration? › ") + m.input.View() + "\n " + keyHint("enter", "read it") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   e.g. /etc/nixos, ~/Downloads/configuration.nix, github:owner/repo")
+	case m.editing && m.promptKind == "trust":
+		return sBold.Render(" Allow checking "+m.a.ConfigName+"? Its Nix code runs with your permissions. Read it first (esc, then I). Type yes › ") + m.input.View() + "\n " + keyHint("enter", "allow") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   from "+m.a.Untrusted)
 	case m.editing && m.promptKind == "adoptname":
 		return sBold.Render(" Name for your copy › ") + m.input.View() + "\n " + keyHint("enter", "adopt") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   nothing on your system changes")
 	case m.view == vReport:

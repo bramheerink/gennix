@@ -16,6 +16,9 @@ type Target struct {
 	Nixpkgs string // channel: optional -I nixpkgs=…
 	Flake   string // flake: flake reference, e.g. git+file:///home/me/nixos?dir=laptop
 	Host    string // flake: name under nixosConfigurations
+	// Untrusted names where the configuration came from, when it was adopted
+	// and not reviewed yet: evaluating it would run its code, so nothing is.
+	Untrusted string
 }
 
 // Expr is a Nix expression for the evaluated system.
@@ -43,6 +46,16 @@ func (t Target) Args() []string {
 func (t Target) BuildArgs() []string {
 	a := t.Args()
 	return a[:len(a)-3]
+}
+
+// Allowed refuses to evaluate or build an untrusted configuration.
+func (t Target) Allowed() error {
+	if t.Untrusted == "" {
+		return nil
+	}
+	return fmt.Errorf("this configuration was adopted from %s and has not been reviewed yet.\n"+
+		"Checking or building it runs its Nix code, which can read files on this machine.\n"+
+		"Read what it does with: gennix inspect <its folder>, then allow it with: gennix trust (or key T in the TUI; never by an agent)", t.Untrusted)
 }
 
 // FlakeHosts lists the nixosConfigurations of a flake.

@@ -61,6 +61,9 @@ type BootReport struct {
 // BootTest builds the configuration, boots it in a headless VM and checks that
 // it reaches multi-user.target. progress receives Nix's output.
 func BootTest(ctx context.Context, t nixos.Target, progress io.Writer) (*BootReport, error) {
+	if err := t.Allowed(); err != nil {
+		return nil, err
+	}
 	if t.Kind == "flake" {
 		return nil, fmt.Errorf("the boot test does not support flake configurations yet; try it with gennix vm")
 	}
@@ -133,9 +136,9 @@ func (r *BootReport) String() string {
 	for _, l := range r.Logins {
 		u, s, _ := strings.Cut(l, ":")
 		if s == "ok" {
-			fmt.Fprintf(&b, "✓ user %s can log in\n", u)
+			fmt.Fprintf(&b, "✓ account %s exists with a working shell\n", u)
 		} else {
-			fmt.Fprintf(&b, "✗ user %s cannot log in\n", u)
+			fmt.Fprintf(&b, "✗ account %s has no working shell\n", u)
 		}
 	}
 	if r.Graphical {
@@ -145,7 +148,11 @@ func (r *BootReport) String() string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("  Note: a VM has virtual hardware; this shows the system boots, not that your GPU, Wi-Fi or disks behave.\n")
+	b.WriteString("  Note: the test VM has its own virtual disks, boot loader and hardware: this shows that the\n" +
+		"  system and its services come up, not that your disks, encryption, boot loader, GPU or Wi-Fi\n" +
+		"  work, and not that your password is right. The trial deploy (gennix apply) adds a live check\n" +
+		"  with an automatic way back, but disks, encryption and the boot loader are only really\n" +
+		"  tested by the next reboot; the previous system stays in the boot menu for that.\n")
 	return b.String()
 }
 
