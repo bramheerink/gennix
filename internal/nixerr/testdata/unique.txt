@@ -1,0 +1,29 @@
+error:
+       … while evaluating the attribute 'config.system.build.toplevel.drvPath'
+         at /nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/lib/customisation.nix:420:11:
+          419|         // {
+          420|           drvPath =
+             |           ^
+          421|             assert condition;
+
+       … while calling the 'derivationStrict' builtin
+         at «nix-internal»/derivation-internal.nix:37:12:
+           36|
+           37|   strict = derivationStrict drvAttrs;
+             |            ^
+           38|
+
+       … while evaluating the option `assertions':
+
+       … while evaluating definitions from `/nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/nixos/modules/system/boot/kernel.nix':
+
+       … while evaluating the option `boot.kernelPackages':
+
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
+
+       error: The option `boot.kernelPackages' is defined multiple times while it's expected to be unique.
+
+       Definition values:
+       - In `/cfg/other2.nix'
+       - In `/cfg/unique.nix'
+       Use `lib.mkForce value` or `lib.mkDefault value` to change the priority on any of these definitions.

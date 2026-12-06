@@ -1,0 +1,113 @@
+these 47 derivations will be built:
+  /nix/store/00g2bkj9b9nba7wf4xxjql8rsvq4k52h-users-groups.json.drv
+  /nix/store/0a3ijngnyf07fqk1g83rsqglfqc07iny-dhcpcd.conf.drv
+  /nix/store/0p7zcvrddvmaid0m1xc2m7r2gjkd9mdp-unit-systemd-tmpfiles-setup.service.drv
+  /nix/store/0wh92gmyssyi3c6zq2y75syb1w71gzab-unit-logrotate.service.drv
+  /nix/store/7vw19bjdv9frrqbmffb7182pzc54v8fj-initrd-bin-env.drv
+  /nix/store/f6l880ra4gf72vplppnfw6vw880rd70c-unit-panic-on-fail.service.drv
+  /nix/store/f86vnzvqkx6qpnj8xw0a29jm7y6g4snx-unit-modprobe-.service.drv
+  /nix/store/lk8knmqd33cm42fhg92w5s8sqd4nq0kz-unit-systemd-tmpfiles-setup-sysroot.service.drv
+  /nix/store/gq4mlkwvj2cv8llg1h0hixgld016gbnq-initrd-fstab.drv
+  /nix/store/mbs0755g4znx7ahzpqk8r54bgskimwry-unit-initrd-parse-etc.service.drv
+  /nix/store/mqbksgyxrd2gvbnfjyzzcrg9j6iiw92h-unit-initrd-nixos-activation.service.drv
+  /nix/store/pf32aasparqyc159zkr3krxmx4i0d4g2-unit-dbus.service.drv
+  /nix/store/x708lj6pbzcvz4vm0ivi8gyz4zs34y1f-unit-initrd-find-nixos-closure.service.drv
+  /nix/store/yfzg1fadfcz655y4cpm7w436hscn5af6-unit-initrd-switch-root.service.drv
+  /nix/store/9m6z585f1hxbnhq3y3pxnkffw4vay60h-initrd-units.drv
+  /nix/store/sb90yrwg3wnkr6975qgidfvf5582ccn8-initrd-system.conf.drv
+  /nix/store/y4j77k956cs8kcki0ky4asmz2dhirq8i-initrd-udev-rules.drv
+  /nix/store/hizvrlni8hflnqmrh84nbf79iphdqyvv-initrd-linux-6.18.66.drv
+  /nix/store/4nrbjffhhc3llskd7bzf0h32kwdjqhwy-boot.json.drv
+  /nix/store/9ngiw7lzbg1aw20pnnaa4900776fsxkl-unit-systemd-fsck-.service.drv
+  /nix/store/b827g2d072vpn6zk0nrkd6jlzbmkjv58-no-bootloader.drv
+  /nix/store/c0c5lm0dryfcgfgg88z2pby4dfjkfs2k-unit-systemd-timesyncd.service.drv
+  /nix/store/cfq9fwgaf1ais7x0ljd7kmhzqa893dvm-unit-systemd-journald.service.drv
+  /nix/store/ypnkxjggcs0212kqnm9b5m2v9wq9yncc-my-tool.drv
+  /nix/store/k52n0mgrf6zndrby0058cadxj79px18q-system-path.drv
+  /nix/store/djr6iiic2l5mhkkli5s3xyiyhz6zkh12-dbus-1.drv
+  /nix/store/s8ph2dkf3h8zqgv3g3v0i6a65804nxl3-X-Restart-Triggers-dbus-broker.drv
+  /nix/store/imsbljzs3lfsl3y5ddn5vj9jwcqxcdym-unit-dbus-broker.service.drv
+  /nix/store/kxd3ys35s6jb66myf7487kk05qxiq8lh-unit-generate-shutdown-ramfs.service.drv
+  /nix/store/nl3zj3ckaq696hdgglwgjl33jmzh34ag-unit-dhcpcd.service.drv
+  /nix/store/nwsw555fmd654zj0fd9x06gp07kbacmg-unit-systemd-makefs-.service.drv
+  /nix/store/ps0vnzrfbv0jby8bxspk2835s54dnlfz-unit-logrotate-checkconf.service.drv
+  /nix/store/qa3q7q48vcc4kdfbzmw75xs102s429mn-unit-systemd-sysctl.service.drv
+  /nix/store/s65mp958fyr3zd291qs3lngz2b1x3psg-unit-dbus-broker.service.drv
+  /nix/store/sqb6kdmgjg51fnizqwmi6x60djl44j90-unit-systemd-journald-.service.drv
+  /nix/store/zi3rz5z3k6wgn8hq81j8xmd8b10fj08z-extra-udev-rules.drv
+  /nix/store/nzbhvpaxqmr145bpyjamdpkv8zrbijag-udev-rules.drv
+  /nix/store/v9gyv6jld2677mx8h48a552cnkklg92v-X-Restart-Triggers-systemd-udevd.drv
+  /nix/store/ynj3c0vxmnbxr7sdk7spfmsrgcs6d2x2-unit-systemd-udevd.service.drv
+  /nix/store/mlsp9m133nl38g0irbrkf8k25ffg6avj-system-units.drv
+  /nix/store/qy6gbfv6dp316iis0bn687c5haf176i5-user-units.drv
+  /nix/store/r051mywnxwhn0xzr32h2fwb4cpxsm7gd-etc-fstab.drv
+  /nix/store/sd5vfb6x3y3vi5jh37rjgjx0i8fcwx5w-etc-systemd-system.conf.drv
+  /nix/store/yxy7k0v2h169vs8icbcb4fb2601j5jcj-hwdb.bin.drv
+  /nix/store/jrky6k8s9v8hqfwss44d683d8phbfgaf-etc.drv
+  /nix/store/jzx5ca7sn2fpg8149psziain1k90waa8-activate.drv
+  /nix/store/x3b4pq07ax7x481h30dis6qzzbxv6k81-nixos-system-nixos-26.11.937.dd3cfcafd316.drv
+these 4 paths will be fetched (1.5 MiB download, 1.7 MiB unpacked):
+  /nix/store/mw5xx18iva6nxb08qkv4m89y3wzzfv61-dry-activate
+  /nix/store/f24q73rlfnj2w68ygq36kjg24hlvlcyf-linux-6.18.66-modules-shrunk
+  /nix/store/rbx7vx2ir32iy7clk3gjm1nyk0m6fdaf-systemd-generator-environment.json
+  /nix/store/7qwr4fbxxlg737hi05bahf2xbgmr59m0-users-groups.json
+building '/nix/store/b827g2d072vpn6zk0nrkd6jlzbmkjv58-no-bootloader.drv'...
+building '/nix/store/r051mywnxwhn0xzr32h2fwb4cpxsm7gd-etc-fstab.drv'...
+building '/nix/store/sd5vfb6x3y3vi5jh37rjgjx0i8fcwx5w-etc-systemd-system.conf.drv'...
+building '/nix/store/zi3rz5z3k6wgn8hq81j8xmd8b10fj08z-extra-udev-rules.drv'...
+building '/nix/store/kxd3ys35s6jb66myf7487kk05qxiq8lh-unit-generate-shutdown-ramfs.service.drv'...
+building '/nix/store/ps0vnzrfbv0jby8bxspk2835s54dnlfz-unit-logrotate-checkconf.service.drv'...
+building '/nix/store/0wh92gmyssyi3c6zq2y75syb1w71gzab-unit-logrotate.service.drv'...
+building '/nix/store/9ngiw7lzbg1aw20pnnaa4900776fsxkl-unit-systemd-fsck-.service.drv'...
+building '/nix/store/sqb6kdmgjg51fnizqwmi6x60djl44j90-unit-systemd-journald-.service.drv'...
+building '/nix/store/cfq9fwgaf1ais7x0ljd7kmhzqa893dvm-unit-systemd-journald.service.drv'...
+building '/nix/store/nwsw555fmd654zj0fd9x06gp07kbacmg-unit-systemd-makefs-.service.drv'...
+building '/nix/store/qa3q7q48vcc4kdfbzmw75xs102s429mn-unit-systemd-sysctl.service.drv'...
+building '/nix/store/c0c5lm0dryfcgfgg88z2pby4dfjkfs2k-unit-systemd-timesyncd.service.drv'...
+copying path '/nix/store/rbx7vx2ir32iy7clk3gjm1nyk0m6fdaf-systemd-generator-environment.json' from 'https://cache.nixos.org'...
+copying path '/nix/store/f24q73rlfnj2w68ygq36kjg24hlvlcyf-linux-6.18.66-modules-shrunk' from 'https://cache.nixos.org'...
+copying path '/nix/store/7qwr4fbxxlg737hi05bahf2xbgmr59m0-users-groups.json' from 'https://cache.nixos.org'...
+building '/nix/store/0a3ijngnyf07fqk1g83rsqglfqc07iny-dhcpcd.conf.drv'...
+building '/nix/store/yxy7k0v2h169vs8icbcb4fb2601j5jcj-hwdb.bin.drv'...
+building '/nix/store/ypnkxjggcs0212kqnm9b5m2v9wq9yncc-my-tool.drv'...
+building '/nix/store/nzbhvpaxqmr145bpyjamdpkv8zrbijag-udev-rules.drv'...
+building '/nix/store/mqbksgyxrd2gvbnfjyzzcrg9j6iiw92h-unit-initrd-nixos-activation.service.drv'...
+building '/nix/store/yfzg1fadfcz655y4cpm7w436hscn5af6-unit-initrd-switch-root.service.drv'...
+building '/nix/store/f86vnzvqkx6qpnj8xw0a29jm7y6g4snx-unit-modprobe-.service.drv'...
+building '/nix/store/0p7zcvrddvmaid0m1xc2m7r2gjkd9mdp-unit-systemd-tmpfiles-setup.service.drv'...
+waiting for lock on '/nix/store/7qwr4fbxxlg737hi05bahf2xbgmr59m0-users-groups.json'...
+Adding hwdb files for package /nix/store/4hkhxjgvcdww7ahaiwnld5klv4m7f6py-systemd-262.2
+compiling my-tool
+error: missing header foo.h
+Adding rules for package /nix/store/ndl5vl8z1dh3ir3w04z8zanj0qrq5mli-ipv6-privacy-extensions.rules
+Copying /nix/store/ndl5vl8z1dh3ir3w04z8zanj0qrq5mli-ipv6-privacy-extensions.rules/etc/udev/rules.d/98-ipv6-privacy-extensions.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/98-ipv6-privacy-extensions.rules
+Adding rules for package /nix/store/gbqc57hs7778b1ih77bwdjsrj5b921s7-ipv6-privacy-extensions.rules
+building '/nix/store/lk8knmqd33cm42fhg92w5s8sqd4nq0kz-unit-systemd-tmpfiles-setup-sysroot.service.drv'...
+Copying /nix/store/gbqc57hs7778b1ih77bwdjsrj5b921s7-ipv6-privacy-extensions.rules/etc/udev/rules.d/99-ipv6-privacy-extensions.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/99-ipv6-privacy-extensions.rules
+Adding rules for package /nix/store/snnjmy722l35ilrb7zk28wid9xr8js28-lvm2-2.03.41
+Copying /nix/store/snnjmy722l35ilrb7zk28wid9xr8js28-lvm2-2.03.41/lib/udev/rules.d/10-dm.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/10-dm.rules
+Copying /nix/store/snnjmy722l35ilrb7zk28wid9xr8js28-lvm2-2.03.41/lib/udev/rules.d/11-dm-lvm.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/11-dm-lvm.rules
+Copying /nix/store/snnjmy722l35ilrb7zk28wid9xr8js28-lvm2-2.03.41/lib/udev/rules.d/13-dm-disk.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/13-dm-disk.rules
+Copying /nix/store/snnjmy722l35ilrb7zk28wid9xr8js28-lvm2-2.03.41/lib/udev/rules.d/69-dm-lvm.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/69-dm-lvm.rules
+Copying /nix/store/snnjmy722l35ilrb7zk28wid9xr8js28-lvm2-2.03.41/lib/udev/rules.d/95-dm-notify.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/95-dm-notify.rules
+Adding rules for package /nix/store/cj4gj9k3q2hhr1lrzva091hlns5zkk0m-bcache-tools-1.1
+Copying /nix/store/cj4gj9k3q2hhr1lrzva091hlns5zkk0m-bcache-tools-1.1/lib/udev/rules.d/69-bcache.rules to /nix/store/1r4794xs5l559f8k7wh5z8z8mwy6jcy8-udev-rules/69-bcache.rules
+error: Cannot build '/nix/store/ypnkxjggcs0212kqnm9b5m2v9wq9yncc-my-tool.drv'.
+       Reason: builder failed with exit code 2.
+       Output paths:
+         /nix/store/fqklcwkjnjk6z7d7a1wjgwl1cjv5ld57-my-tool
+       Last 2 log lines:
+       > compiling my-tool
+       > error: missing header foo.h
+       For full logs, run:
+         nix-store -l /nix/store/ypnkxjggcs0212kqnm9b5m2v9wq9yncc-my-tool.drv
+building '/nix/store/nl3zj3ckaq696hdgglwgjl33jmzh34ag-unit-dhcpcd.service.drv'...
+building '/nix/store/f6l880ra4gf72vplppnfw6vw880rd70c-unit-panic-on-fail.service.drv'...
+error: Cannot build '/nix/store/k52n0mgrf6zndrby0058cadxj79px18q-system-path.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/rjrsbb8pb5sxan5mxdi4vpkbzgqwx25v-system-path
+error: Cannot build '/nix/store/x3b4pq07ax7x481h30dis6qzzbxv6k81-nixos-system-nixos-26.11.937.dd3cfcafd316.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/c8cmb9ri89hbcn3mz4l41fnzw12yyfnk-nixos-system-nixos-26.11.937.dd3cfcafd316

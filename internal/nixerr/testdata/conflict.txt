@@ -1,0 +1,27 @@
+error:
+       … while evaluating the attribute 'config.system.build.toplevel.drvPath'
+         at /nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/lib/customisation.nix:420:11:
+          419|         // {
+          420|           drvPath =
+             |           ^
+          421|             assert condition;
+
+       … while calling the 'derivationStrict' builtin
+         at «nix-internal»/derivation-internal.nix:37:12:
+           36|
+           37|   strict = derivationStrict drvAttrs;
+             |            ^
+           38|
+
+       … while evaluating the option `environment.etc':
+
+       … while evaluating definitions from `/nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/nixos/modules/config/locale.nix':
+
+       … while evaluating the option `time.timeZone':
+
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
+
+       error: The option `time.timeZone' has conflicting definition values:
+       - In `/cfg/other.nix': "Europe/Amsterdam"
+       - In `/cfg/conflict.nix': "UTC"
+       Use `lib.mkForce value` or `lib.mkDefault value` to change the priority on any of these definitions.

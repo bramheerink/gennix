@@ -1,0 +1,510 @@
+package ui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"nixtui/internal/nixexpr"
+)
+
+func (m Model) View() string {
+	if m.width < 70 || m.height < 18 {
+		return "Window too small (at least 70×18)"
+	}
+	if m.view == vReport {
+		return m.reportView()
+	}
+	bodyH := m.height - 3
+	lw := m.width * 45 / 100
+	rw := m.width - lw
+	lowH := max(8, bodyH*45/100)
+	topH := bodyH - lowH
+
+	left := panel(m.breadcrumb(), m.leftLines(lw-3), lw, bodyH, !m.editing)
+	detailTitle := "Details"
+	if e, ok := m.selected(); ok && e.kind == eOpt {
+		detailTitle = "Option"
+	}
+	lowTitle := "Changes"
+	if n := m.pendingCount(); n > 0 {
+		lowTitle = fmt.Sprintf("Pending changes · %d", n)
+	} else if m.result != "" {
+		lowTitle = "Result"
+	}
+	right := lipgloss.JoinVertical(lipgloss.Left,
+		panel(detailTitle, m.detailLines(rw-3), rw, topH, false),
+		panel(lowTitle, m.lowerLines(rw-3, lowH-2), rw, lowH, m.pendingCount() > 0))
+	return lipgloss.JoinVertical(lipgloss.Left, m.header(), lipgloss.JoinHorizontal(lipgloss.Top, left, right), m.footer())
+}
+
+func (m Model) header() string {
+	logo := lipgloss.NewStyle().Background(cNixDeep).Foreground(lipgloss.Color("#FFFFFF")).Bold(true).Padding(0, 1).Render("◈ nixtui")
+	cfg := softPill("no configuration · press C", cSubtle)
+	if m.a.ConfigName != "" {
+		cfg = softPill("● "+m.a.ConfigName, cNixLight)
+		if _, err := os.Stat(filepath.Join(m.a.Dir(), "flake.nix")); err == nil {
+			cfg += " " + softPill("flake", cMauve)
+		}
+		if m.store != nil && m.store.Deployed() == m.a.ConfigName {
+			cfg += " " + pill("running", cGreen)
+		}
+	}
+	state := sSubtle.Render("✓ nothing pending")
+	if n := m.pendingCount(); n > 0 {
+		state = pill(fmt.Sprintf("● %d pending", n), cYellow) + sSubtle.Render("  s to apply")
+	}
+	if m.busy != "" {
+		state = pill(spinFrame[m.spin%len(spinFrame)]+" working", cMauve)
+	}
+	right := ""
+	if m.ox != nil {
+		right = sSubtle.Render(fmt.Sprintf("%s · %d options · %d packages", m.ox.Channel, len(m.ox.Opts), len(m.ix.Pkgs)))
+	}
+	if m.a.Home {
+		state += " " + pill("HOME · "+m.a.HomeUser(), cMauve)
+	}
+	if m.advanced {
+		state += " " + pill("ADVANCED", cRed)
+	}
+	left := logo + " " + cfg + "  " + state
+	gap := max(1, m.width-lipgloss.Width(left)-lipgloss.Width(right)-1)
+	return left + strings.Repeat(" ", gap) + right
+}
+
+func (m Model) breadcrumb() string {
+	switch m.view {
+	case vStart:
+		return "Configurations"
+	case vGroups:
+		return m.cat.Name
+	case vOpts:
+		return m.cat.Name + " › " + m.group.Key
+	case vSearch:
+		return "Search options"
+	case vPkgs:
+		return fmt.Sprintf("Software · %d installed", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
+	}
+	if m.a.Home {
+		return "Your home settings (" + m.a.HomeUser() + ")"
+	}
+	return "All settings"
+}
+
+func (m Model) leftLines(w int) []string {
+	var out []string
+	if m.searching() {
+		out = append(out, m.search.View(), sSubtle.Render(strings.Repeat("─", w)))
+	}
+	if m.ox == nil && m.view != vStart {
+		if m.loadErr != nil {
+			return append(out, sRed.Render(fit(m.loadErr.Error(), w)))
+		}
+		return append(out, sSubtle.Render(spinFrame[m.spin%len(spinFrame)]+" loading catalogues…"))
+	}
+	if len(m.entries) == 0 {
+		msg := "Nothing found"
+		if m.view == vPkgs && m.search.Value() == "" {
+			msg = "No software installed yet — type to search"
+		}
+		return append(out, sSubtle.Render(fit(msg, w)))
+	}
+	end := min(len(m.entries), m.offset+m.listHeight())
+	for i := m.offset; i < end; i++ {
+		out = append(out, m.entryLine(m.entries[i], i, w, i == m.cursor))
+	}
+	if len(m.entries) > m.listHeight() {
+		out = append(out, sSubtle.Render(fmt.Sprintf("  %d/%d", m.cursor+1, len(m.entries))))
+	}
+	return out
+}
+
+// entryLine renders one list row: an icon or marker, a label, and a dimmer
+// detail column. The selected row gets an accent bar and a highlighted background.
+func (m Model) entryLine(e entry, idx, w int, sel bool) string {
+	icon, iconSt := " ", sSubtle
+	label, labelSt := "", sText
+	detail, detailSt := "", sSubtle
+	badge := ""
+
+	switch e.kind {
+	case eConfig:
+		icon, iconSt = "○", sAccent
+		label = e.cfg.Name
+		detail = e.cfg.From
+		if e.cfg.Name == m.a.ConfigName {
+			icon, iconSt = "▸", sGreen
+			labelSt = sGreen.Bold(true)
+		}
+		if m.store.Deployed() == e.cfg.Name {
+			badge = pill("running", cGreen)
+		}
+	case eInspectNew:
+		icon, iconSt, label, labelSt = "?", sAccent, "Look at a configuration — yours or someone else's", sAccent
+		detail = "explains what it does, then adopt it"
+	case eNewSystem:
+		icon, iconSt, label, labelSt = "+", sMauve, "New from the current system", sMauve
+		detail = "continue where this machine is now"
+	case eNewClean:
+		icon, iconSt, label, labelSt = "+", sMauve, "New clean configuration", sMauve
+		detail = "minimal, keeps this machine's hardware"
+	case eNewCopy:
+		icon, iconSt, label, labelSt = "+", sMauve, "New copy of "+m.a.ConfigName, sMauve
+		detail = "experiment safely"
+	case eSoftware:
+		icon, iconSt = dot, sPeach
+		label, labelSt = "Software", sText.Bold(true)
+		detail = fmt.Sprintf("%d installed", len(m.installed))
+		if len(m.addPkgs)+len(m.rmPkgs) > 0 {
+			badge = pill(fmt.Sprintf("● %d", len(m.addPkgs)+len(m.rmPkgs)), cYellow)
+		}
+	case eCat:
+		icon = dot
+		iconSt = lipgloss.NewStyle().Foreground(catColor[idx%len(catColor)])
+		label, labelSt = e.cat.Name, sText.Bold(true)
+		detail = fmt.Sprintf("%d", e.cat.Count)
+		if n := m.catSet[e.cat]; n > 0 {
+			badge = softPill(fmt.Sprintf("✓ %d", n), cGreen)
+		}
+		if n := m.catPend[e.cat]; n > 0 {
+			badge += " " + pill(fmt.Sprintf("● %d", n), cYellow)
+		}
+	case eGroup:
+		icon, iconSt = "◦", sSubtle
+		label = e.group.Key
+		detail = e.group.Title
+		if n := m.groupSet[e.group]; n > 0 {
+			icon, iconSt = "●", sGreen
+			badge = softPill(fmt.Sprintf("✓ %d", n), cGreen)
+		}
+		if m.groupPend[e.group] > 0 {
+			icon, iconSt = "●", sYellow
+		}
+	case eOpt:
+		label = e.opt.Name
+		if m.view == vOpts && strings.HasPrefix(label, m.group.Key+".") {
+			label = strings.TrimPrefix(label, m.group.Key+".")
+		}
+		val, state := m.effective(e.opt)
+		detail = val
+		isBool := e.opt.Type == "boolean" || e.opt.Type == "null or boolean"
+		switch {
+		case isBool && val == "true":
+			icon, iconSt, detail = "◉", sGreen, "on"
+		case isBool:
+			icon, iconSt, detail = "○", sSubtle, "off"
+		default:
+			icon, iconSt = "·", sSubtle
+		}
+		switch state {
+		case "pending":
+			icon, iconSt, detailSt = dot, sYellow, sYellow
+			labelSt = sYellow
+		case "set":
+			detailSt = sGreen
+			if !isBool {
+				icon, iconSt = "✓", sGreen
+			}
+		}
+		if state == "default" && isBool {
+			detail += " (default)"
+		}
+		if e.opt.Advanced() {
+			badge = pill("advanced", cPeach)
+		}
+		if strings.HasPrefix(e.opt.Source, "yours:") {
+			badge += " " + softPill("yours", cMauve)
+		}
+	case ePkg:
+		on := m.isInstalled(e.pkg.Attr)
+		icon, iconSt = "○", sSubtle
+		if on {
+			icon, iconSt, labelSt = "◉", sGreen, sGreen
+		}
+		if m.pkgPending(e.pkg.Attr) {
+			iconSt, labelSt = sYellow, sYellow
+		}
+		label = e.pkg.Attr
+		detail = sPeach.Render(e.pkg.Version) + "  " + e.pkg.Desc
+	}
+
+	labelW := min(lipgloss.Width(label), max(12, w*50/100))
+	label = fit(label, labelW)
+	badgeW := lipgloss.Width(badge)
+	detailW := max(0, w-3-labelW-2-badgeW-1)
+	detail = fitANSI(detail, detailW)
+
+	if sel {
+		bar := lipgloss.NewStyle().Foreground(cNixLight).Background(cSelBg).Render("▌")
+		row := lipgloss.NewStyle().Background(cSelBg)
+		body := iconSt.Background(cSelBg).Render(icon) + row.Render(" ") +
+			labelSt.Background(cSelBg).Bold(true).Render(label) + row.Render("  ") +
+			detailSt.Background(cSelBg).Render(stripANSI(detail))
+		pad := max(0, w-1-lipgloss.Width(body)-badgeW)
+		return bar + body + row.Render(strings.Repeat(" ", pad)) + badge
+	}
+	body := " " + iconSt.Render(icon) + " " + labelSt.Render(label) + "  " + detailSt.Render(detail)
+	pad := max(0, w-lipgloss.Width(body)-badgeW)
+	return body + strings.Repeat(" ", pad) + badge
+}
+
+func (m Model) detailLines(w int) []string {
+	e, ok := m.selected()
+	if !ok {
+		return []string{sSubtle.Render("Select something on the left.")}
+	}
+	var out []string
+	add := func(st lipgloss.Style, s string) {
+		for _, l := range wrap(s, w) {
+			out = append(out, st.Render(l))
+		}
+	}
+	gap := func() { out = append(out, "") }
+	row := func(k, v string, st lipgloss.Style) {
+		for i, l := range wrap(v, max(10, w-10)) {
+			key := "          "
+			if i == 0 {
+				key = sSubtle.Render(fmt.Sprintf("%-9s ", k))
+			}
+			out = append(out, key+st.Render(l))
+		}
+	}
+	switch e.kind {
+	case eConfig:
+		c := e.cfg
+		add(sBold, c.Name)
+		gap()
+		row("from", c.From, sText)
+		row("created", c.Created.Format("2006-01-02"), sText)
+		row("folder", c.Dir, sSubtle)
+		if c.Deployed != nil {
+			row("deployed", c.Deployed.When.Format("2006-01-02 15:04")+" · version "+c.Deployed.Version, sGreen)
+		} else {
+			row("deployed", "never", sSubtle)
+		}
+		gap()
+		out = append(out, keyHint("enter", "work on this configuration"))
+	case eInspectNew:
+		add(sBold, "What does this configuration do for me?")
+		gap()
+		add(sText, "Point nixtui at a configuration: a folder, a .nix file, or one shared on GitHub (github:owner/repo). It explains in plain language what it sets up, which software and users, which hardware it assumes, what to be careful with, and how it differs from yours.")
+		gap()
+		add(sSubtle, "It is only read, never run. If you like it, press a to adopt it: you get your own copy that fits this machine (your hardware, host name and user), which you can try in a VM before deploying.")
+		gap()
+		out = append(out, keyHint("enter", "choose a configuration"))
+	case eNewSystem:
+		add(sMauve.Bold(true), "New configuration from the current system")
+		gap()
+		add(sText, "Copies the configuration this machine runs now (/etc/nixos), so you continue where you are. Your system does not change until you deploy.")
+	case eNewClean:
+		add(sMauve.Bold(true), "New clean configuration")
+		gap()
+		add(sText, "A minimal configuration: boot loader, host name, your user and this machine's hardware-configuration.nix, so it can boot. Try it in a VM before deploying.")
+	case eNewCopy:
+		add(sMauve.Bold(true), "New copy of "+m.a.ConfigName)
+		gap()
+		add(sText, "Copies the current configuration under a new name, e.g. to try something out without touching the original.")
+	case eSoftware:
+		add(sPeach.Bold(true), "Software")
+		gap()
+		add(sText, "Install and remove programs. The catalogue is the same one search.nixos.org uses, with a description for every package.")
+		gap()
+		out = append(out, keyHint("enter", "open")+"  "+keyHint("space", "install/remove"))
+	case eCat:
+		add(sBold, e.cat.Name)
+		add(sSubtle, e.cat.Desc)
+		gap()
+		row("options", fmt.Sprintf("%d in %d groups", e.cat.Count, len(e.cat.Groups)), sText)
+		row("set", fmt.Sprintf("%d in this configuration", m.catSet[e.cat]), sGreen)
+		gap()
+		out = append(out, keyHint("enter", "open"))
+	case eGroup:
+		add(sBold, e.group.Key)
+		if e.group.Title != "" {
+			add(sText, e.group.Title)
+		}
+		gap()
+		row("options", fmt.Sprintf("%d", len(e.group.Opts)), sText)
+		for _, o := range e.group.Opts {
+			if b, ok := m.cur[o.Name]; ok {
+				out = append(out, sGreen.Render("✓ ")+sText.Render(fit(strings.TrimPrefix(o.Name, e.group.Key+".")+" = "+strings.Join(strings.Fields(b.Value), " "), w-2)))
+			}
+		}
+	case eOpt:
+		o := e.opt
+		add(sBold, o.Name)
+		out = append(out, softPill(fit(o.Type, w-4), cMauve))
+		gap()
+		add(sText, o.Desc)
+		gap()
+		if o.Default != "" {
+			row("default", o.Default, sSubtle)
+		}
+		if b, ok := m.cur[o.Name]; ok {
+			row("yours", fmt.Sprintf("%s  (line %d, %s)", strings.Join(strings.Fields(b.Value), " "), b.Line, b.Kind), sGreen)
+		} else {
+			row("yours", "not set · the default applies", sSubtle)
+		}
+		if w, ok := m.wins[o.Name]; ok && w.Found {
+			_, yours := m.cur[o.Name]
+			for i, l := range strings.Split(m.a.DescribeWinner(w, yours), "\n") {
+				if i == 0 {
+					row("effective", strings.TrimPrefix(l, "Effective: "), sAccent)
+				} else {
+					row("", l, sRed.Bold(true))
+				}
+			}
+		} else if m.view == vOpts && m.wins == nil && !strings.ContainsAny(o.Name, "<*") {
+			row("effective", "asking NixOS…", sSubtle)
+		}
+		if o.Advanced() {
+			gap()
+			add(sPeach, "Advanced: a wrong value can make the machine unbootable or lock you out. Try it with V (VM) before deploying.")
+		}
+		if strings.HasPrefix(o.Source, "yours:") {
+			add(sMauve, "Declared by your own module "+strings.TrimPrefix(o.Source, "yours:"))
+		}
+		if c, ok := m.optCh[o.Name]; ok {
+			if c.Unset {
+				row("pending", "remove (back to the default)", sYellow)
+			} else {
+				row("pending", nixexpr.Value(c.Value), sYellow)
+			}
+		}
+		gap()
+		if o.Type == "boolean" || o.Type == "null or boolean" {
+			out = append(out, keyHint("space", "toggle")+"  "+keyHint("d", "default"))
+		} else {
+			out = append(out, keyHint("enter", "edit")+"  "+keyHint("d", "default"))
+		}
+	case ePkg:
+		p := e.pkg
+		add(sBold, p.Attr)
+		out = append(out, softPill(p.Version, cPeach))
+		gap()
+		desc := p.Desc
+		if desc == "" {
+			desc = "(no description)"
+		}
+		add(sText, desc)
+		if p.Homepage != "" {
+			gap()
+			add(sAccent.Underline(true), p.Homepage)
+		}
+		gap()
+		state, st := "not installed", sSubtle
+		if m.isInstalled(p.Attr) {
+			state, st = "installed", sGreen
+		}
+		if m.pkgPending(p.Attr) {
+			state, st = state+" (pending)", sYellow
+		}
+		row("status", state, st)
+		gap()
+		out = append(out, keyHint("space", "install/remove"))
+	}
+	return out
+}
+
+func (m Model) lowerLines(w, h int) []string {
+	var lines []string
+	add := func(st lipgloss.Style, s string) {
+		for _, l := range wrap(s, w) {
+			lines = append(lines, st.Render(l))
+		}
+	}
+	addDiff := func(l string) {
+		switch {
+		case strings.HasPrefix(l, "+ "):
+			lines = append(lines, lipgloss.NewStyle().Foreground(cGreen).Render(fit(l, w)))
+		case strings.HasPrefix(l, "- "):
+			lines = append(lines, lipgloss.NewStyle().Foreground(cRed).Render(fit(l, w)))
+		case strings.HasPrefix(l, "──"):
+			lines = append(lines, sMauve.Render(fit(strings.TrimPrefix(l, "── "), w)))
+		case strings.HasPrefix(l, "• "):
+			lines = append(lines, sYellow.Render("●")+sText.Render(fit(strings.TrimPrefix(l, "•"), w-1)))
+		case strings.HasPrefix(l, "✓"):
+			add(sGreen.Bold(true), l)
+		default:
+			lines = append(lines, sSubtle.Render(fit(l, w)))
+		}
+	}
+	switch {
+	case m.busy != "":
+		lines = append(lines, sMauve.Render(spinFrame[m.spin%len(spinFrame)]+" ")+sText.Render(m.busy)+
+			sSubtle.Render(fmt.Sprintf("  %.0fs", time.Since(m.busyStart).Seconds())))
+	case m.pendingCount() > 0:
+		if m.previewErr != "" {
+			add(sRed.Bold(true), "✗ "+m.previewErr)
+			lines = append(lines, "")
+		}
+		for _, l := range strings.Split(strings.TrimRight(m.preview, "\n"), "\n") {
+			addDiff(l)
+		}
+		lines = append(lines, "", keyHint("s", "apply")+"  "+keyHint("r", "discard"))
+	case m.result != "":
+		for i, l := range strings.Split(strings.TrimRight(m.result, "\n"), "\n") {
+			if i == 0 && !m.resultOK {
+				add(sRed.Bold(true), "✗ "+l)
+				continue
+			}
+			if m.resultOK {
+				addDiff(l)
+			} else {
+				add(sRed, l)
+			}
+		}
+	default:
+		add(sText, "Nothing pending.")
+		lines = append(lines, "")
+		add(sSubtle, "Changes you make are collected here with a live diff. Applying writes them into the configuration, verifies the whole system and saves one version.")
+		lines = append(lines, "", keyHint("u", "undo last version")+"  "+keyHint("V", "try in VM")+"  "+keyHint("A", "deploy"))
+	}
+	off := min(m.lowOff, max(0, len(lines)-h))
+	return lines[off:]
+}
+
+func (m Model) footer() string {
+	var line1 string
+	switch {
+	case m.editing && m.promptKind == "source":
+		return sBold.Render(" Which configuration? › ") + m.input.View() + "\n " + keyHint("enter", "read it") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   e.g. /etc/nixos, ~/Downloads/configuration.nix, github:owner/repo")
+	case m.editing && m.promptKind == "adoptname":
+		return sBold.Render(" Name for your copy › ") + m.input.View() + "\n " + keyHint("enter", "adopt") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   nothing on your system changes")
+	case m.view == vReport:
+		return m.reportFooter()
+	case m.editing && m.newFrom != "":
+		line1 = sBold.Render(" Name of the new configuration › ") + m.input.View()
+		return line1 + "\n" + " " + keyHint("enter", "create") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   lowercase letters, digits, . _ -")
+	case m.editing:
+		o := m.editOpt
+		line1 = sBold.Render(" "+fit(o.Name, 40)+" › ") + m.input.View()
+		return line1 + "\n" + " " + keyHint("enter", "confirm") + "  " + keyHint("esc", "cancel") + "  " + softPill(fit(o.Type, max(10, m.width-40)), cMauve)
+	case m.status != "":
+		line1 = m.statusSt.Render(fit(" "+m.status, m.width))
+	}
+	var hints []string
+	switch m.view {
+	case vStart:
+		hints = []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("i", "explain it"), keyHint("esc", "back"), keyHint("q", "quit")}
+	case vPkgs:
+		hints = []string{keyHint("type", "search"), keyHint("space", "install/remove"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+	case vSearch:
+		hints = []string{keyHint("type", "search"), keyHint("enter", "toggle/edit"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+	default:
+		hints = []string{keyHint("enter", "open"), keyHint("space", "toggle"), keyHint("/", "search"), keyHint("p", "software"),
+			keyHint("s", "apply"), keyHint("u", "undo"), keyHint("a", "advanced"), keyHint("H", "home"), keyHint("I", "explain"), keyHint("C", "configs"), keyHint("V", "vm"), keyHint("A", "deploy"), keyHint("R", "refresh"), keyHint("q", "quit")}
+	}
+	keys := " "
+	for _, h := range hints {
+		if lipgloss.Width(keys)+lipgloss.Width(h)+2 > m.width {
+			break
+		}
+		keys += h + "  "
+	}
+	return line1 + "\n" + keys
+}

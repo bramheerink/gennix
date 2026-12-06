@@ -1,0 +1,28 @@
+error:
+       … while evaluating the attribute 'config.system.build.toplevel.drvPath'
+         at /nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/lib/customisation.nix:420:11:
+          419|         // {
+          420|           drvPath =
+             |           ^
+          421|             assert condition;
+
+       … while calling the 'derivationStrict' builtin
+         at «nix-internal»/derivation-internal.nix:37:12:
+           36|
+           37|   strict = derivationStrict drvAttrs;
+             |            ^
+           38|
+
+       … while evaluating the option `environment.systemPackages':
+
+       … while evaluating definitions from `/cfg/renamedpkg.nix':
+
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
+
+       error: attribute 'nodejs_18' missing
+       at /cfg/renamedpkg.nix:4:34:
+            3|   boot.loader.grub.enable = false; fileSystems."/" = { device = "none"; fsType = "tmpfs"; }; system.stateVersion = "26.11";
+            4|   environment.systemPackages = [ pkgs.nodejs_18 ];
+             |                                  ^
+            5| }
+       Did you mean one of nodejs_20, nodejs_22, nodejs_24, nodejs_25 or nodejs_26?

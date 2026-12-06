@@ -1,0 +1,449 @@
+// Package workspace handles the files and version history of configurations,
+// and building a test VM.
+//
+// All configurations live in one git repository (the store, e.g. ~/nixos, with
+// one sub-directory per configuration), written with go-git so no git binary
+// or git config is needed. Every configuration still has its own history: the
+// functions here take a configuration directory and only look at, commit and
+// restore the files below it. One repository is also what gets synced with
+// GitHub.
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"nixtui/internal/nixos"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/go-git/go-git/v5"
+	gitconfig "github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
+)
+
+// DefaultDir is ~/nixos.
+func DefaultDir() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "nixos")
+}
+
+// Copy copies src to dir (which must be empty or not exist), skipping .git.
+func Copy(src, dir string) (copied []string, err error) {
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return nil, fmt.Errorf("%s already exists and is not empty", dir)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dir, rel)
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return os.MkdirAll(target, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+		defer in.Close()
+		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			out.Close()
+			return err
+		}
+		copied = append(copied, rel)
+		return out.Close()
+	})
+	return copied, err
+}
+
+// EnsureRepo makes root a git repository if it is not one yet. Machine-local
+// files (listed in ignore) are kept out of the repository.
+func EnsureRepo(root string, ignore ...string) error {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	if _, err := git.PlainOpen(root); err == nil {
+		return nil
+	}
+	if _, err := git.PlainInit(root, false); err != nil {
+		return err
+	}
+	if len(ignore) > 0 {
+		if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(strings.Join(ignore, "\n")+"\n"), 0o644); err != nil {
+			return err
+		}
+	}
+	return Commit(root, "Start of the nixtui configuration store")
+}
+
+// Init copies src (e.g. /etc/nixos) into the configuration directory dir and
+// records it as the first version, with message msg.
+func Init(src, dir, msg string) ([]string, error) {
+	copied, err := Copy(src, dir)
+	if err != nil {
+		return copied, err
+	}
+	return copied, Commit(dir, msg)
+}
+
+// open finds the repository that contains dir and dir's path inside it.
+func open(dir string) (*git.Repository, string, string, error) {
+	if dir == "" {
+		return nil, "", "", fmt.Errorf("no configuration selected")
+	}
+	r, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true})
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%s has no version history: %w", dir, err)
+	}
+	wt, err := r.Worktree()
+	if err != nil {
+		return nil, "", "", err
+	}
+	root := wt.Filesystem.Root()
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if rel == "." {
+		rel = ""
+	}
+	return r, root, filepath.ToSlash(rel), nil
+}
+
+func under(prefix, path string) bool {
+	return prefix == "" || path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
+// author uses the user's global git identity if there is one, else "nixtui".
+func author() *object.Signature {
+	sig := &object.Signature{Name: "nixtui", Email: "nixtui@localhost", When: time.Now()}
+	if c, err := gitconfig.LoadConfig(gitconfig.GlobalScope); err == nil && c.User.Email != "" {
+		sig.Name, sig.Email = c.User.Name, c.User.Email
+	}
+	return sig
+}
+
+// Commit records the changes below dir as a new version. The message is
+// prefixed with the configuration name.
+func Commit(dir, msg string) error {
+	r, _, prefix, err := open(dir)
+	if err != nil {
+		return err
+	}
+	wt, err := r.Worktree()
+	if err != nil {
+		return err
+	}
+	st, err := wt.Status()
+	if err != nil {
+		return err
+	}
+	changed := false
+	for path, s := range st {
+		if !under(prefix, path) {
+			continue
+		}
+		changed = true
+		if s.Worktree == git.Deleted {
+			if _, err := wt.Remove(path); err != nil {
+				return err
+			}
+		} else if _, err := wt.Add(path); err != nil {
+			return err
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if prefix != "" {
+		msg = "[" + prefix + "] " + msg
+	}
+	_, err = wt.Commit(msg, &git.CommitOptions{Author: author()})
+	return err
+}
+
+// Version is one entry in the history.
+type Version struct {
+	ID      string // short hash
+	When    time.Time
+	Message string
+	hash    plumbing.Hash
+}
+
+// History returns the most recent versions of the configuration in dir, newest first.
+func History(dir string, n int) ([]Version, error) {
+	r, _, prefix, err := open(dir)
+	if err != nil {
+		return nil, err
+	}
+	opts := &git.LogOptions{}
+	if prefix != "" {
+		opts.PathFilter = func(p string) bool { return under(prefix, p) }
+	}
+	it, err := r.Log(opts)
+	if err != nil {
+		if errors.Is(err, plumbing.ErrReferenceNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []Version
+	err = it.ForEach(func(c *object.Commit) error {
+		if len(out) >= n {
+			return errStop
+		}
+		msg := strings.TrimSpace(c.Message)
+		msg = strings.TrimPrefix(msg, "["+prefix+"] ")
+		out = append(out, Version{c.Hash.String()[:8], c.Author.When, msg, c.Hash})
+		return nil
+	})
+	if err != nil && !errors.Is(err, errStop) {
+		return nil, err
+	}
+	return out, nil
+}
+
+var errStop = errors.New("stop")
+
+func resolve(r *git.Repository, id string) (*object.Commit, error) {
+	h, err := r.ResolveRevision(plumbing.Revision(id))
+	if err != nil {
+		return nil, fmt.Errorf("unknown version %q", id)
+	}
+	return r.CommitObject(*h)
+}
+
+// Restore sets the configuration in dir back to version id and records that as
+// a new version (so a restore can itself be undone).
+func Restore(dir, id string) (string, error) {
+	r, root, prefix, err := open(dir)
+	if err != nil {
+		return "", err
+	}
+	target, err := resolve(r, id)
+	if err != nil {
+		return "", err
+	}
+	if err := restoreTree(r, root, prefix, target); err != nil {
+		return "", err
+	}
+	msg := strings.TrimPrefix(strings.TrimSpace(target.Message), "["+prefix+"] ")
+	return msg, Commit(dir, fmt.Sprintf("Restore version %s (%s)", target.Hash.String()[:8], msg))
+}
+
+// Undo returns the configuration to its state before its latest version.
+func Undo(dir string) (string, error) {
+	r, root, prefix, err := open(dir)
+	if err != nil {
+		return "", err
+	}
+	vs, err := History(dir, 1)
+	if err != nil {
+		return "", err
+	}
+	if len(vs) == 0 {
+		return "", fmt.Errorf("nothing to undo yet")
+	}
+	last, err := r.CommitObject(vs[0].hash)
+	if err != nil {
+		return "", err
+	}
+	if last.NumParents() == 0 {
+		return "", fmt.Errorf("nothing to undo yet")
+	}
+	parent, err := last.Parent(0)
+	if err != nil {
+		return "", err
+	}
+	if err := restoreTree(r, root, prefix, parent); err != nil {
+		return "", err
+	}
+	return vs[0].Message, Commit(dir, "Undo: "+vs[0].Message)
+}
+
+// restoreTree makes the files below prefix match target's tree.
+func restoreTree(r *git.Repository, root, prefix string, target *object.Commit) error {
+	head, err := resolve(r, "HEAD")
+	if err != nil {
+		return err
+	}
+	from, err := head.Tree()
+	if err != nil {
+		return err
+	}
+	to, err := target.Tree()
+	if err != nil {
+		return err
+	}
+	changes, err := object.DiffTree(from, to)
+	if err != nil {
+		return err
+	}
+	for _, ch := range changes {
+		name := ch.To.Name
+		if name == "" {
+			name = ch.From.Name
+		}
+		if !under(prefix, name) {
+			continue
+		}
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if ch.To.Name == "" { // deleted in target
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			continue
+		}
+		f, err := to.File(ch.To.Name)
+		if err != nil {
+			return err
+		}
+		content, err := f.Contents()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ShowVersion returns the diff that version id introduced.
+func ShowVersion(dir, id string) (string, error) {
+	r, _, _, err := open(dir)
+	if err != nil {
+		return "", err
+	}
+	c, err := resolve(r, id)
+	if err != nil {
+		return "", err
+	}
+	header := fmt.Sprintf("%s  %s  %s\n\n", c.Hash.String()[:8], c.Author.When.Format("2006-01-02 15:04"), strings.TrimSpace(c.Message))
+	if c.NumParents() == 0 {
+		return header + "(first version)\n", nil
+	}
+	parent, err := c.Parent(0)
+	if err != nil {
+		return "", err
+	}
+	patch, err := parent.Patch(c)
+	if err != nil {
+		return "", err
+	}
+	return header + patch.String(), nil
+}
+
+// Head returns the short id of the configuration's latest version.
+func Head(dir string) string {
+	vs, err := History(dir, 1)
+	if err != nil || len(vs) == 0 {
+		return ""
+	}
+	return vs[0].ID
+}
+
+// vmExpr: the VM of the target (%s), with VM-only conveniences added.
+const vmExpr = `((%s).extendModules {
+  modules = [ ({ config, lib, ... }: {
+    # VM only: a temporary password for every normal user, and somewhat more
+    # resources. The configuration itself is not touched.
+    virtualisation.vmVariant = {
+      users.users = lib.mapAttrs (_: _: { initialPassword = "nixtui"; hashedPassword = lib.mkForce null; hashedPasswordFile = lib.mkForce null; password = lib.mkForce null; })
+        (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
+      users.mutableUsers = lib.mkForce true;
+      virtualisation.memorySize = lib.mkDefault 4096;
+      virtualisation.cores = lib.mkDefault 4;
+    };
+  }) ];
+}).config.system.build.vm`
+
+// VMDir is where the test VM's disk lives.
+func VMDir() string {
+	dir, _ := os.UserCacheDir()
+	return filepath.Join(dir, "nixtui", "vm")
+}
+
+// BuildVM builds the VM (no root needed) and returns the path of its start
+// script. progress receives Nix's build output.
+func BuildVM(ctx context.Context, t nixos.Target, progress io.Writer) (string, error) {
+	if err := os.MkdirAll(VMDir(), 0o755); err != nil {
+		return "", err
+	}
+	link := filepath.Join(VMDir(), "result")
+	args := append([]string{"-E", fmt.Sprintf(vmExpr, t.Expr()), "-o", link}, t.BuildArgs()...)
+	cmd := exec.CommandContext(ctx, "nix-build", args...)
+	cmd.Stdout, cmd.Stderr = io.Discard, progress
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("building the VM failed: %w", err)
+	}
+	matches, _ := filepath.Glob(filepath.Join(link, "bin", "run-*-vm"))
+	if len(matches) == 0 {
+		return "", fmt.Errorf("no start script found in %s/bin", link)
+	}
+	return matches[0], nil
+}
+
+// RunVM starts the VM and blocks until it shuts down. The disk lives in VMDir.
+func RunVM(script string, reset bool) error {
+	disk := filepath.Join(VMDir(), "disk.qcow2")
+	if reset {
+		os.Remove(disk)
+	}
+	cmd := exec.Command(script)
+	cmd.Dir = VMDir()
+	cmd.Env = append(os.Environ(), "NIX_DISK_IMAGE="+disk)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+// FlakeRef returns the flake reference for a configuration directory and makes
+// its files visible to Nix: flakes only see files git tracks, so new files are
+// staged first. Outside a git repository it falls back to a path: reference.
+func FlakeRef(dir string) string {
+	r, root, rel, err := open(dir)
+	if err != nil {
+		return "path:" + dir
+	}
+	if wt, err := r.Worktree(); err == nil {
+		target := rel
+		if target == "" {
+			target = "."
+		}
+		wt.AddWithOptions(&git.AddOptions{Path: target})
+	}
+	ref := "git+file://" + root
+	if rel != "" {
+		ref += "?dir=" + rel
+	}
+	return ref
+}
+
+// Clone fetches a git repository (shallow, read-only use) into dir.
+func Clone(ctx context.Context, url, dir string) error {
+	_, err := git.PlainCloneContext(ctx, dir, false, &git.CloneOptions{URL: url, Depth: 1})
+	return err
+}

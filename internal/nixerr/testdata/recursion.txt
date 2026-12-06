@@ -1,0 +1,29 @@
+error:
+       … while evaluating the attribute 'config.system.build.toplevel.drvPath'
+         at /nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/lib/customisation.nix:420:11:
+          419|         // {
+          420|           drvPath =
+             |           ^
+          421|             assert condition;
+
+       … while calling the 'derivationStrict' builtin
+         at «nix-internal»/derivation-internal.nix:37:12:
+           36|
+           37|   strict = derivationStrict drvAttrs;
+             |            ^
+           38|
+
+       … while evaluating the option `system.name':
+
+       … while evaluating the option `networking.hostName':
+
+       … while evaluating definitions from `/cfg/recursion.nix':
+
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
+
+       error: infinite recursion encountered
+       at /nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/lib/modules.nix:1254:9:
+         1253|         options = [ ];
+         1254|         value = addErrorContext "while evaluating the option `${showOption loc}':" (
+             |         ^
+         1255|           if options ? apply then options.apply res.mergedValue else res.mergedValue

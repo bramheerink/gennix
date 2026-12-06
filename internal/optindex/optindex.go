@@ -1,0 +1,387 @@
+// Package optindex is the catalogue of all NixOS options (the same data as the
+// "Options" tab on search.nixos.org: channels.nixos.org/<channel>/options.json.br),
+// cached in ~/.cache/nixtui.
+package optindex
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/andybalholm/brotli"
+
+	"nixtui/internal/nixexpr"
+)
+
+type Option struct {
+	Name     string `json:"n"`
+	Type     string `json:"t"`
+	Default  string `json:"d,omitempty"`
+	Desc     string `json:"x,omitempty"`
+	ReadOnly bool   `json:"r,omitempty"`
+	Decl     string `json:"p,omitempty"` // module that declares the option, e.g. services/networking/ssh/sshd.nix
+	Source   string `json:"s,omitempty"` // "" for NixOS itself, "yours:<file>" for the configuration's own modules
+}
+
+type Index struct {
+	Channel string
+	Updated time.Time
+	Opts    []Option
+
+	byName    map[string]int
+	wildcards []int // options with <name>-style segments
+	cats      []*Category
+	lowerName []string
+	lowerDesc []string
+}
+
+func CachePath(channel string) (string, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "nixtui", "options-"+channel+".json"), nil
+}
+
+func Load(channel string) (*Index, error) {
+	path, err := CachePath(channel)
+	if err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	st, _ := os.Stat(path)
+	ix := &Index{Channel: channel, Updated: st.ModTime()}
+	if err := json.Unmarshal(b, &ix.Opts); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(ix.Opts) > 0 && ix.Opts[len(ix.Opts)/2].Decl == "" {
+		return nil, os.ErrNotExist // cache from an older nixtui version: fetch again
+	}
+	ix.build()
+	return ix, nil
+}
+
+func Ensure(ctx context.Context, channel string) (*Index, error) {
+	ix, err := Load(channel)
+	if errors.Is(err, os.ErrNotExist) {
+		return Update(ctx, channel)
+	}
+	return ix, err
+}
+
+// Update downloads the current option catalogue (refresh).
+func Update(ctx context.Context, channel string) (*Index, error) {
+	url := "https://channels.nixos.org/" + channel + "/options.json.br"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "nixtui")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+	}
+	opts, err := parse(brotli.NewReader(resp.Body))
+	if err != nil {
+		return nil, fmt.Errorf("parsing option catalogue: %w", err)
+	}
+
+	path, err := CachePath(channel)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(opts)
+	if err != nil {
+		return nil, err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return nil, err
+	}
+	ix := &Index{Channel: channel, Updated: time.Now(), Opts: opts}
+	ix.build()
+	return ix, nil
+}
+
+var roleRe = regexp.MustCompile("\\{[a-z]+\\}`([^`]*)`")
+
+func cleanDoc(s string) string {
+	s = roleRe.ReplaceAllString(s, "$1")
+	var paras []string
+	for _, p := range strings.Split(s, "\n\n") {
+		if p = strings.Join(strings.Fields(p), " "); p != "" {
+			paras = append(paras, p)
+		}
+	}
+	return strings.Join(paras, "\n\n")
+}
+
+func parse(r io.Reader) ([]Option, error) {
+	var raw map[string]struct {
+		Description string          `json:"description"`
+		Type        string          `json:"type"`
+		Default     json.RawMessage `json:"default"`
+		ReadOnly    bool            `json:"readOnly"`
+		Decls       []string        `json:"declarations"`
+	}
+	if err := json.NewDecoder(r).Decode(&raw); err != nil {
+		return nil, err
+	}
+	opts := make([]Option, 0, len(raw))
+	for name, o := range raw {
+		if strings.HasPrefix(name, "<") {
+			continue // internal import pseudo-options
+		}
+		decl := ""
+		if len(o.Decls) > 0 {
+			decl = strings.TrimPrefix(o.Decls[0], "nixos/modules/")
+		}
+		opts = append(opts, Option{
+			Name: name, Type: o.Type, Desc: cleanDoc(o.Description),
+			Default: renderDefault(o.Default), ReadOnly: o.ReadOnly, Decl: decl,
+		})
+	}
+	sort.Slice(opts, func(i, j int) bool { return opts[i].Name < opts[j].Name })
+	return opts, nil
+}
+
+// renderDefault: {"_type":"literalExpression","text":"…"} or a plain JSON value.
+func renderDefault(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var lit struct {
+		Type string `json:"_type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &lit) == nil && lit.Type != "" {
+		return strings.TrimSpace(lit.Text)
+	}
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return string(raw)
+	}
+	return nixexpr.Value(v)
+}
+
+func (ix *Index) build() {
+	ix.byName = make(map[string]int, len(ix.Opts))
+	ix.lowerName = make([]string, len(ix.Opts))
+	ix.lowerDesc = make([]string, len(ix.Opts))
+	for i, o := range ix.Opts {
+		ix.byName[o.Name] = i
+		ix.lowerName[i] = strings.ToLower(o.Name)
+		ix.lowerDesc[i] = strings.ToLower(o.Desc)
+		if strings.Contains(o.Name, "<") || strings.Contains(o.Name, "*") {
+			ix.wildcards = append(ix.wildcards, i)
+		}
+	}
+}
+
+// Lookup finds an option, also when a concrete name fills in a
+// placeholder (users.users.aph.isNormalUser -> users.users.<name>.isNormalUser).
+func (ix *Index) Lookup(name string) (Option, bool) {
+	if i, ok := ix.byName[name]; ok {
+		return ix.Opts[i], true
+	}
+	segs := strings.Split(name, ".")
+	for _, i := range ix.wildcards {
+		pat := strings.Split(ix.Opts[i].Name, ".")
+		if len(pat) != len(segs) {
+			continue
+		}
+		match := true
+		for k := range pat {
+			if pat[k] != segs[k] && !strings.HasPrefix(pat[k], "<") && pat[k] != "*" {
+				match = false
+				break
+			}
+		}
+		if match {
+			return ix.Opts[i], true
+		}
+	}
+	return Option{}, false
+}
+
+func (ix *Index) Search(query string, limit int) []Option {
+	words := strings.Fields(strings.ToLower(query))
+	if len(words) == 0 {
+		return nil
+	}
+	type hit struct{ i, score int }
+	var hits []hit
+	for i := range ix.Opts {
+		n, d := ix.lowerName[i], ix.lowerDesc[i]
+		score, ok := 0, true
+		for _, w := range words {
+			switch {
+			case n == w || strings.HasSuffix(n, "."+w):
+			case strings.Contains("."+n+".", "."+w+"."):
+				score += 1 // a whole segment of the name, e.g. git in programs.git.enable
+			case strings.Contains(n, w):
+				score += 3
+			case strings.Contains(d, w):
+				score += 8
+			default:
+				ok = false
+			}
+			if !ok {
+				break
+			}
+		}
+		if ok {
+			if !strings.HasSuffix(ix.lowerName[i], ".enable") {
+				score++ // "enable" options are usually the starting point
+			}
+			hits = append(hits, hit{i, score})
+		}
+	}
+	sort.Slice(hits, func(x, y int) bool {
+		hx, hy := hits[x], hits[y]
+		if hx.score != hy.score {
+			return hx.score < hy.score
+		}
+		return len(ix.Opts[hx.i].Name) < len(ix.Opts[hy.i].Name)
+	})
+	if limit > 0 && len(hits) > limit {
+		hits = hits[:limit]
+	}
+	out := make([]Option, len(hits))
+	for k, h := range hits {
+		out[k] = ix.Opts[h.i]
+	}
+	return out
+}
+
+// Validate roughly checks a value against the type from the catalogue. The real
+// check is the evaluation; this catches the obvious mistakes early.
+func (o Option) Validate(v any) error {
+	if o.ReadOnly {
+		return fmt.Errorf("%s is read-only in NixOS", o.Name)
+	}
+	t := o.Type
+	nullable := strings.HasPrefix(t, "null or ")
+	if v == nil {
+		if nullable {
+			return nil
+		}
+		return fmt.Errorf("%s cannot be empty (null); type: %s", o.Name, t)
+	}
+	base := strings.TrimPrefix(t, "null or ")
+	bad := func() error { return fmt.Errorf("%s expects %s, got %s", o.Name, t, nixexpr.Value(v)) }
+	switch {
+	case base == "boolean":
+		if _, ok := v.(bool); !ok {
+			return bad()
+		}
+	case strings.Contains(base, "integer") && !strings.Contains(base, " or "):
+		f, ok := v.(float64)
+		if !ok || f != float64(int64(f)) {
+			return bad()
+		}
+	case strings.HasPrefix(base, "one of "):
+		allowed := strings.Split(strings.TrimPrefix(base, "one of "), ", ")
+		got := nixexpr.Value(v)
+		for _, a := range allowed {
+			if a == got {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s must be one of: %s", o.Name, strings.TrimPrefix(base, "one of "))
+	case base == "string" || strings.HasPrefix(base, "string matching") || base == "non-empty string" ||
+		base == "absolute path" || strings.HasPrefix(base, "strings concatenated"):
+		if _, ok := v.(string); !ok {
+			return bad()
+		}
+	case base == "string without spaces":
+		s, ok := v.(string)
+		if !ok {
+			return bad()
+		}
+		if strings.ContainsAny(s, " \t") {
+			return fmt.Errorf("%s cannot contain spaces (e.g. America/New_York, not \"New York\")", o.Name)
+		}
+	case strings.HasPrefix(base, "list of "):
+		if _, ok := v.([]any); !ok {
+			return bad()
+		}
+	}
+	return nil
+}
+
+// Age returns a human-readable age, e.g. "3 days".
+func (ix *Index) Age() string {
+	d := time.Since(ix.Updated)
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d hours", int(d.Hours()))
+	}
+	return fmt.Sprintf("%d days", int(d.Hours()/24))
+}
+
+// FromOptions builds an index from options in memory (for tests).
+func FromOptions(channel string, opts []Option) *Index {
+	ix := &Index{Channel: channel, Opts: opts, Updated: time.Now()}
+	ix.build()
+	return ix
+}
+
+// WithExtra returns an index that also contains extra options (e.g. the ones
+// declared by the configuration's own modules).
+func (ix *Index) WithExtra(extra []Option) *Index {
+	if len(extra) == 0 {
+		return ix
+	}
+	n := &Index{Channel: ix.Channel, Updated: ix.Updated, Opts: append(append([]Option(nil), ix.Opts...), extra...)}
+	n.build()
+	return n
+}
+
+// advancedPrefixes are options whose wrong value can make a machine
+// unbootable, lock you out, or make services misread their data. They are
+// hidden in the basic view and need an explicit "advanced" to change.
+var advancedPrefixes = []string{
+	"boot.", "fileSystems.", "swapDevices", "system.stateVersion", "system.activationScripts",
+	"users.mutableUsers", "users.allowNoPasswordLogin", "security.sudo.", "security.doas.", "security.pam.",
+	"security.wrappers", "nix.settings.", "nix.package", "systemd.", "networking.interfaces.",
+	"networking.useNetworkd", "nixpkgs.hostPlatform", "nixpkgs.system", "nixpkgs.overlays",
+	"hardware.enableAllFirmware", "powerManagement.resumeCommands", "zramSwap.",
+}
+
+// Advanced reports whether the option belongs to the Advanced section.
+func (o Option) Advanced() bool {
+	if o.Source == "home" {
+		return o.Name == "home.stateVersion" || o.Name == "home.username" || o.Name == "home.homeDirectory"
+	}
+	for _, p := range advancedPrefixes {
+		if strings.HasPrefix(o.Name, p) {
+			return true
+		}
+	}
+	return false
+}

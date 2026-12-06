@@ -1,0 +1,24 @@
+error:
+       … while evaluating the attribute 'config.system.build.toplevel.drvPath'
+         at /nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/nixos/default.nix:19:23:
+           18| {
+           19|   inherit (eval) pkgs config options;
+             |                       ^
+           20|
+
+       … while evaluating the attribute 'config'
+         at /nix/store/lzwfrl0dqa9vddzdcidah2gaw1gkbx5p-nixos-26.11.937.dd3cfcafd316/nixos/lib/modules.nix:408:9:
+          407|         options = checked options;
+          408|         config = checked (removeAttrs config [ "_module" ]);
+             |         ^
+          409|         _module = checked (config._module);
+
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
+
+       error: The option `services.opensssh' does not exist. Definition values:
+       - In `/cfg/notexist.nix':
+           {
+             enable = true;
+           }
+
+       Did you mean `services.openssh'?
