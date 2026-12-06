@@ -751,3 +751,24 @@ configuration (only the state file is locked); the TUI's lazy catalogue caches
 are filled without a lock; sudo-rs's listing wording and a user with a real
 password plus `wheelNeedsPassword` are not tested in the VM; `apply` itself (as
 opposed to `activate`) is not run in the VM.
+
+### Status: plain-language explanations (2026-12-07)
+
+Every option now has a paragraph "In plain words" (TUI detail pane, `option
+info`, `explain`, MCP `option_info`), above the official description.
+- **Hand-written, 379 options** (`internal/optindex/explain.json`, embedded):
+  the options real configurations use (`tools/optfreq` over 855 files of four
+  public configs, ≥2 uses), the NixOS installer template, a typical
+  GNOME laptop configuration, and common newcomer needs. Each has an example
+  line and related options. Written by agents from the module sources, then
+  fact-checked against NixOS 26.11: 37 of 379 (≈10%) were corrected (e.g.
+  PostgreSQL major upgrades start with an *empty* database, not a refusal;
+  the NVIDIA module does *not* enable `hardware.graphics.enable`;
+  `boot.initrd.systemd.enable` no longer exists).
+- **Automatic summary** for every other option: the official first sentence
+  made friendlier, the type in plain words, the default, the Advanced reason,
+  marked as automatic.
+- `TestExplanations` is the quality gate: real option names, real related
+  options (or settings below a freeform option), valid Nix examples, 30–140
+  words, no marketing filler. Re-run the fact-check when moving to a new NixOS
+  release; regenerate the selection with `go run ./tools/optfreq`.

@@ -222,7 +222,10 @@ To learn what a single setting does, and what its real value is, use
 $ gennix explain time.timeZone
 time.timeZone
 
-What it does:
+In plain words:
+  Sets which time zone your clock shows. …
+
+NixOS says:
   The time zone used when displaying times and dates. …
 
 Type:     null or string without spaces

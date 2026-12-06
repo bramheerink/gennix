@@ -342,7 +342,23 @@ func (m Model) detailLines(w int) []string {
 		add(sBold, o.Name)
 		out = append(out, softPill(fit(o.Type, w-4), cMauve))
 		gap()
-		add(sText, o.Desc)
+		ex := o.Explain()
+		if ex.Written {
+			add(sAccent, "In plain words")
+			add(sText, ex.Text)
+			if ex.Example != "" {
+				row("example", strings.Trim(ex.Example, "`"), sPeach)
+			}
+			if len(ex.Related) > 0 {
+				row("see also", strings.Join(ex.Related, ", "), sSubtle)
+			}
+			gap()
+			add(sSubtle, "NixOS says: "+o.Desc)
+		} else {
+			add(sText, ex.Text)
+			gap()
+			add(sSubtle, "NixOS says: "+o.Desc)
+		}
 		gap()
 		if o.Default != "" {
 			row("default", o.Default, sSubtle)

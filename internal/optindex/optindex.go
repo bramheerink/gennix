@@ -436,7 +436,7 @@ func (ix *Index) LookupParent(name string) (Option, bool) {
 			continue
 		}
 		t := o.Type
-		if strings.Contains(t, "attribute set of") || strings.Contains(t, "submodule") {
+		if strings.Contains(t, "attribute set of") || strings.Contains(t, "submodule") || t == "nixpkgs config" {
 			return o, true
 		}
 		return Option{}, false // a plain value: nothing can be below it

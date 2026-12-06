@@ -815,7 +815,15 @@ func (a *App) OptionInfo(ctx context.Context, name string) (string, error) {
 		return "", fmt.Errorf("%q is not a known %s option; search with: gennix option search <words>", name, a.layerName())
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\nWhat it does:\n  %s\n\nType:      %s\nCategory:  %s\n", name, strings.ReplaceAll(o.Desc, "\n", "\n  "), o.Type, optindex.CategoryOf(o))
+	ex := o.Explain()
+	fmt.Fprintf(&b, "%s\n\nIn plain words:\n%s\n", name, indentWrap(ex.Text, 78))
+	if ex.Example != "" {
+		fmt.Fprintf(&b, "  Example: %s\n", strings.Trim(ex.Example, "`"))
+	}
+	if len(ex.Related) > 0 {
+		fmt.Fprintf(&b, "  See also: %s\n", strings.Join(ex.Related, ", "))
+	}
+	fmt.Fprintf(&b, "\nNixOS says:\n  %s\n\nType:      %s — %s\nCategory:  %s\n", strings.ReplaceAll(o.Desc, "\n", "\n  "), o.Type, optindex.PlainType(o.Type), optindex.CategoryOf(o))
 	if o.Default != "" {
 		fmt.Fprintf(&b, "Default:   %s\n", o.Default)
 	}
@@ -956,8 +964,15 @@ func (a *App) Explain(ctx context.Context, option string) (string, error) {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", o.Option)
+	if ox, err := a.layerOptions(ctx); err == nil {
+		if co, ok := ox.Lookup(o.Option); ok {
+			if ex := co.Explain(); ex.Written {
+				fmt.Fprintf(&b, "In plain words:\n%s\n\n", indentWrap(ex.Text, 78))
+			}
+		}
+	}
 	if o.Description != "" {
-		fmt.Fprintf(&b, "What it does:\n  %s\n\n", strings.ReplaceAll(o.Description, "\n", "\n  "))
+		fmt.Fprintf(&b, "NixOS says:\n  %s\n\n", strings.ReplaceAll(o.Description, "\n", "\n  "))
 	}
 	fmt.Fprintf(&b, "Type:     %s\n", o.Type)
 	if option != o.Option {
@@ -1355,4 +1370,19 @@ func adminGroups(c Change) string {
 		}
 	}
 	return ""
+}
+
+// indentWrap wraps text at width, indented by two spaces.
+func indentWrap(text string, width int) string {
+	var b strings.Builder
+	line := " "
+	for _, w := range strings.Fields(text) {
+		if len(line)+1+len(w) > width && line != " " {
+			b.WriteString(line + "\n")
+			line = " "
+		}
+		line += " " + w
+	}
+	b.WriteString(line)
+	return b.String()
 }
