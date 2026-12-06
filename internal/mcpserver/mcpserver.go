@@ -1,4 +1,4 @@
-// Package mcpserver exposes the nixtui actions as an MCP server (stdio), so an
+// Package mcpserver exposes the gennix actions as an MCP server (stdio), so an
 // agent can read and build the NixOS system configuration. It is a thin layer
 // over internal/app; the CLI uses exactly the same actions.
 // Deploying (nixos-rebuild switch) is deliberately NOT available here: a human
@@ -11,11 +11,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nixtui/internal/app"
-	"nixtui/internal/configs"
+	"gennix/internal/app"
+	"gennix/internal/configs"
 )
 
-const instructions = `nixtui builds named NixOS configurations (each in ~/nixos/<name> with its own version history). It never touches the running
+const instructions = `gennix builds named NixOS configurations (each in ~/nixos/<name> with its own version history). It never touches the running
 system: the user deploys a configuration themselves. Start with list_configs; create_config makes a new one from the current system,
 from another configuration, or clean; select_config picks the one the other tools work on.
 1. Understand first: config_overview (what is set where), explain_option (meaning + evaluated value), list_categories /
@@ -24,7 +24,7 @@ from another configuration, or clean; select_config picks the one the other tool
    remove_packages. Every change is type-checked, written in place (comments and formatting preserved), verified by a full
    NixOS evaluation (rolled back automatically if NixOS rejects it) and recorded as a new version. Use dry_run=true to preview.
 3. history / show_version / restore_version / undo_last manage versions. Deploying is NOT available here: tell the user to run
-   "nixtui vm" to try the configuration in a VM and "nixtui apply" to deploy it.`
+   "gennix vm" to try the configuration in a VM and "gennix apply" to deploy it.`
 
 type noArgs struct{}
 
@@ -101,7 +101,7 @@ func tool[In any](srv *mcp.Server, name, desc string, fn func(context.Context, I
 
 // Run starts the server on stdin/stdout and blocks until the client stops.
 func Run(ctx context.Context, a *app.App, store *configs.Store, version string) error {
-	srv := mcp.NewServer(&mcp.Implementation{Name: "nixtui", Version: version}, &mcp.ServerOptions{Instructions: instructions})
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gennix", Version: version}, &mcp.ServerOptions{Instructions: instructions})
 
 	// Configurations
 	tool(srv, "list_configs", "List the named configurations: which one is selected, where it came from, and which one is deployed (running).",
@@ -141,7 +141,7 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 	// Reading
 	tool(srv, "inspect_config", "Read-only: explain a NixOS configuration (e.g. someone else's: a directory, a file, or github:owner/repo) in plain language — what it sets up, software, users, hardware it assumes, what to be careful with — and compare it with the selected configuration. Nothing of it is evaluated or run.",
 		func(ctx context.Context, in inspectArgs) (string, error) { return a.Inspect(ctx, in.Source, in.Host) })
-	tool(srv, "config_overview", "Read-only: everything set in the user's configuration, per file, with line, value and whether nixtui can edit it (fixed value / package list) or not (computed code).",
+	tool(srv, "config_overview", "Read-only: everything set in the user's configuration, per file, with line, value and whether gennix can edit it (fixed value / package list) or not (computed code).",
 		func(ctx context.Context, _ noArgs) (string, error) { return a.Overview() })
 	tool(srv, "explain_option", "Read-only: explain one option with NixOS' own docs, its REAL value in this system (full evaluation, a few seconds), its default, and which file/line sets it.",
 		func(ctx context.Context, in nameArgs) (string, error) { return a.Explain(ctx, in.Name) })

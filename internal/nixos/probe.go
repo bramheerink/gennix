@@ -44,7 +44,7 @@ type ProbeResult struct {
 }
 
 func withScript(name string, data []byte, fn func(path string) error) error {
-	dir, err := os.MkdirTemp("", "nixtui-")
+	dir, err := os.MkdirTemp("", "gennix-")
 	if err != nil {
 		return err
 	}

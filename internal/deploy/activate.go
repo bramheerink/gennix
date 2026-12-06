@@ -17,13 +17,13 @@ import (
 
 const (
 	systemProfile = "/nix/var/nix/profiles/system"
-	watchdogUnit  = "nixtui-revert"
+	watchdogUnit  = "gennix-revert"
 )
 
 // TrialSeconds is how long the user has to confirm a trial activation
-// (NIXTUI_TRIAL_SECONDS overrides it, for tests).
+// (GENNIX_TRIAL_SECONDS overrides it, for tests).
 var TrialSeconds = func() int {
-	if n, err := strconv.Atoi(os.Getenv("NIXTUI_TRIAL_SECONDS")); err == nil && n >= 15 {
+	if n, err := strconv.Atoi(os.Getenv("GENNIX_TRIAL_SECONDS")); err == nil && n >= 15 {
 		return n
 	}
 	return 120
@@ -208,7 +208,7 @@ func (r Runner) Trial(newSystem string, confirm func(deadline time.Time) bool) e
 		return fmt.Errorf("sudo is needed to deploy: %w", err)
 	}
 	r.stopWatchdog() // leftovers from an interrupted run
-	// The watchdog runs as a root timer, independent of nixtui and of your
+	// The watchdog runs as a root timer, independent of gennix and of your
 	// session: if anything hangs or crashes, the old system comes back.
 	if _, err := r.sudo("systemd-run", "--unit="+watchdogUnit, fmt.Sprintf("--on-active=%d", TrialSeconds),
 		"--timer-property=AccuracySec=1s", filepath.Join(systemProfile, "bin", "switch-to-configuration"), "test"); err != nil {
@@ -239,7 +239,7 @@ func (r Runner) Commit(newSystem, mode string) error {
 		if code == 1 {
 			return fmt.Errorf("the boot menu could not be updated (often because /boot is full). The new system is registered; free space with nix-collect-garbage -d and deploy again")
 		}
-		return fmt.Errorf("%s; your previous system is still in the boot menu (nixtui rollback)", switchError(code))
+		return fmt.Errorf("%s; your previous system is still in the boot menu (gennix rollback)", switchError(code))
 	}
 	return nil
 }
@@ -304,7 +304,7 @@ func Rollback(in io.Reader, out io.Writer) error {
 		if rev == "" || rev == "Unknown" {
 			rev = "-"
 		}
-		fmt.Fprintf(out, "%s%3d  %s  kernel %-8s  nixtui version %s\n", mark, g.Generation, g.Date, g.KernelVersion, rev)
+		fmt.Fprintf(out, "%s%3d  %s  kernel %-8s  gennix version %s\n", mark, g.Generation, g.Date, g.KernelVersion, rev)
 	}
 	if len(gens) < 2 {
 		return fmt.Errorf("there is no previous generation to go back to")

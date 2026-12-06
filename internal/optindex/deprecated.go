@@ -22,18 +22,18 @@ type Deprecated struct {
 }
 
 // Deprecations returns the deprecated option names for the channel, cached in
-// ~/.cache/nixtui (one evaluation of about 2 s, once per channel).
+// ~/.cache/gennix (one evaluation of about 2 s, once per channel).
 func Deprecations(ctx context.Context, channel, nixpkgs string) (map[string]Deprecated, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return nil, err
 	}
-	cache := filepath.Join(dir, "nixtui", "deprecated-"+channel+".json")
+	cache := filepath.Join(dir, "gennix", "deprecated-"+channel+".json")
 	var list []Deprecated
 	if b, err := os.ReadFile(cache); err == nil && json.Unmarshal(b, &list) == nil {
 		return index(list), nil
 	}
-	tmp, err := os.MkdirTemp("", "nixtui-")
+	tmp, err := os.MkdirTemp("", "gennix-")
 	if err != nil {
 		return nil, err
 	}

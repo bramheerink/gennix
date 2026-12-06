@@ -11,9 +11,9 @@ import (
 	"sort"
 	"strings"
 
-	"nixtui/internal/nixsrc"
-	"nixtui/internal/optindex"
-	"nixtui/internal/workspace"
+	"gennix/internal/nixsrc"
+	"gennix/internal/optindex"
+	"gennix/internal/workspace"
 )
 
 // Inspect explains a configuration, typically someone else's, in plain
@@ -34,7 +34,7 @@ func resolveSource(ctx context.Context, src string) (string, string, error) {
 		fallthrough
 	case strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "git@"):
 		cache, _ := os.UserCacheDir()
-		dir := filepath.Join(cache, "nixtui", "inspect", fmt.Sprintf("%x", sha256.Sum256([]byte(src)))[:16])
+		dir := filepath.Join(cache, "gennix", "inspect", fmt.Sprintf("%x", sha256.Sum256([]byte(src)))[:16])
 		if !fileExists(dir) {
 			if err := workspace.Clone(ctx, src, dir); err != nil {
 				os.RemoveAll(dir)
@@ -118,7 +118,7 @@ func entryFiles(dir, host string) ([]string, string, error) {
 		case len(names) > 1:
 			return nil, "", fmt.Errorf("this flake configures %d machines; pick one with --host: %s", len(names), strings.Join(names, ", "))
 		}
-		return nil, "", fmt.Errorf("could not find the machines in flake.nix; point nixtui at a machine's configuration file instead")
+		return nil, "", fmt.Errorf("could not find the machines in flake.nix; point gennix at a machine's configuration file instead")
 	}
 	for _, n := range []string{"configuration.nix", "default.nix"} {
 		if p := filepath.Join(dir, n); fileExists(p) {
@@ -384,7 +384,7 @@ func (a *App) Inspect(ctx context.Context, src, host string) (string, error) {
 		}
 	}
 	if codeCount > 0 {
-		careful = append(careful, fmt.Sprintf("%d settings are computed by Nix code; what they do is only certain after evaluating (nixtui vm)", codeCount))
+		careful = append(careful, fmt.Sprintf("%d settings are computed by Nix code; what they do is only certain after evaluating (gennix vm)", codeCount))
 	}
 	if len(careful) > 0 {
 		b.WriteString("\nThings to be careful with\n")
@@ -453,7 +453,7 @@ func (a *App) Inspect(ctx context.Context, src, host string) (string, error) {
 	}
 
 	b.WriteString("\nThis was read, not run. To try it safely: create a configuration from it, replace its hardware\n")
-	b.WriteString("settings with yours, and boot it in a VM (nixtui vm) before deploying anything.\n")
+	b.WriteString("settings with yours, and boot it in a VM (gennix vm) before deploying anything.\n")
 	return b.String(), nil
 }
 

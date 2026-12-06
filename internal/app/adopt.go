@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"nixtui/internal/configs"
-	"nixtui/internal/deploy"
-	"nixtui/internal/nixedit"
-	"nixtui/internal/nixos"
-	"nixtui/internal/nixsrc"
-	"nixtui/internal/workspace"
+	"gennix/internal/configs"
+	"gennix/internal/deploy"
+	"gennix/internal/nixedit"
+	"gennix/internal/nixos"
+	"gennix/internal/nixsrc"
+	"gennix/internal/workspace"
 )
 
 // Adopt creates a new named configuration from another configuration (a
@@ -145,12 +145,12 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 		err = res.Err()
 	}
 	if err != nil {
-		fmt.Fprintf(&b, "%v\n\nThe configuration was kept so you can fix it (nixtui overview, nixtui explain);\nnothing on your system changed.\n", a.explainErr(ctx, err))
+		fmt.Fprintf(&b, "%v\n\nThe configuration was kept so you can fix it (gennix overview, gennix explain);\nnothing on your system changed.\n", a.explainErr(ctx, err))
 		return b.String(), nil
 	}
 	b.WriteString("  ✓ it evaluates on this machine.\n\nNothing on your system changed. Next:\n")
-	b.WriteString("  nixtui inspect " + c.Dir + "    review it once more\n")
-	b.WriteString("  nixtui vm                     try it in a throwaway VM\n")
-	b.WriteString("  nixtui apply                  deploy it (with the automatic way back)\n")
+	b.WriteString("  gennix inspect " + c.Dir + "    review it once more\n")
+	b.WriteString("  gennix vm                     try it in a throwaway VM\n")
+	b.WriteString("  gennix apply                  deploy it (with the automatic way back)\n")
 	return b.String(), nil
 }

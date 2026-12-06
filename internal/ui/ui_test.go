@@ -11,10 +11,10 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
-	"nixtui/internal/app"
-	"nixtui/internal/configs"
-	"nixtui/internal/optindex"
-	"nixtui/internal/pkgindex"
+	"gennix/internal/app"
+	"gennix/internal/configs"
+	"gennix/internal/optindex"
+	"gennix/internal/pkgindex"
 )
 
 func key(s string) tea.KeyMsg {
@@ -45,7 +45,7 @@ func testIndexes() (*optindex.Index, *pkgindex.Index) {
 // It needs no network: it uses small in-memory catalogues.
 func TestNavigate(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("NIXTUI_HOME", dir)
+	t.Setenv("GENNIX_HOME", dir)
 	cfgDir := filepath.Join(dir, "test")
 	os.MkdirAll(cfgDir, 0o755)
 	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  networking.hostName = \"box\";\n  environment.systemPackages = with pkgs; [ git ];\n}\n"), 0o644)
@@ -61,19 +61,19 @@ func TestNavigate(t *testing.T) {
 	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
 	for _, k := range []string{"down", "down", "enter", "enter", "down", " ", "esc", "esc", "p", "esc", "C", "esc"} {
 		m, _ = m.Update(key(k))
-		if v := m.View(); !strings.Contains(v, "nixtui") {
+		if v := m.View(); !strings.Contains(v, "gennix") {
 			t.Fatalf("after %q the header is missing:\n%s", k, v)
 		}
 	}
 }
 
 // TestSnapshots writes ANSI screenshots of the main screens when
-// NIXTUI_SNAPSHOT is set to an output directory. It uses the real cached
-// catalogues and the configuration in NIXTUI_HOME.
+// GENNIX_SNAPSHOT is set to an output directory. It uses the real cached
+// catalogues and the configuration in GENNIX_HOME.
 func TestSnapshots(t *testing.T) {
-	out := os.Getenv("NIXTUI_SNAPSHOT")
+	out := os.Getenv("GENNIX_SNAPSHOT")
 	if out == "" {
-		t.Skip("set NIXTUI_SNAPSHOT=<dir> to write screenshots")
+		t.Skip("set GENNIX_SNAPSHOT=<dir> to write screenshots")
 	}
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	lipgloss.SetHasDarkBackground(true)
@@ -107,11 +107,11 @@ func TestSnapshots(t *testing.T) {
 }
 
 // TestSnapshotWins renders the option detail with who-wins data for the
-// configuration named in NIXTUI_SNAPSHOT_CONFIG (needs NIXTUI_SNAPSHOT too).
+// configuration named in GENNIX_SNAPSHOT_CONFIG (needs GENNIX_SNAPSHOT too).
 func TestSnapshotWins(t *testing.T) {
-	out, name := os.Getenv("NIXTUI_SNAPSHOT"), os.Getenv("NIXTUI_SNAPSHOT_CONFIG")
+	out, name := os.Getenv("GENNIX_SNAPSHOT"), os.Getenv("GENNIX_SNAPSHOT_CONFIG")
 	if out == "" || name == "" {
-		t.Skip("set NIXTUI_SNAPSHOT and NIXTUI_SNAPSHOT_CONFIG")
+		t.Skip("set GENNIX_SNAPSHOT and GENNIX_SNAPSHOT_CONFIG")
 	}
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	lipgloss.SetHasDarkBackground(true)
@@ -141,11 +141,11 @@ func TestSnapshotWins(t *testing.T) {
 	os.WriteFile(filepath.Join(out, "7-yours.ansi"), []byte(m.View()), 0o644)
 }
 
-// TestSnapshotHome renders the Home layer of NIXTUI_SNAPSHOT_CONFIG.
+// TestSnapshotHome renders the Home layer of GENNIX_SNAPSHOT_CONFIG.
 func TestSnapshotHome(t *testing.T) {
-	out, name := os.Getenv("NIXTUI_SNAPSHOT"), os.Getenv("NIXTUI_SNAPSHOT_CONFIG")
+	out, name := os.Getenv("GENNIX_SNAPSHOT"), os.Getenv("GENNIX_SNAPSHOT_CONFIG")
 	if out == "" || name == "" {
-		t.Skip("set NIXTUI_SNAPSHOT and NIXTUI_SNAPSHOT_CONFIG")
+		t.Skip("set GENNIX_SNAPSHOT and GENNIX_SNAPSHOT_CONFIG")
 	}
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	lipgloss.SetHasDarkBackground(true)
@@ -202,11 +202,11 @@ func drive(t *testing.T, m tea.Model, keys ...string) tea.Model {
 }
 
 // TestSnapshotInspectAdopt walks inspect → adopt through the TUI. It needs
-// NIXTUI_SNAPSHOT, NIXTUI_SNAPSHOT_CONFIG and NIXTUI_INSPECT_SRC.
+// GENNIX_SNAPSHOT, GENNIX_SNAPSHOT_CONFIG and GENNIX_INSPECT_SRC.
 func TestSnapshotInspectAdopt(t *testing.T) {
-	out, name, src := os.Getenv("NIXTUI_SNAPSHOT"), os.Getenv("NIXTUI_SNAPSHOT_CONFIG"), os.Getenv("NIXTUI_INSPECT_SRC")
+	out, name, src := os.Getenv("GENNIX_SNAPSHOT"), os.Getenv("GENNIX_SNAPSHOT_CONFIG"), os.Getenv("GENNIX_INSPECT_SRC")
 	if out == "" || name == "" || src == "" {
-		t.Skip("set NIXTUI_SNAPSHOT, NIXTUI_SNAPSHOT_CONFIG and NIXTUI_INSPECT_SRC")
+		t.Skip("set GENNIX_SNAPSHOT, GENNIX_SNAPSHOT_CONFIG and GENNIX_INSPECT_SRC")
 	}
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	lipgloss.SetHasDarkBackground(true)
@@ -237,7 +237,7 @@ func TestSnapshotInspectAdopt(t *testing.T) {
 	m = drive(t, m, "a", "esc")
 	m = drive(t, m, "a")
 	shot("11-adopt-prompt")
-	if hosts := os.Getenv("NIXTUI_INSPECT_HOSTS_SRC"); hosts != "" {
+	if hosts := os.Getenv("GENNIX_INSPECT_HOSTS_SRC"); hosts != "" {
 		m = drive(t, m, "esc", "esc", "C")
 		for i := 0; i < 12; i++ {
 			if mm := m.(Model); mm.cursor < len(mm.entries) && mm.entries[mm.cursor].kind == eInspectNew {

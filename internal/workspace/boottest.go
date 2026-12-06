@@ -3,8 +3,8 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"gennix/internal/nixos"
 	"io"
-	"nixtui/internal/nixos"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +17,7 @@ import (
 const bootTestExpr = `{ configFile }:
 let pkgs = import <nixpkgs> { }; in
 pkgs.testers.runNixOSTest {
-  name = "nixtui-boottest";
+  name = "gennix-boottest";
   node.pkgsReadOnly = false; # configurations may set nixpkgs.config (e.g. allowUnfree)
   nodes.machine = { lib, ... }: {
     imports = [ (/. + configFile) ];
@@ -43,7 +43,7 @@ pkgs.testers.runNixOSTest {
         machine.sleep(15)
         machine.screenshot("screen")
         report.append("graphical=1")
-    with open(os.path.join(os.environ["out"], "nixtui-report.txt"), "w") as f:
+    with open(os.path.join(os.environ["out"], "gennix-report.txt"), "w") as f:
         f.write("\n".join(report) + "\n")
   '';
 }`
@@ -62,7 +62,7 @@ type BootReport struct {
 // it reaches multi-user.target. progress receives Nix's output.
 func BootTest(ctx context.Context, t nixos.Target, progress io.Writer) (*BootReport, error) {
 	if t.Kind == "flake" {
-		return nil, fmt.Errorf("the boot test does not support flake configurations yet; try it with nixtui vm")
+		return nil, fmt.Errorf("the boot test does not support flake configurations yet; try it with gennix vm")
 	}
 	configPath := t.Config
 	dir := filepath.Join(VMDir(), "..", "boottest")
@@ -81,7 +81,7 @@ func BootTest(ctx context.Context, t nixos.Target, progress io.Writer) (*BootRep
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(res, "nixtui-report.txt"))
+	data, err := os.ReadFile(filepath.Join(res, "gennix-report.txt"))
 	if err != nil {
 		return nil, fmt.Errorf("boot test finished without a report: %w", err)
 	}

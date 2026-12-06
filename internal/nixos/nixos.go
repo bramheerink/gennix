@@ -59,7 +59,7 @@ func run(ctx context.Context, t Target, args ...string) ([]byte, error) {
 
 // Explain evaluates the configuration and returns info on option.
 func Explain(ctx context.Context, t Target, option string) (*Option, error) {
-	dir, err := os.MkdirTemp("", "nixtui-explain-")
+	dir, err := os.MkdirTemp("", "gennix-explain-")
 	if err != nil {
 		return nil, err
 	}

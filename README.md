@@ -1,4 +1,4 @@
-# nixtui
+# gennix
 
 Build, check and deploy NixOS configurations without learning the Nix language,
 from the command line, a colorful TUI, or through an AI agent (MCP).
@@ -13,9 +13,9 @@ from the command line, a colorful TUI, or through an AI agent (MCP).
 
 ```sh
 nix-build                        # build (runs the tests)
-./result/bin/nixtui inspect /etc/nixos
-./result/bin/nixtui new laptop   # your own configuration in ~/nixos/laptop
-./result/bin/nixtui              # the TUI
+./result/bin/gennix inspect /etc/nixos
+./result/bin/gennix new laptop   # your own configuration in ~/nixos/laptop
+./result/bin/gennix              # the TUI
 ```
 
 - User manual: [docs/MANUAL.md](docs/MANUAL.md)

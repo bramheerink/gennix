@@ -4,7 +4,7 @@
 // every change is type-checked, written in place, verified by a full NixOS
 // evaluation (rolled back on failure) and recorded as a new version.
 //
-// nixtui is a config builder: build and test the configuration here, then
+// gennix is a config builder: build and test the configuration here, then
 // deploy it onto the OS. Evaluation (package nixos) and deployment (the CLI's
 // apply) are the only parts that depend on channels vs. flakes.
 package app
@@ -24,15 +24,15 @@ import (
 	"sync"
 	"time"
 
-	"nixtui/internal/diff"
-	"nixtui/internal/nixedit"
-	"nixtui/internal/nixerr"
-	"nixtui/internal/nixexpr"
-	"nixtui/internal/nixos"
-	"nixtui/internal/nixsrc"
-	"nixtui/internal/optindex"
-	"nixtui/internal/pkgindex"
-	"nixtui/internal/workspace"
+	"gennix/internal/diff"
+	"gennix/internal/nixedit"
+	"gennix/internal/nixerr"
+	"gennix/internal/nixexpr"
+	"gennix/internal/nixos"
+	"gennix/internal/nixsrc"
+	"gennix/internal/optindex"
+	"gennix/internal/pkgindex"
+	"gennix/internal/workspace"
 )
 
 type App struct {
@@ -74,7 +74,7 @@ func (a *App) Dir() string {
 	return filepath.Dir(a.SystemConfig)
 }
 
-var errNoConfig = fmt.Errorf("no configuration selected; create one with: nixtui new <name>, or pick one with: nixtui use <name>")
+var errNoConfig = fmt.Errorf("no configuration selected; create one with: gennix new <name>, or pick one with: gennix use <name>")
 
 // --- catalogues (packages and options) --------------------------------------
 
@@ -132,7 +132,7 @@ func (a *App) ownOptions(ctx context.Context) []optindex.Option {
 		return nil // no file declares options
 	}
 	cacheDir, _ := os.UserCacheDir()
-	cache := filepath.Join(cacheDir, "nixtui", "own-options-"+sum+".json")
+	cache := filepath.Join(cacheDir, "gennix", "own-options-"+sum+".json")
 	var own []nixos.OwnOption
 	if b, err := os.ReadFile(cache); err != nil || json.Unmarshal(b, &own) != nil {
 		if own, err = nixos.OwnOptions(ctx, a.Target(ctx), a.Dir()); err != nil {
@@ -231,9 +231,9 @@ func (a *App) Check(ctx context.Context, c Change) error {
 		for _, n := range c.AddPkgs {
 			if _, ok := ix.Lookup(n); !ok {
 				if s := a.hints(ctx).SuggestPackage(n); len(s) > 0 {
-					return fmt.Errorf("there is no package called %s; did you mean %s? (nixtui pkg search %s)", n, strings.Join(s, " or "), n)
+					return fmt.Errorf("there is no package called %s; did you mean %s? (gennix pkg search %s)", n, strings.Join(s, " or "), n)
 				}
-				return fmt.Errorf("%s is not in the package catalogue (%s); search with: nixtui pkg search", n, a.Channel)
+				return fmt.Errorf("%s is not in the package catalogue (%s); search with: gennix pkg search", n, a.Channel)
 			}
 		}
 	}
@@ -255,11 +255,11 @@ func (a *App) Check(ctx context.Context, c Change) error {
 		if s := a.hints(ctx).SuggestOption(c.Option); len(s) > 0 {
 			return fmt.Errorf("%q is not a %s option; did you mean %s?", c.Option, a.layerName(), strings.Join(s, " or "))
 		}
-		return fmt.Errorf("%q is not a known %s option; search with: nixtui option search <words>", c.Option, a.layerName())
+		return fmt.Errorf("%q is not a known %s option; search with: gennix option search <words>", c.Option, a.layerName())
 	}
 	if o.Advanced() && !a.Advanced {
 		return fmt.Errorf("%s is an Advanced setting: a wrong value can make the machine unbootable or lock you out. "+
-			"Change it with --advanced (and try the result with nixtui vm before deploying)", c.Option)
+			"Change it with --advanced (and try the result with gennix vm before deploying)", c.Option)
 	}
 	return o.Validate(c.Value)
 }
@@ -308,7 +308,7 @@ func applyAll(ctx context.Context, a *App, root, allowDir string, changes []Chan
 		}
 		for _, p := range ps {
 			if rel, err := filepath.Rel(allowDir, p.File); err != nil || strings.HasPrefix(rel, "..") {
-				return orig, nil, nil, nil, fmt.Errorf("%s lives outside %s; nixtui only edits files inside the configuration", p.File, allowDir)
+				return orig, nil, nil, nil, fmt.Errorf("%s lives outside %s; gennix only edits files inside the configuration", p.File, allowDir)
 			}
 			if _, ok := orig[p.File]; !ok {
 				orig[p.File] = p.Old
@@ -357,7 +357,7 @@ func restore(orig map[string][]byte) {
 // Preview applies the changes to a temporary copy of the configuration and
 // returns the combined diff. Fast: nothing is evaluated.
 func (a *App) Preview(ctx context.Context, changes []Change) (string, error) {
-	tmp, err := os.MkdirTemp("", "nixtui-preview-")
+	tmp, err := os.MkdirTemp("", "gennix-preview-")
 	if err != nil {
 		return "", err
 	}
@@ -445,7 +445,7 @@ func (a *App) Apply(ctx context.Context, changes []Change) (string, error) {
 		}
 		if pi.Found && !pi.Defines(t.file) {
 			restore(orig)
-			return "", fmt.Errorf("%s would have no effect, so nothing was changed: it is overridden by %s (priority %d, %s).\nnixtui only writes changes that actually take effect",
+			return "", fmt.Errorf("%s would have no effect, so nothing was changed: it is overridden by %s (priority %d, %s).\ngennix only writes changes that actually take effect",
 				strings.Join(t.path, "."), strings.Join(pi.Files, ", "), pi.HighestPrio, prioName(pi.HighestPrio))
 		}
 	}
@@ -457,7 +457,7 @@ func (a *App) Apply(ctx context.Context, changes []Change) (string, error) {
 	if err := workspace.Commit(a.Dir(), msg); err != nil {
 		fmt.Fprintf(&b, "WARNING: recording the version failed: %v\n", err)
 	}
-	fmt.Fprintf(&b, "✓ verified in %.1fs (%s)\n  Try it: nixtui vm   ·   deploy: nixtui apply\n", took.Seconds(), filepath.Base(drv))
+	fmt.Fprintf(&b, "✓ verified in %.1fs (%s)\n  Try it: gennix vm   ·   deploy: gennix apply\n", took.Seconds(), filepath.Base(drv))
 	for _, w := range res.Warnings {
 		fmt.Fprintf(&b, "! NixOS warning: %s\n", w)
 	}
@@ -469,11 +469,11 @@ func (a *App) writable() error {
 		return errNoConfig
 	}
 	if a.Home && !a.HasHome() {
-		return fmt.Errorf("Home Manager is not set up for configuration %s; set it up with: nixtui home init", a.ConfigName)
+		return fmt.Errorf("Home Manager is not set up for configuration %s; set it up with: gennix home init", a.ConfigName)
 	}
 	f, err := os.OpenFile(a.editRoot(), os.O_WRONLY, 0)
 	if err != nil {
-		return fmt.Errorf("configuration %s (%s) cannot be changed here; create your own with: nixtui new <name>", a.ConfigName, a.SystemConfig)
+		return fmt.Errorf("configuration %s (%s) cannot be changed here; create your own with: gennix new <name>", a.ConfigName, a.SystemConfig)
 	}
 	return f.Close()
 }
@@ -517,7 +517,7 @@ func (a *App) History(n int) (string, error) {
 	for _, v := range vs {
 		fmt.Fprintf(&b, "%s  %s  %s\n", v.ID, v.When.Format("2006-01-02 15:04"), v.Message)
 	}
-	b.WriteString("\nDetails: nixtui show <version>   ·   go back: nixtui restore <version>\n")
+	b.WriteString("\nDetails: gennix show <version>   ·   go back: gennix restore <version>\n")
 	return b.String(), nil
 }
 
@@ -693,7 +693,7 @@ func (a *App) SearchOptions(ctx context.Context, query string, limit int) (strin
 		}
 		fmt.Fprintf(&b, "%s  (%s)%s\n    %s\n", o.Name, o.Type, state, oneLine(o.Desc, 110))
 	}
-	fmt.Fprintf(&b, "\n(%d options in %s, catalogue is %s old · details: nixtui option info <name>)\n", len(ox.Opts), a.Channel, ox.Age())
+	fmt.Fprintf(&b, "\n(%d options in %s, catalogue is %s old · details: gennix option info <name>)\n", len(ox.Opts), a.Channel, ox.Age())
 	return b.String(), nil
 }
 
@@ -706,7 +706,7 @@ func (a *App) OptionInfo(ctx context.Context, name string) (string, error) {
 	}
 	o, ok := ox.Lookup(name)
 	if !ok {
-		return "", fmt.Errorf("%q is not a known %s option; search with: nixtui option search <words>", name, a.layerName())
+		return "", fmt.Errorf("%q is not a known %s option; search with: gennix option search <words>", name, a.layerName())
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\nWhat it does:\n  %s\n\nType:      %s\nCategory:  %s\n", name, strings.ReplaceAll(o.Desc, "\n", "\n  "), o.Type, optindex.CategoryOf(o))
@@ -718,7 +718,7 @@ func (a *App) OptionInfo(ctx context.Context, name string) (string, error) {
 	} else {
 		b.WriteString("In your config: not set (the default applies)\n")
 	}
-	fmt.Fprintf(&b, "\nChange it:  nixtui set %s <value>\n", name)
+	fmt.Fprintf(&b, "\nChange it:  gennix set %s <value>\n", name)
 	return b.String(), nil
 }
 
@@ -752,12 +752,12 @@ func (a *App) Categories(ctx context.Context, args []string) (string, error) {
 			}
 			fmt.Fprintf(&b, "%2d. %-29s %s\n    %d options in %d groups%s\n", i+1, c.Name, c.Desc, c.Count, len(c.Groups), set)
 		}
-		b.WriteString("\nOpen one: nixtui option list <number or name>\n")
+		b.WriteString("\nOpen one: gennix option list <number or name>\n")
 		return b.String(), nil
 	}
 	cat := ox.FindCategory(args[0])
 	if cat == nil {
-		return "", fmt.Errorf("no category %q; see: nixtui option list", args[0])
+		return "", fmt.Errorf("no category %q; see: gennix option list", args[0])
 	}
 	if len(args) == 1 {
 		fmt.Fprintf(&b, "%s — %s\n\n", cat.Name, cat.Desc)
@@ -768,7 +768,7 @@ func (a *App) Categories(ctx context.Context, args []string) (string, error) {
 			}
 			fmt.Fprintf(&b, "%4d. %-40s %3d options%s  %s\n", i+1, g.Key, len(g.Opts), set, oneLine(g.Title, 70))
 		}
-		fmt.Fprintf(&b, "\nOpen a group: nixtui option list %q <number or name>\n", args[0])
+		fmt.Fprintf(&b, "\nOpen a group: gennix option list %q <number or name>\n", args[0])
 		return b.String(), nil
 	}
 	g := cat.FindGroup(args[1])
@@ -831,7 +831,7 @@ func (a *App) Overview() (string, error) {
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "%d files · %d fixed values and %d package lists (nixtui can edit these) · %d pieces of code (read-only)\n",
+	fmt.Fprintf(&b, "%d files · %d fixed values and %d package lists (gennix can edit these) · %d pieces of code (read-only)\n",
 		len(files), nLit, nPkg, nCode)
 	return b.String(), nil
 }
@@ -846,7 +846,7 @@ func (a *App) Explain(ctx context.Context, option string) (string, error) {
 		return "", a.explainErr(ctx, err)
 	}
 	if !o.Found {
-		return "", fmt.Errorf("%q is not a NixOS option (tip: nixtui option search)", option)
+		return "", fmt.Errorf("%q is not a NixOS option (tip: gennix option search)", option)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", o.Option)
@@ -884,13 +884,13 @@ func (a *App) Explain(ctx context.Context, option string) (string, error) {
 		}
 		hits := pf.Find(option)
 		if len(hits) == 0 {
-			fmt.Fprintf(&b, "  %s (through code nixtui cannot point at)\n", f)
+			fmt.Fprintf(&b, "  %s (through code gennix cannot point at)\n", f)
 		}
 		for _, h := range hits {
-			verdict := "fixed value: nixtui can change this"
+			verdict := "fixed value: gennix can change this"
 			switch h.Kind {
 			case nixsrc.PackageList:
-				verdict = "package list: nixtui can install/remove packages"
+				verdict = "package list: gennix can install/remove packages"
 			case nixsrc.Code:
 				verdict = "computed (" + h.Detail + "): read-only"
 			}
@@ -1185,7 +1185,7 @@ func closest(m map[string]int, n int) []string {
 // LastErrorLog is where the full output of the last Nix error is kept.
 func LastErrorLog() string {
 	dir, _ := os.UserCacheDir()
-	return filepath.Join(dir, "nixtui", "last-error.log")
+	return filepath.Join(dir, "gennix", "last-error.log")
 }
 
 // Diagnose explains Nix output in plain language and keeps the full output in

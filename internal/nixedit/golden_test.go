@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"nixtui/internal/nixsrc"
+	"gennix/internal/nixsrc"
 )
 
 var update = flag.Bool("update", false, "rewrite the expected.nix files")

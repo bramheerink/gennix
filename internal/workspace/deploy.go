@@ -3,8 +3,8 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"gennix/internal/nixos"
 	"io"
-	"nixtui/internal/nixos"
 	"os"
 	"os/exec"
 	"path/filepath"

@@ -20,20 +20,20 @@ func TestExplain(t *testing.T) {
 		file                    string
 		title, where, fix, text string
 	}{
-		{"type", "services.openssh.enable has a value of the wrong kind", "type.nix:4", "nixtui set services.openssh.enable", "must be true or false"},
-		{"notexist", "services.opensssh is not a NixOS option", "notexist.nix", "nixtui option search opensssh", "Did you mean services.openssh"},
+		{"type", "services.openssh.enable has a value of the wrong kind", "type.nix:4", "gennix set services.openssh.enable", "must be true or false"},
+		{"notexist", "services.opensssh is not a NixOS option", "notexist.nix", "gennix option search opensssh", "Did you mean services.openssh"},
 		{"conflict", "time.timeZone is set to different values", "", "keep one of them", "other.nix:1 sets \"Europe/Amsterdam\""},
 		{"unique", "boot.kernelPackages may only be set once", "", "remove all but one", "other2.nix"},
 		{"undefvar", "there is no package called gitt", "undefvar.nix:4", "did you mean git", ""},
 		{"attrmissing", "there is no package called gitt", "attrmissing.nix:4", "did you mean git", ""},
 		{"renamedpkg", "there is no package called nodejs_18", "renamedpkg.nix:4", "", ""},
 		{"syntax", "the file is not valid Nix: unexpected '=', expecting ';'", "syntax.nix:5", "a ';' is probably missing", ""},
-		{"removed", "boot.loader.raspberryPi no longer exists in this NixOS version", "removed.nix", "nixtui unset boot.loader.raspberryPi", "raspberryPi boot loader has been removed"},
-		{"unfree", "vscode-1.148.0 is not free software", "", "nixtui set nixpkgs.config.allowUnfree true", ""},
+		{"removed", "boot.loader.raspberryPi no longer exists in this NixOS version", "removed.nix", "gennix unset boot.loader.raspberryPi", "raspberryPi boot loader has been removed"},
+		{"unfree", "vscode-1.148.0 is not free software", "", "gennix set nixpkgs.config.allowUnfree true", ""},
 		{"recursion", "networking.hostName depends on itself", "", "config.networking.hostName", ""},
 		{"missingfile", "the file does-not-exist.nix does not exist", "", "imports", ""},
 		{"novalue", "No device specified for mount point ‘/data’.", "", "", ""},
-		{"tzspace", "time.timeZone has a value of the wrong kind", "tzspace.nix:4", "nixtui set time.timeZone", "text without spaces"},
+		{"tzspace", "time.timeZone has a value of the wrong kind", "tzspace.nix:4", "gennix set time.timeZone", "text without spaces"},
 		{"dupattr", "time.timeZone is set twice in the same file", "dupattr.nix:4 and line 5", "remove one", ""},
 		{"buildfail", "building my-tool failed (exit code 2)", "", "nix-store -l", "missing header foo.h"},
 	}

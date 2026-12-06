@@ -9,7 +9,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"nixtui/internal/nixexpr"
+	"gennix/internal/nixexpr"
 )
 
 func (m Model) View() string {
@@ -43,7 +43,7 @@ func (m Model) View() string {
 }
 
 func (m Model) header() string {
-	logo := lipgloss.NewStyle().Background(cNixDeep).Foreground(lipgloss.Color("#FFFFFF")).Bold(true).Padding(0, 1).Render("◈ nixtui")
+	logo := lipgloss.NewStyle().Background(cNixDeep).Foreground(lipgloss.Color("#FFFFFF")).Bold(true).Padding(0, 1).Render("◈ gennix")
 	cfg := softPill("no configuration · press C", cSubtle)
 	if m.a.ConfigName != "" {
 		cfg = softPill("● "+m.a.ConfigName, cNixLight)
@@ -291,7 +291,7 @@ func (m Model) detailLines(w int) []string {
 	case eInspectNew:
 		add(sBold, "What does this configuration do for me?")
 		gap()
-		add(sText, "Point nixtui at a configuration: a folder, a .nix file, or one shared on GitHub (github:owner/repo). It explains in plain language what it sets up, which software and users, which hardware it assumes, what to be careful with, and how it differs from yours.")
+		add(sText, "Point gennix at a configuration: a folder, a .nix file, or one shared on GitHub (github:owner/repo). It explains in plain language what it sets up, which software and users, which hardware it assumes, what to be careful with, and how it differs from yours.")
 		gap()
 		add(sSubtle, "It is only read, never run. If you like it, press a to adopt it: you get your own copy that fits this machine (your hardware, host name and user), which you can try in a VM before deploying.")
 		gap()

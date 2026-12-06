@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"nixtui/internal/app"
-	"nixtui/internal/configs"
-	"nixtui/internal/deploy"
-	"nixtui/internal/nixos"
-	"nixtui/internal/workspace"
+	"gennix/internal/app"
+	"gennix/internal/configs"
+	"gennix/internal/deploy"
+	"gennix/internal/nixos"
+	"gennix/internal/workspace"
 )
 
 // runDeploy is the deploy state machine. Nothing on the system changes unless
@@ -123,7 +123,7 @@ func runDeploy(ctx context.Context, a *app.App, store *configs.Store, args []str
 		return err
 	}
 	if *trialOnly {
-		say("\n✓ Configuration %q is active until the next reboot. Make it permanent with: nixtui apply", a.ConfigName)
+		say("\n✓ Configuration %q is active until the next reboot. Make it permanent with: gennix apply", a.ConfigName)
 		return nil
 	}
 
@@ -136,7 +136,7 @@ func runDeploy(ctx context.Context, a *app.App, store *configs.Store, args []str
 		return nil
 	}
 	say("\n✓ Configuration %q (version %s) is now running and is the default at boot.", a.ConfigName, rev)
-	say("  Go back at any time with: nixtui rollback (or pick the previous entry in the boot menu)")
+	say("  Go back at any time with: gennix rollback (or pick the previous entry in the boot menu)")
 	if pv.RebootKernel {
 		say("  The kernel changed: reboot to start the new kernel (everything else is already active).")
 	}
@@ -194,7 +194,7 @@ func runActivate(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: nixtui activate [-test] <system store path>")
+		return fmt.Errorf("usage: gennix activate [-test] <system store path>")
 	}
 	sys := fs.Arg(0)
 	pv := deploy.MakePreview(sys)

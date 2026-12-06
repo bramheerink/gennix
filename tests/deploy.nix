@@ -1,18 +1,18 @@
-# End-to-end test of nixtui's deploy safety net, in a VM with a real EFI boot
+# End-to-end test of gennix's deploy safety net, in a VM with a real EFI boot
 # loader. It activates prebuilt systems (NixOS specialisations) through the
-# same trial / watchdog / commit code that `nixtui apply` uses, and checks:
+# same trial / watchdog / commit code that `gennix apply` uses, and checks:
 #   1. declining the trial switches back to the previous system;
-#   2. if nixtui dies during the trial, the root watchdog switches back;
+#   2. if gennix dies during the trial, the root watchdog switches back;
 #   3. an activation in which a service fails is reverted;
 #   4. "keep" commits the new system to the boot menu and it survives a reboot.
 #
 # Run: nix-build tests/deploy.nix
 { pkgs ? import <nixpkgs> { } }:
 let
-  nixtui = import ../default.nix { inherit pkgs; };
+  gennix = import ../default.nix { inherit pkgs; };
 in
 pkgs.testers.runNixOSTest {
-  name = "nixtui-deploy";
+  name = "gennix-deploy";
 
   nodes.machine =
     { pkgs, ... }:
@@ -22,20 +22,20 @@ pkgs.testers.runNixOSTest {
       boot.loader.systemd-boot.enable = true;
       boot.loader.efi.canTouchEfiVariables = true;
 
-      environment.systemPackages = [ nixtui ];
+      environment.systemPackages = [ gennix ];
       users.users.alice = {
         isNormalUser = true;
         extraGroups = [ "wheel" ];
       };
       security.sudo.wheelNeedsPassword = false;
 
-      # the "new" systems nixtui will deploy
+      # the "new" systems gennix will deploy
       specialisation.trial.configuration = {
-        environment.etc."nixtui-marker".text = "trial";
+        environment.etc."gennix-marker".text = "trial";
       };
       specialisation.broken.configuration = {
-        environment.etc."nixtui-marker".text = "broken";
-        systemd.services.nixtui-fails = {
+        environment.etc."gennix-marker".text = "broken";
+        systemd.services.gennix-fails = {
           wantedBy = [ "multi-user.target" ];
           serviceConfig = {
             Type = "oneshot";
@@ -60,42 +60,42 @@ pkgs.testers.runNixOSTest {
         return machine.succeed("readlink -f /nix/var/nix/profiles/system").strip()
 
     with subtest("declining the trial switches back"):
-        rc, out = as_alice(f"echo no | NIXTUI_TRIAL_SECONDS=60 nixtui activate {trial}")
+        rc, out = as_alice(f"echo no | GENNIX_TRIAL_SECONDS=60 gennix activate {trial}")
         print(out)
         assert rc != 0, "declining should report that nothing was kept"
-        machine.fail("test -e /etc/nixtui-marker")
+        machine.fail("test -e /etc/gennix-marker")
         assert profile() == base
 
-    with subtest("if nixtui dies during the trial, the watchdog switches back"):
+    with subtest("if gennix dies during the trial, the watchdog switches back"):
         machine.succeed(
-            "su - alice -c 'bash -c \"NIXTUI_TRIAL_SECONDS=25 nixtui activate " + trial + " < <(sleep 600)\"' >/tmp/act.log 2>&1 &"
+            "su - alice -c 'bash -c \"GENNIX_TRIAL_SECONDS=25 gennix activate " + trial + " < <(sleep 600)\"' >/tmp/act.log 2>&1 &"
         )
-        machine.wait_until_succeeds("test -e /etc/nixtui-marker", timeout=120)
-        machine.wait_until_succeeds("pgrep -x nixtui", timeout=30)
-        machine.succeed("pkill -KILL -x nixtui")
-        machine.succeed("test -e /etc/nixtui-marker")  # still on trial
-        machine.wait_until_fails("test -e /etc/nixtui-marker", timeout=120)
+        machine.wait_until_succeeds("test -e /etc/gennix-marker", timeout=120)
+        machine.wait_until_succeeds("pgrep -x gennix", timeout=30)
+        machine.succeed("pkill -KILL -x gennix")
+        machine.succeed("test -e /etc/gennix-marker")  # still on trial
+        machine.wait_until_fails("test -e /etc/gennix-marker", timeout=120)
         assert profile() == base
         print(machine.succeed("cat /tmp/act.log"))
 
     with subtest("an activation in which a service fails is reverted"):
-        rc, out = as_alice(f"NIXTUI_TRIAL_SECONDS=60 nixtui activate {broken} < /dev/null")
+        rc, out = as_alice(f"GENNIX_TRIAL_SECONDS=60 gennix activate {broken} < /dev/null")
         print(out)
         assert rc != 0, "a failing activation must be reported"
-        machine.fail("test -e /etc/nixtui-marker")
-        machine.fail("systemctl cat nixtui-fails.service")
+        machine.fail("test -e /etc/gennix-marker")
+        machine.fail("systemctl cat gennix-fails.service")
         assert profile() == base
 
     with subtest("keep commits to the boot menu and survives a reboot"):
-        rc, out = as_alice(f"echo keep | NIXTUI_TRIAL_SECONDS=60 nixtui activate {trial}")
+        rc, out = as_alice(f"echo keep | GENNIX_TRIAL_SECONDS=60 gennix activate {trial}")
         print(out)
         assert rc == 0, "keep should succeed"
-        machine.succeed("test -e /etc/nixtui-marker")
+        machine.succeed("test -e /etc/gennix-marker")
         assert profile() == trial
         machine.shutdown()
         machine.start()
         machine.wait_for_unit("multi-user.target")
-        machine.succeed("test -e /etc/nixtui-marker")
+        machine.succeed("test -e /etc/gennix-marker")
         assert machine.succeed("readlink -f /run/current-system").strip() == trial
   '';
 }

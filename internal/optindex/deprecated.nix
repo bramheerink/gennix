@@ -1,6 +1,6 @@
 # Catalogue of deprecated option paths for the current nixpkgs: renamed (with
 # the new name), removed, changed and plain aliases. NixOS hides these from
-# options.json; this lists them so nixtui can suggest the new name.
+# options.json; this lists them so gennix can suggest the new name.
 # Catalogue of hidden/deprecated option paths for the current nixpkgs (cache per channel revision).
 let
   nixos = import <nixpkgs/nixos> { configuration = { boot.loader.grub.enable = false; fileSystems."/".device = "x"; system.stateVersion = "26.11"; }; };

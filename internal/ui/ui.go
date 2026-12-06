@@ -20,13 +20,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"nixtui/internal/app"
-	"nixtui/internal/configs"
-	"nixtui/internal/nixexpr"
-	"nixtui/internal/nixos"
-	"nixtui/internal/nixsrc"
-	"nixtui/internal/optindex"
-	"nixtui/internal/pkgindex"
+	"gennix/internal/app"
+	"gennix/internal/configs"
+	"gennix/internal/nixexpr"
+	"gennix/internal/nixos"
+	"gennix/internal/nixsrc"
+	"gennix/internal/optindex"
+	"gennix/internal/pkgindex"
 )
 
 type view int
@@ -581,7 +581,7 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "H":
 		if !m.a.HasHome() {
-			m.setStatus(stWarn, "Home Manager is not set up for this configuration. Set it up with: nixtui home init")
+			m.setStatus(stWarn, "Home Manager is not set up for this configuration. Set it up with: gennix home init")
 			return nil
 		}
 		if m.pendingCount() > 0 {
@@ -724,9 +724,9 @@ func (m *Model) editable(o optindex.Option) bool {
 	case o.ReadOnly:
 		m.setStatus(stErr, o.Name+" is read-only in NixOS")
 	case strings.Contains(o.Name, "<") || strings.Contains(o.Name, "*"):
-		m.setStatus(stWarn, "This option applies per item (e.g. per user). Set it with: nixtui set "+o.Name+" <value>, filling in the name")
+		m.setStatus(stWarn, "This option applies per item (e.g. per user). Set it with: gennix set "+o.Name+" <value>, filling in the name")
 	case m.cur[o.Name].Kind == nixsrc.Code && m.has(o.Name):
-		m.setStatus(stErr, o.Name+" is computed by code in your config ("+m.cur[o.Name].Detail+"); nixtui cannot change it")
+		m.setStatus(stErr, o.Name+" is computed by code in your config ("+m.cur[o.Name].Detail+"); gennix cannot change it")
 	default:
 		return true
 	}

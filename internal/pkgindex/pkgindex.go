@@ -1,6 +1,6 @@
 // Package pkgindex is the local software catalogue: the package list that
 // search.nixos.org uses too (channels.nixos.org/<channel>/packages.json.br),
-// parsed as a stream and cached compactly in ~/.cache/nixtui.
+// parsed as a stream and cached compactly in ~/.cache/gennix.
 package pkgindex
 
 import (
@@ -51,7 +51,7 @@ func CachePath(channel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "nixtui", "packages-"+channel+".tsv"), nil
+	return filepath.Join(dir, "gennix", "packages-"+channel+".tsv"), nil
 }
 
 // Load reads the cache; returns os.ErrNotExist if there is none yet.
@@ -98,7 +98,7 @@ func Update(ctx context.Context, channel string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "nixtui")
+	req.Header.Set("User-Agent", "gennix")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

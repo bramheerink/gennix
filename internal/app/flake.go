@@ -12,10 +12,10 @@ import (
 	"sort"
 	"strings"
 
-	"nixtui/internal/nixedit"
-	"nixtui/internal/nixos"
-	"nixtui/internal/nixsrc"
-	"nixtui/internal/workspace"
+	"gennix/internal/nixedit"
+	"gennix/internal/nixos"
+	"gennix/internal/nixsrc"
+	"gennix/internal/workspace"
 )
 
 // localize maps a file Nix reports back to the user's own file. For flakes Nix
@@ -100,7 +100,7 @@ func channelRevision(nixpkgs string) (string, error) {
 }
 
 const flakeTemplate = `{
-  description = "NixOS configuration %[1]s, managed with nixtui";
+  description = "NixOS configuration %[1]s, managed with gennix";
 
   inputs = {
     # the exact NixOS version this configuration was converted from
@@ -278,7 +278,7 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 	}
 	fmt.Fprintf(&b, "  ✓ all %d settings have the same value as before, and the whole system evaluates.\n", len(paths))
 	b.WriteString("\nEverything works as before: set, pkg, verify, vm and apply now use the flake.\n")
-	b.WriteString("Update NixOS and the inputs later with: nixtui flake update\n")
+	b.WriteString("Update NixOS and the inputs later with: gennix flake update\n")
 	return b.String(), nil
 }
 
@@ -293,7 +293,7 @@ func val(p *string) string {
 // the result, and keeps the old lock file if anything fails.
 func (a *App) FlakeUpdate(ctx context.Context) (string, error) {
 	if !fileExists(filepath.Join(a.Dir(), "flake.nix")) {
-		return "", fmt.Errorf("configuration %s is not a flake (convert it with: nixtui flake init)", a.ConfigName)
+		return "", fmt.Errorf("configuration %s is not a flake (convert it with: gennix flake init)", a.ConfigName)
 	}
 	if err := a.writable(); err != nil {
 		return "", err
@@ -318,7 +318,7 @@ func (a *App) FlakeUpdate(ctx context.Context) (string, error) {
 	if err := workspace.Commit(a.Dir(), "Update flake inputs"); err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(out)) + "\n✓ updated and verified. Try it with nixtui vm, deploy with nixtui apply.\n", nil
+	return strings.TrimSpace(string(out)) + "\n✓ updated and verified. Try it with gennix vm, deploy with gennix apply.\n", nil
 }
 
 var drvRe = regexp.MustCompile(`<derivation ([^>]+)>`)

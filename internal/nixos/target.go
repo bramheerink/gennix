@@ -7,12 +7,12 @@ import (
 	"strconv"
 )
 
-// Target says how to evaluate a configuration. The rest of nixtui works the
+// Target says how to evaluate a configuration. The rest of gennix works the
 // same for both kinds: every Nix helper receives the evaluated system (with
 // config, options, pkgs and extendModules) as the argument "sys".
 type Target struct {
 	Kind    string // "channel" or "flake"
-	Config  string // main .nix file of the configuration (what nixtui edits)
+	Config  string // main .nix file of the configuration (what gennix edits)
 	Nixpkgs string // channel: optional -I nixpkgs=…
 	Flake   string // flake: flake reference, e.g. git+file:///home/me/nixos?dir=laptop
 	Host    string // flake: name under nixosConfigurations

@@ -1,4 +1,4 @@
-// nixtui is a config builder for NixOS: build and test your system
+// gennix is a config builder for NixOS: build and test your system
 // configuration without learning the Nix language, then deploy it. Use it from
 // the command line, as a TUI, or let an agent drive it through MCP.
 package main
@@ -15,23 +15,23 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"nixtui/internal/app"
-	"nixtui/internal/configs"
-	"nixtui/internal/deploy"
-	"nixtui/internal/mcpserver"
-	"nixtui/internal/nixos"
-	"nixtui/internal/pkgindex"
-	"nixtui/internal/ui"
-	"nixtui/internal/workspace"
+	"gennix/internal/app"
+	"gennix/internal/configs"
+	"gennix/internal/deploy"
+	"gennix/internal/mcpserver"
+	"gennix/internal/nixos"
+	"gennix/internal/pkgindex"
+	"gennix/internal/ui"
+	"gennix/internal/workspace"
 )
 
 const version = "0.4.0"
 
 func usage() {
-	fmt.Fprint(os.Stderr, `Usage: nixtui [flags] <command> [arguments]
+	fmt.Fprint(os.Stderr, `Usage: gennix [flags] <command> [arguments]
 
-nixtui builds NixOS configurations. Nothing on your system changes until you
-deploy one with "nixtui apply".
+gennix builds NixOS configurations. Nothing on your system changes until you
+deploy one with "gennix apply".
 
 Configurations (stored in ~/nixos/<name>, each with its own version history)
   configs                     list configurations (selected, deployed, running)
@@ -75,7 +75,7 @@ Versions
   undo                        go back to the version before the latest one
 
 Try and deploy
-  vm [-reset]                 boot the configuration in a throwaway VM (password: nixtui)
+  vm [-reset]                 boot the configuration in a throwaway VM (password: gennix)
   build                       build the complete system without activating it
   apply [--test] [--boot-test] [--dry] [--advanced]
                               deploy: syntax → evaluation → full build → (boot test) → activate;
@@ -87,7 +87,7 @@ Try and deploy
 Home (your own programs and dotfiles, with Home Manager)
   home init [user]            set up Home Manager (matching your NixOS release) with a home.nix
   home <command>              run set, unset, pkg, option, … on your home instead of the system,
-                                e.g. nixtui home set programs.git.enable true
+                                e.g. gennix home set programs.git.enable true
 
 Flakes
   flake init                  convert the configuration to a flake (same NixOS version, every setting checked)
@@ -108,7 +108,7 @@ func main() {
 	nixpkgs := flag.String("nixpkgs", "", "path to nixpkgs (default: <nixpkgs> from NIX_PATH)")
 	channel := flag.String("channel", pkgindex.DefaultChannel(), "channel for the package and option catalogues")
 	name := flag.String("c", "", `configuration to work on (default: the selected one; "system" = the running system, read-only)`)
-	path := flag.String("config", os.Getenv("NIXTUI_CONFIG"), "path to a configuration.nix (advanced; overrides -c)")
+	path := flag.String("config", os.Getenv("GENNIX_CONFIG"), "path to a configuration.nix (advanced; overrides -c)")
 	dry := flag.Bool("n", false, "dry run: only show what would change")
 	advanced := flag.Bool("advanced", false, "allow changing Advanced settings (boot loader, file systems, sudo, …)")
 	flag.Usage = usage
@@ -137,7 +137,7 @@ func main() {
 
 	err := run(a, store, cfgErr, flag.Args())
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "nixtui:", err)
+		fmt.Fprintln(os.Stderr, "gennix:", err)
 		os.Exit(1)
 	}
 }
@@ -149,8 +149,8 @@ func listConfigs(store *configs.Store) (string, error) {
 	}
 	if len(list) == 0 {
 		return "No configurations yet. Create one:\n" +
-			"  nixtui new <name>                 start from your current system\n" +
-			"  nixtui new <name> --clean         start from a clean, minimal configuration\n", nil
+			"  gennix new <name>                 start from your current system\n" +
+			"  gennix new <name> --clean         start from a clean, minimal configuration\n", nil
 	}
 	deployed := store.Deployed()
 	var b strings.Builder
@@ -172,7 +172,7 @@ func listConfigs(store *configs.Store) (string, error) {
 		}
 		fmt.Fprintf(&b, "%s%-20s %-9s %-10s %s%s\n", mark, c.Name, workspace.Head(c.Dir), kind, c.From, state)
 	}
-	fmt.Fprintf(&b, "\n▸ = selected (nixtui use <name>) · stored in %s\n", store.Root)
+	fmt.Fprintf(&b, "\n▸ = selected (gennix use <name>) · stored in %s\n", store.Root)
 	return b.String(), nil
 }
 
@@ -201,7 +201,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 	}
 	need := func(n int, form string) error {
 		if len(rest) < n {
-			return fmt.Errorf("usage: nixtui %s", form)
+			return fmt.Errorf("usage: gennix %s", form)
 		}
 		return nil
 	}
@@ -211,7 +211,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return s
 		}
 		for _, c := range []string{"option search", "option list", "option info", "set ", "unset "} {
-			s = strings.ReplaceAll(s, "nixtui "+c, "nixtui home "+c)
+			s = strings.ReplaceAll(s, "gennix "+c, "gennix home "+c)
 		}
 		return s
 	}
@@ -257,7 +257,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		from := fs.String("from", "system", `start from "system" (the current system) or the name of another configuration`)
 		clean := fs.Bool("clean", false, "start from a clean, minimal configuration")
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			return fmt.Errorf("usage: nixtui new <name> [--from system|<config>] [--clean]")
+			return fmt.Errorf("usage: gennix new <name> [--from system|<config>] [--clean]")
 		}
 		newName := rest[0]
 		if err := fs.Parse(rest[1:]); err != nil {
@@ -278,7 +278,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		}
 		fmt.Printf("Created configuration %q (%s) in %s and selected it.\n", c.Name, c.From, c.Dir)
 		fmt.Println("Nothing on your system has changed. Build it with set / pkg add / the TUI, try it with")
-		fmt.Println("nixtui vm, and deploy it with nixtui apply.")
+		fmt.Println("gennix vm, and deploy it with gennix apply.")
 		if *clean {
 			fmt.Println("\nA clean configuration only has the basics (boot loader, host name, your user).")
 			fmt.Println("Try it in a VM before you deploy it.")
@@ -288,7 +288,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		fs := flag.NewFlagSet("adopt", flag.ContinueOnError)
 		host := fs.String("host", "", "the machine, for a flake that configures several")
 		if len(rest) < 2 || strings.HasPrefix(rest[0], "-") || strings.HasPrefix(rest[1], "-") {
-			return fmt.Errorf("usage: nixtui adopt <directory | file | github:owner/repo | git URL> <name> [--host machine]")
+			return fmt.Errorf("usage: gennix adopt <directory | file | github:owner/repo | git URL> <name> [--host machine]")
 		}
 		if err := fs.Parse(rest[2:]); err != nil {
 			return err
@@ -308,7 +308,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return out(a.HomeInit(ctx, u))
 		}
 		if len(rest) == 0 {
-			return fmt.Errorf("usage: nixtui home init [user] | nixtui home <set|unset|pkg|option|…>")
+			return fmt.Errorf("usage: gennix home init [user] | gennix home <set|unset|pkg|option|…>")
 		}
 		// the same commands, on the Home layer
 		a.Home = true
@@ -317,7 +317,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		fs := flag.NewFlagSet("inspect", flag.ContinueOnError)
 		host := fs.String("host", "", "the machine to inspect, for a flake that configures several")
 		if len(rest) == 0 {
-			return fmt.Errorf("usage: nixtui inspect <directory | file | github:owner/repo | git URL> [--host name]")
+			return fmt.Errorf("usage: gennix inspect <directory | file | github:owner/repo | git URL> [--host name]")
 		}
 		if err := fs.Parse(rest[1:]); err != nil {
 			return err
@@ -376,12 +376,12 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return out(a.Categories(ctx, rest[1:]))
 		case "search", "s":
 			if len(rest) < 2 {
-				return fmt.Errorf("usage: nixtui option search <words…>")
+				return fmt.Errorf("usage: gennix option search <words…>")
 			}
 			return out(a.SearchOptions(ctx, strings.Join(rest[1:], " "), 25))
 		case "info":
 			if len(rest) != 2 {
-				return fmt.Errorf("usage: nixtui option info <option>")
+				return fmt.Errorf("usage: gennix option info <option>")
 			}
 			return out(a.OptionInfo(ctx, rest[1]))
 		}
@@ -425,23 +425,23 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return out(a.ListPackages(ctx))
 		case "search", "s":
 			if len(names) == 0 {
-				return fmt.Errorf("usage: nixtui pkg search <words…>")
+				return fmt.Errorf("usage: gennix pkg search <words…>")
 			}
 			return out(a.SearchPackages(ctx, strings.Join(names, " "), 25))
 		case "info":
 			if len(names) != 1 {
-				return fmt.Errorf("usage: nixtui pkg info <name>")
+				return fmt.Errorf("usage: gennix pkg info <name>")
 			}
 			return out(a.PackageInfo(ctx, names[0]))
 		case "add", "install":
 			if len(names) == 0 {
-				return fmt.Errorf("usage: nixtui pkg add <name…>")
+				return fmt.Errorf("usage: gennix pkg add <name…>")
 			}
 			busy("Changing and verifying…")
 			return out(a.EditPackages(ctx, names, nil))
 		case "rm", "remove":
 			if len(names) == 0 {
-				return fmt.Errorf("usage: nixtui pkg rm <name…>")
+				return fmt.Errorf("usage: gennix pkg rm <name…>")
 			}
 			busy("Changing and verifying…")
 			return out(a.EditPackages(ctx, nil, names))
@@ -478,7 +478,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		if err != nil {
 			return err
 		}
-		busy("Starting the VM. Log in with your own user name, password: nixtui")
+		busy("Starting the VM. Log in with your own user name, password: gennix")
 		return workspace.RunVM(script, *reset)
 	case "apply", "deploy":
 		return runDeploy(ctx, a, store, rest)

@@ -1,30 +1,30 @@
-# nixtui user manual
+# gennix user manual
 
-nixtui helps you build, check and deploy NixOS configurations without learning
+gennix helps you build, check and deploy NixOS configurations without learning
 the Nix language. This manual is for people who are new to NixOS. Maybe you
 installed it on a laptop, opened `/etc/nixos/configuration.nix`, and thought
 "what a difficult config file, no idea how this works". You don't need to
-understand that file to use nixtui.
+understand that file to use gennix.
 
 Contents:
 
-1. [What nixtui is](#1-what-nixtui-is)
+1. [What gennix is](#1-what-gennix-is)
 2. [Install and first run](#2-install-and-first-run)
 3. [Key ideas in plain words](#3-key-ideas-in-plain-words)
 4. [A guided first session](#4-a-guided-first-session)
 5. [The TUI](#5-the-tui)
 6. [Common tasks](#6-common-tasks)
 7. [When something goes wrong](#7-when-something-goes-wrong)
-8. [Using nixtui with an AI agent (MCP)](#8-using-nixtui-with-an-ai-agent-mcp)
+8. [Using gennix with an AI agent (MCP)](#8-using-gennix-with-an-ai-agent-mcp)
 9. [Command reference and glossary](#9-command-reference-and-glossary)
 10. [Limitations and known gaps](#10-limitations-and-known-gaps)
 
 ---
 
-## 1. What nixtui is
+## 1. What gennix is
 
 On NixOS, one set of files describes your whole system: its software, its
-services, its users and its settings. nixtui is a config builder for those
+services, its users and its settings. gennix is a config builder for those
 files. You can search all of NixOS' settings (about 26,000) and all of its
 software in plain language, change them with simple commands or a colorful
 TUI (a full-screen terminal program), try the result in a virtual machine,
@@ -38,30 +38,30 @@ and then deploy it. You can also let an AI agent do the building for you.
   with a full NixOS evaluation. If NixOS rejects it, the change is undone and
   you get an explanation.
 - **Deploying is a trial first.** The new system runs on trial for 120
-  seconds. If you don't confirm it, or if nixtui or your session crashes, the
+  seconds. If you don't confirm it, or if gennix or your session crashes, the
   machine switches back to the old system by itself.
 - **You can always go back.** Every change is saved as a version you can
   undo, and every deploy leaves the previous system in the boot menu.
 
 ## 2. Install and first run
 
-nixtui is built with Nix. From a checkout of the repository:
+gennix is built with Nix. From a checkout of the repository:
 
 ```sh
-nix-build              # builds ./result/bin/nixtui (runs the tests too)
+nix-build              # builds ./result/bin/gennix (runs the tests too)
 nix-env -f . -i        # or: install it into your user profile
 ```
 
 Then start it:
 
 ```sh
-nixtui                 # opens the TUI (same as: nixtui tui)
-nixtui help            # lists every command
+gennix                 # opens the TUI (same as: gennix tui)
+gennix help            # lists every command
 ```
 
-The first time you run it, nixtui loads the option and package catalogues for
+The first time you run it, gennix loads the option and package catalogues for
 your NixOS release (for example `nixos-26.11`). The catalogues are cached,
-and `nixtui refresh` updates them.
+and `gennix refresh` updates them.
 
 If you have no configuration yet, the TUI opens on the **Configurations**
 screen and offers to create one (see [section 4](#4-a-guided-first-session)).
@@ -71,13 +71,13 @@ screen and offers to create one (see [section 4](#4-a-guided-first-session)).
 **Configuration.** A configuration is a named set of NixOS files, for example
 `laptop` or `experiment`. Each one lives in `~/nixos/<name>`. You can have as
 many as you like. One of them is *selected*: that is the one that commands
-work on. `nixtui configs` lists them all:
+work on. `gennix configs` lists them all:
 
 ```
 ▸ demo                 6df1e460  channel    current system (/etc/nixos)
   zen                  4bdb321c  channel    adopted from ~/Downloads/theirs
 
-▸ = selected (nixtui use <name>) · stored in /home/you/nixos
+▸ = selected (gennix use <name>) · stored in /home/you/nixos
 ```
 
 The columns are: the name, the current version, the kind (channel or flake,
@@ -85,9 +85,9 @@ see below), and where it came from. A configuration you deployed also shows
 `deployed <date> (version …)` and `← running`.
 
 **The running system ("system").** The configuration your machine runs now
-lives in `/etc/nixos`. nixtui calls it `system`. You can read it
-(`nixtui -c system overview`), but you can't change it with nixtui. To work
-on it, make your own copy with `nixtui new <name>`.
+lives in `/etc/nixos`. gennix calls it `system`. You can read it
+(`gennix -c system overview`), but you can't change it with gennix. To work
+on it, make your own copy with `gennix new <name>`.
 
 **Versions.** Every change you make is saved as a new version, like an undo
 history that never forgets. You can list versions (`history`), see what one
@@ -95,7 +95,7 @@ changed (`show`), go back one step (`undo`), or go back to any earlier
 version (`restore`). Going back is saved as a new version too, so you can
 also undo the undo.
 
-**Deploy.** Deploying makes your machine run a configuration. `nixtui apply`
+**Deploy.** Deploying makes your machine run a configuration. `gennix apply`
 does it in six steps, and stops at the first one that fails:
 
 | Step | What happens | Needs root? |
@@ -107,16 +107,16 @@ does it in six steps, and stops at the first one that fails:
 | 5/6 Trial | activates the new system with an automatic way back after **120 seconds** | yes (sudo) |
 | 6/6 Keep | adds it to the boot menu as the new default | yes (sudo) |
 
-During the trial nixtui asks you to type `keep`. If you type anything else,
-or don't answer in time, the machine switches back. If nixtui is killed, a
+During the trial gennix asks you to type `keep`. If you type anything else,
+or don't answer in time, the machine switches back. If gennix is killed, a
 timer that runs as root switches back on its own. What gets activated is
 exactly the system that was built and checked in steps 1 and 2.
 
 **System and Home.** NixOS settings apply to the whole machine (the
 **System** layer). Home Manager is an add-on that manages *your own*
 programs and settings files ("dotfiles"), such as your git name and your
-shell (the **Home** layer). nixtui can set up Home Manager for you, and the
-same commands then work on your home with `nixtui home …`.
+shell (the **Home** layer). gennix can set up Home Manager for you, and the
+same commands then work on your home with `gennix home …`.
 
 **Basic and Advanced settings.** Some settings can stop a machine from
 booting or lock you out if they're wrong: the boot loader, the kernel, disks
@@ -132,9 +132,9 @@ configuration uses:
   machine. This is what a fresh install gives you.
 - A **flake** configuration writes the exact version into a file
   (`flake.lock`), so you get the same result every time. You update it on
-  purpose with `nixtui flake update`.
+  purpose with `gennix flake update`.
 
-As a newcomer you can stay with a channel. `nixtui flake init` converts a
+As a newcomer you can stay with a channel. `gennix flake init` converts a
 configuration to a flake whenever you want to.
 
 ## 4. A guided first session
@@ -148,7 +148,7 @@ Start by asking what your current configuration does. `inspect` only reads
 it and never runs anything:
 
 ```
-$ nixtui inspect /etc/nixos
+$ gennix inspect /etc/nixos
 /etc/nixos
 a NixOS configuration · 2 files read · nothing was run
 
@@ -182,25 +182,25 @@ that starts with `·` is a setting, with NixOS' own one-line explanation.
 ### 4.2 Create your own configuration
 
 ```
-$ nixtui new laptop
+$ gennix new laptop
 Created configuration "laptop" (current system (/etc/nixos)) in /home/you/nixos/laptop and selected it.
 Nothing on your system has changed. Build it with set / pkg add / the TUI, try it with
-nixtui vm, and deploy it with nixtui apply.
+gennix vm, and deploy it with gennix apply.
 ```
 
 This copies `/etc/nixos` into `~/nixos/laptop`. Names use lowercase letters,
 digits, `.`, `_` and `-`. Other ways to start:
 
-- `nixtui new test --from laptop` makes a copy of another configuration.
-- `nixtui new fresh --clean` starts from a minimal configuration. It has only
+- `gennix new test --from laptop` makes a copy of another configuration.
+- `gennix new fresh --clean` starts from a minimal configuration. It has only
   a boot loader, a host name, your user and this machine's hardware settings.
-- `nixtui adopt …` starts from someone else's configuration (see
+- `gennix adopt …` starts from someone else's configuration (see
   [6.7](#67-look-at-someone-elses-configuration-and-adopt-it)).
 
 Now see what your configuration sets, file by file:
 
 ```
-$ nixtui overview
+$ gennix overview
 /home/you/nixos/laptop/configuration.nix
   l16   boot.loader.systemd-boot.enable              true                         on/off
   l33   networking.hostName                          "lamport"                    text
@@ -210,16 +210,16 @@ $ nixtui overview
   …
 ```
 
-`l37` is the line number. The last column tells you what nixtui can do with
+`l37` is the line number. The last column tells you what gennix can do with
 the setting: it can change `on/off`, `text`, `list` and `package list`
 values. A value computed by Nix code (for example
-`follows pkgs.linuxPackages_latest`) is read-only for nixtui.
+`follows pkgs.linuxPackages_latest`) is read-only for gennix.
 
 To learn what a single setting does, and what its real value is, use
 `explain`:
 
 ```
-$ nixtui explain time.timeZone
+$ gennix explain time.timeZone
 time.timeZone
 
 What it does:
@@ -231,7 +231,7 @@ Default:  null
 
 Where it comes from:
   /home/you/nixos/laptop/configuration.nix:37  time.timeZone = "Asia/Bangkok"
-    → fixed value: nixtui can change this
+    → fixed value: gennix can change this
 
 Who wins:
   Effective: "Asia/Bangkok"  (a plain value, from configuration.nix)
@@ -246,7 +246,7 @@ forces a different value, `explain` tells you that your value is
 On the command line:
 
 ```
-$ nixtui set time.timeZone America/New_York
+$ gennix set time.timeZone America/New_York
 • time.timeZone: "Asia/Bangkok" → "America/New_York"
 
 ── configuration.nix
@@ -256,18 +256,18 @@ $ nixtui set time.timeZone America/New_York
 +   time.timeZone = "America/New_York";
     i18n.defaultLocale = "en_US.UTF-8";
 ✓ verified in 6.9s (…-nixos-system-lamport-26.11.937.dd3cfcafd316.drv)
-  Try it: nixtui vm   ·   deploy: nixtui apply
+  Try it: gennix vm   ·   deploy: gennix apply
 ```
 
-nixtui edits only that one line and keeps your comments and layout. (The
+gennix edits only that one line and keeps your comments and layout. (The
 Dutch comment in this example was already in the file.) Then it verifies the
 whole system. More examples:
 
 ```
-$ nixtui set services.openssh.enable true      # turn on the SSH server
+$ gennix set services.openssh.enable true      # turn on the SSH server
 • services.openssh.enable = true (new)
 …
-$ nixtui pkg add gimp                           # install software
+$ gennix pkg add gimp                           # install software
 + gimp 3.2.8 — GNU Image Manipulation Program
 • installed: gimp
 …
@@ -276,9 +276,9 @@ $ nixtui pkg add gimp                           # install software
 
 Values are written as JSON when they look like JSON (`true`, `3`,
 `[22,443]`). Anything else is treated as text. Quote lists in the shell:
-`nixtui set networking.firewall.allowedTCPPorts '[22,443]'`. Put `-n` before
+`gennix set networking.firewall.allowedTCPPorts '[22,443]'`. Put `-n` before
 the command to see a change without making it:
-`nixtui -n set time.timeZone UTC`.
+`gennix -n set time.timeZone UTC`.
 
 In the TUI the same changes go like this:
 
@@ -293,18 +293,18 @@ In the TUI the same changes go like this:
 ### 4.4 Try it in a virtual machine
 
 ```sh
-nixtui vm          # builds the configuration and boots it in a window
-nixtui vm -reset   # the same, with a fresh VM disk
+gennix vm          # builds the configuration and boots it in a window
+gennix vm -reset   # the same, with a fresh VM disk
 ```
 
 The VM uses your configuration but not your disks. Log in with your own user
-name and the password `nixtui`. Close the window when you're done. Nothing
+name and the password `gennix`. Close the window when you're done. Nothing
 on your machine changes. The first build can take a while.
 
 ### 4.5 Deploy
 
 ```
-$ nixtui apply
+$ gennix apply
 Deploying configuration "laptop"
 
 [1/6] Checking the configuration (syntax, full evaluation, every value forced)…
@@ -334,20 +334,20 @@ Type "keep" and Enter within 110 seconds to keep it; anything else, or no answer
 [6/6] Keeping it: adding it to the boot menu…
 
 ✓ Configuration "laptop" (version 6df1e460) is now running and is the default at boot.
-  Go back at any time with: nixtui rollback (or pick the previous entry in the boot menu)
+  Go back at any time with: gennix rollback (or pick the previous entry in the boot menu)
 ```
 
 Steps 5 and 6 ask for your sudo password. Useful variants:
 
-- `nixtui apply --dry` runs steps 1 to 4 for real and then only *prints* the
+- `gennix apply --dry` runs steps 1 to 4 for real and then only *prints* the
   sudo commands it would run. Nothing changes.
-- `nixtui apply --test` keeps the new system only until the next reboot. It
+- `gennix apply --test` keeps the new system only until the next reboot. It
   doesn't get a boot menu entry.
-- `nixtui apply --boot-test` boots the configuration in a hidden VM first and
+- `gennix apply --boot-test` boots the configuration in a hidden VM first and
   checks that it comes up cleanly (channel configurations only, see
   [section 10](#10-limitations-and-known-gaps)).
 
-If a change can't be tried live, nixtui registers it for the next boot and
+If a change can't be tried live, gennix registers it for the next boot and
 tells you to reboot. If the kernel changed, it reminds you to reboot to
 start the new kernel.
 
@@ -358,38 +358,38 @@ There are two kinds of "going back":
 - **Undo a change in your configuration** (nothing on the system changes):
 
   ```
-  $ nixtui history
+  $ gennix history
   fff263a5  2026-12-06 15:47  installed: gimp
   7c4e60d5  2026-12-06 15:47  services.openssh.enable = true (new)
   088d15c4  2026-12-06 15:47  time.timeZone: "Asia/Bangkok" → "America/New_York"
   7e95cb7c  2026-12-06 15:46  Copy of the current system (/etc/nixos)
 
-  $ nixtui undo
+  $ gennix undo
   Undone: installed: gimp
   ✓ verified
 
-  $ nixtui restore 088d15c4
+  $ gennix restore 088d15c4
   Restored to version 088d15c4 (time.timeZone: "Asia/Bangkok" → "America/New_York")
   ✓ verified
   ```
 
-  `nixtui show <version>` shows exactly what a version changed. Remember to
+  `gennix show <version>` shows exactly what a version changed. Remember to
   run `apply` again if you want the machine to run the older version.
 
 - **Switch the running system back** to the previous deploy:
-  `nixtui rollback`. It lists the system generations (newest first, with
-  the nixtui version each one came from) and asks you to type `yes`. It
+  `gennix rollback`. It lists the system generations (newest first, with
+  the gennix version each one came from) and asks you to type `yes`. It
   needs sudo.
 
 ## 5. The TUI
 
-Start it with `nixtui` (or `nixtui tui`). The terminal must be at least
+Start it with `gennix` (or `gennix tui`). The terminal must be at least
 70×18 characters.
 
 **Layout**
 
 ```
-┌ header: ◈ nixtui  ● laptop  flake  running   ● 2 pending  HOME · alex  ADVANCED   nixos-26.11 · options · packages
+┌ header: ◈ gennix  ● laptop  flake  running   ● 2 pending  HOME · alex  ADVANCED   nixos-26.11 · options · packages
 ├───────────────────────────────┬──────────────────────────────────────────
 │ List (left)                   │ Details / Option (right top)
 │ breadcrumb: All settings ›    │ docs, type, default, "yours" (with line),
@@ -428,11 +428,11 @@ Start it with `nixtui` (or `nixtui tui`). The terminal must be at least
 | `r` | discard all pending changes |
 | `u` | undo the last version |
 | `a` | show or hide Advanced settings |
-| `H` | switch between System and Home (after `nixtui home init`) |
+| `H` | switch between System and Home (after `gennix home init`) |
 | `I` | explain the selected configuration ("what does this do for me?") **(new)** |
 | `C` | configurations: switch, create, look at another one |
-| `V` | try the configuration in a VM (`nixtui vm`) |
-| `A` | deploy (`nixtui apply`, in the terminal) |
+| `V` | try the configuration in a VM (`gennix vm`) |
+| `A` | deploy (`gennix apply`, in the terminal) |
 | `R` | refresh the catalogues |
 | `ctrl+u` / `ctrl+d` | scroll the lower pane |
 | `q` | quit (press twice if changes are still pending) |
@@ -461,12 +461,12 @@ from the current system*, *New clean configuration* and *New copy of …*.
 
 **The report screen (new)** shows what a configuration does. Scroll with
 `↑` `↓`, `pgup` `pgdown` or `space`. Press `a` to adopt the configuration for
-this machine (nixtui asks for a name), and `esc` or `q` to go back. For a
+this machine (gennix asks for a name), and `esc` or `q` to go back. For a
 flake with several machines, pick the machine first. After adopting, press
 `enter` to start working on the new configuration.
 
 You can't switch configurations, switch between System and Home, or start a
-VM or deploy while changes are pending. nixtui asks you to apply (`s`) or
+VM or deploy while changes are pending. gennix asks you to apply (`s`) or
 discard (`r`) them first.
 
 ## 6. Common tasks
@@ -474,15 +474,15 @@ discard (`r`) them first.
 ### 6.1 Install or remove software
 
 ```sh
-nixtui pkg search image editor     # [x] marks what is installed
-nixtui pkg info gimp               # version, description, homepage
-nixtui pkg add gimp inkscape
-nixtui pkg rm vlc
-nixtui pkg list                    # what is installed now
+gennix pkg search image editor     # [x] marks what is installed
+gennix pkg info gimp               # version, description, homepage
+gennix pkg add gimp inkscape
+gennix pkg rm vlc
+gennix pkg list                    # what is installed now
 ```
 
 ```
-$ nixtui pkg info gimp
+$ gennix pkg info gimp
 Package:      gimp
 Version:      3.2.8
 Description:  GNU Image Manipulation Program
@@ -490,7 +490,7 @@ Homepage:     https://www.gimp.org/
 Installed:    no
 ```
 
-nixtui only removes packages from lists it can edit. If a package comes from
+gennix only removes packages from lists it can edit. If a package comes from
 code it can't edit, it says so and changes nothing.
 
 ### 6.2 Find a setting
@@ -499,29 +499,29 @@ The same 26,000 options that search.nixos.org shows can be searched in
 three ways:
 
 ```
-$ nixtui option search openssh
+$ gennix option search openssh
 services.openssh.enable  (boolean)
     Whether to enable the OpenSSH secure shell daemon, which allows secure remote logins.
 services.openssh.ports  (list of 16 bit unsigned integer; …)
 …
 
-$ nixtui option list                  # categories
+$ gennix option list                  # categories
  1. System & Boot                 Boot loader, kernel, systemd, storage, swap, power management
     1159 options in 67 groups, 10 set in your config
  …
  7. Language, Time & Keyboard     Time zone, language and region, keyboard layout, console
  …
-$ nixtui option list 7                # groups in a category
-$ nixtui option list 7 time           # the options in a group, with docs and your values
+$ gennix option list 7                # groups in a category
+$ gennix option list 7 time           # the options in a group, with docs and your values
 
-$ nixtui option info services.openssh.enable
+$ gennix option info services.openssh.enable
 …
 Type:      boolean
 Category:  Network Services
 Default:   false
 In your config: not set (the default applies)
 
-Change it:  nixtui set services.openssh.enable <value>
+Change it:  gennix set services.openssh.enable <value>
 ```
 
 Tip: search for the program's name ("openssh", "pipewire", "printing")
@@ -531,9 +531,9 @@ rather than a description such as "ssh server". See
 ### 6.3 Turn a service on (or off)
 
 ```sh
-nixtui set services.printing.enable true
-nixtui set services.openssh.enable false
-nixtui unset services.openssh.enable     # remove the line: the NixOS default applies again
+gennix set services.printing.enable true
+gennix set services.openssh.enable false
+gennix unset services.openssh.enable     # remove the line: the NixOS default applies again
 ```
 
 In the TUI, find the option and press `space`.
@@ -541,21 +541,21 @@ In the TUI, find the option and press `space`.
 ### 6.4 Change an Advanced setting
 
 ```
-$ nixtui set boot.loader.timeout 3
-nixtui: boot.loader.timeout is an Advanced setting: a wrong value can make the machine
-unbootable or lock you out. Change it with --advanced (and try the result with nixtui vm
+$ gennix set boot.loader.timeout 3
+gennix: boot.loader.timeout is an Advanced setting: a wrong value can make the machine
+unbootable or lock you out. Change it with --advanced (and try the result with gennix vm
 before deploying)
 
-$ nixtui -advanced set boot.loader.timeout 3
+$ gennix -advanced set boot.loader.timeout 3
 ```
 
-`-advanced` works before or after the command (`nixtui set … -advanced` too). In the TUI, press `a` (the red
-`ADVANCED` pill appears). Always try Advanced changes with `nixtui vm` first.
+`-advanced` works before or after the command (`gennix set … -advanced` too). In the TUI, press `a` (the red
+`ADVANCED` pill appears). Always try Advanced changes with `gennix vm` first.
 
 ### 6.5 Set up Home Manager and git
 
 ```
-$ nixtui home init
+$ gennix home init
 Home Manager (release-26.11, matching NixOS 26.11) is set up for aph.
   Your own settings live in home.nix; the system settings stay in configuration.nix.
   ✓ verified: the whole system, including your home, evaluates.
@@ -566,11 +566,11 @@ release (once), creates `home.nix`, and connects it to `configuration.nix`.
 Then put `home` in front of the usual commands:
 
 ```sh
-nixtui home set programs.git.enable true
-nixtui home set programs.git.settings '{"user":{"name":"Alex Doe","email":"alex@example.com"}}'
-nixtui home pkg add htop                 # software just for you
-nixtui home option search git
-nixtui home option list                  # Your Programs, Your Services, Home & Files, …
+gennix home set programs.git.enable true
+gennix home set programs.git.settings '{"user":{"name":"Alex Doe","email":"alex@example.com"}}'
+gennix home pkg add htop                 # software just for you
+gennix home option search git
+gennix home option list                  # Your Programs, Your Services, Home & Files, …
 ```
 
 In the TUI, press `H` to switch between System and Home.
@@ -578,30 +578,30 @@ In the TUI, press `H` to switch between System and Home.
 ### 6.6 Convert to a flake, and update
 
 ```
-$ nixtui flake init
+$ gennix flake init
 Configuration "laptop" is now a flake (host "lamport").
   nixpkgs is pinned to dd3cfcafd316, the exact version of your channel.
   nixos-hardware (configuration.nix:4) → flake input github:NixOS/nixos-hardware/master
   ✓ all 57 settings have the same value as before, and the whole system evaluates.
 
 Everything works as before: set, pkg, verify, vm and apply now use the flake.
-Update NixOS and the inputs later with: nixtui flake update
+Update NixOS and the inputs later with: gennix flake update
 ```
 
 `flake init` keeps the same NixOS version and checks that every setting
 keeps its value. If anything differs, it undoes the whole conversion.
-`nixtui flake update` updates NixOS and the other inputs and verifies the
+`gennix flake update` updates NixOS and the other inputs and verifies the
 result. If that fails, it keeps the old versions (the old lock).
 
 ### 6.7 Look at someone else's configuration and adopt it
 
 People share their NixOS configurations on GitHub. Before you use one, ask
-nixtui what it would do for you. Nothing of it is run:
+gennix what it would do for you. Nothing of it is run:
 
 ```sh
-nixtui inspect github:someone/nix-config --host x
-nixtui inspect ~/Downloads/theirs        # a directory
-nixtui inspect ./configuration.nix       # a single file
+gennix inspect github:someone/nix-config --host x
+gennix inspect ~/Downloads/theirs        # a directory
+gennix inspect ./configuration.nix       # a single file
 ```
 
 `--host` picks a machine when a flake configures several. Besides "what it
@@ -617,7 +617,7 @@ Compared with your configuration "demo"
   ~ system.stateVersion: yours "26.11", theirs "24.05"
 ```
 
-**New: `nixtui adopt <source> <name> [--host <machine>]`** creates a new named
+**New: `gennix adopt <source> <name> [--host <machine>]`** creates a new named
 configuration from it and makes it fit *this* machine. The source can be a
 directory, a `.nix` file, `github:owner/repo` or a git URL. For a flake, the
 whole flake is copied. `adopt`:
@@ -634,7 +634,7 @@ whole flake is copied. `adopt`:
   yet, it keeps the configuration so you can fix it.
 
 ```
-$ nixtui adopt ~/Downloads/theirs zen
+$ gennix adopt ~/Downloads/theirs zen
 Created configuration "zen", adopted from /home/you/Downloads/theirs, and selected it.
   ✓ replaced their hardware settings with this machine's (hardware-configuration.nix)
   ✓ set the host name to this machine's (lamport)
@@ -646,18 +646,18 @@ Checking it on this machine…
   ✓ it evaluates on this machine.
 
 Nothing on your system changed. Next:
-  nixtui inspect /home/you/nixos/zen    review it once more
-  nixtui vm                     try it in a throwaway VM
-  nixtui apply                  deploy it (with the automatic way back)
+  gennix inspect /home/you/nixos/zen    review it once more
+  gennix vm                     try it in a throwaway VM
+  gennix apply                  deploy it (with the automatic way back)
 ```
 
 The typical flow:
 
 ```sh
-nixtui inspect github:someone/nix-config --host x
-nixtui adopt github:someone/nix-config theirs --host x
-nixtui vm
-nixtui apply
+gennix inspect github:someone/nix-config --host x
+gennix adopt github:someone/nix-config theirs --host x
+gennix vm
+gennix apply
 ```
 
 In the TUI: press `C`, choose *Look at a configuration*, type the source,
@@ -666,52 +666,52 @@ read the report, and press `a` to adopt it.
 ### 6.8 Compare and check
 
 ```sh
-nixtui inspect ~/nixos/laptop      # explain a configuration and compare it with the selected one
-nixtui -c system overview          # the running system, read-only
-nixtui -c test explain time.timeZone   # one command on another configuration
-nixtui verify                      # is the whole configuration valid? (exit code 2 if not)
-nixtui build                       # build the full system without activating it
-nixtui boottest                    # boot it headless in a VM and check it comes up
-nixtui export /tmp/my-config       # copy all files somewhere else
+gennix inspect ~/nixos/laptop      # explain a configuration and compare it with the selected one
+gennix -c system overview          # the running system, read-only
+gennix -c test explain time.timeZone   # one command on another configuration
+gennix verify                      # is the whole configuration valid? (exit code 2 if not)
+gennix build                       # build the full system without activating it
+gennix boottest                    # boot it headless in a VM and check it comes up
+gennix export /tmp/my-config       # copy all files somewhere else
 ```
 
 ## 7. When something goes wrong
 
-**Errors are explained.** nixtui translates Nix errors into what is wrong,
-where (file and line), and how to fix it, preferably as a nixtui command.
-The full Nix output is always kept in `~/.cache/nixtui/last-error.log`. Some
+**Errors are explained.** gennix translates Nix errors into what is wrong,
+where (file and line), and how to fix it, preferably as a gennix command.
+The full Nix output is always kept in `~/.cache/gennix/last-error.log`. Some
 real examples:
 
 ```
-$ nixtui set services.openssh.enabled true
-nixtui: "services.openssh.enabled" is not a NixOS option; did you mean services.openssh.enable or services.opkssh.enable?
+$ gennix set services.openssh.enabled true
+gennix: "services.openssh.enabled" is not a NixOS option; did you mean services.openssh.enable or services.opkssh.enable?
 
-$ nixtui pkg add nodejs_18
-nixtui: there is no package called nodejs_18; did you mean nodejs_22 or nodejs_24 or nodejs_26? (nixtui pkg search nodejs_18)
+$ gennix pkg add nodejs_18
+gennix: there is no package called nodejs_18; did you mean nodejs_22 or nodejs_24 or nodejs_26? (gennix pkg search nodejs_18)
 
-$ nixtui set services.openssh.enable yes
-nixtui: services.openssh.enable expects boolean, got "yes"
+$ gennix set services.openssh.enable yes
+gennix: services.openssh.enable expects boolean, got "yes"
 
-$ nixtui verify          # after a ';' went missing in a hand edit
+$ gennix verify          # after a ';' went missing in a hand edit
 2. Full system evaluation, every value you set forced (nothing is built)
    FAILED after 0.6s:
    ✗ the file is not valid Nix: unexpected '=', expecting ';'
      where: configuration.nix:34
      the line: networking.networkmanager.enable = true;
      fix:   a ';' is probably missing at the end of the line before
-     (full Nix output: /home/you/.cache/nixtui/last-error.log)
+     (full Nix output: /home/you/.cache/gennix/last-error.log)
 ```
 
-nixtui also explains conflicting definitions, removed or renamed options,
+gennix also explains conflicting definitions, removed or renamed options,
 unfree, insecure and broken packages (with the exact setting that allows
 them), infinite recursion, missing files, and failed builds (which package
 failed, and its last log lines).
 
 **"NixOS rejected this, so nothing was changed."** When a change doesn't
-pass verification, nixtui puts the file back exactly as it was. No version
+pass verification, gennix puts the file back exactly as it was. No version
 is saved. Your configuration is still the last good one.
 
-**A deploy is blocked by the safety checks.** In step 3, nixtui refuses to
+**A deploy is blocked by the safety checks.** In step 3, gennix refuses to
 deploy when:
 
 - a disk or partition in the configuration doesn't exist on this machine;
@@ -721,26 +721,26 @@ deploy when:
 These blocks are hard: fix the configuration, for example with `adopt` or by
 using this machine's hardware settings. Some risks are "risky" instead:
 you'd lose admin rights, a user couldn't log in, or `system.stateVersion`
-changed. Those block the deploy too, but `nixtui apply --advanced` deploys
+changed. Those block the deploy too, but `gennix apply --advanced` deploys
 anyway after showing them. Every blocked deploy ends with "Nothing on your
 system was changed."
 
 **The trial goes wrong.** If something looks broken during the 120-second
 trial, don't type `keep`. Just wait, or type anything else. If a service
-fails to start during activation, nixtui switches back at once.
+fails to start during activation, gennix switches back at once.
 
-**After a deploy you regret.** Run `nixtui rollback`. If the machine doesn't
+**After a deploy you regret.** Run `gennix rollback`. If the machine doesn't
 boot properly, restart it and pick the previous entry in the **boot menu**.
 NixOS keeps older systems there, and that always works.
 
-## 8. Using nixtui with an AI agent (MCP)
+## 8. Using gennix with an AI agent (MCP)
 
-`nixtui mcp` runs an MCP server (Model Context Protocol) over stdio. An AI
+`gennix mcp` runs an MCP server (Model Context Protocol) over stdio. An AI
 agent can then read and build your configurations with the same actions as
 the CLI. For Claude Code:
 
 ```sh
-claude mcp add nixtui -- nixtui mcp
+claude mcp add gennix -- gennix mcp
 ```
 
 **What an agent can do:** everything in the "Configurations", "Understand",
@@ -752,7 +752,7 @@ use only when you explicitly asked for that change.
 
 **What an agent can't do:** deploy. There's no tool for `apply`, `vm`,
 `rollback` or anything that needs sudo. The agent is told to ask you to run
-`nixtui vm` and `nixtui apply` yourself. Its changes get the same checks and
+`gennix vm` and `gennix apply` yourself. Its changes get the same checks and
 version history as yours, so you can review them (`history`, `show`) and
 undo them.
 
@@ -771,7 +771,7 @@ or the TUI for those.
 
 ## 9. Command reference and glossary
 
-Usage: `nixtui [flags] <command> [arguments]`. **Global flags go before the
+Usage: `gennix [flags] <command> [arguments]`. **Global flags go before the
 command.**
 
 | Flag | Meaning |
@@ -830,7 +830,7 @@ command.**
 
 | Command | What it does |
 |---|---|
-| `vm [-reset]` | boot the configuration in a throwaway VM (password `nixtui`) |
+| `vm [-reset]` | boot the configuration in a throwaway VM (password `gennix`) |
 | `build` | build the complete system without activating it |
 | `boottest` | boot it headless in a VM and check that it comes up |
 | `apply [--dry] [--test] [--boot-test] [--advanced]` | deploy in six steps with a 120-second trial (`deploy` also works) |
@@ -850,7 +850,7 @@ command.**
 | `mcp` | MCP server on stdio, for agents |
 | `help` | the full usage text |
 
-Your configurations live in `~/nixos`. Set `NIXTUI_HOME` to use another
+Your configurations live in `~/nixos`. Set `GENNIX_HOME` to use another
 folder, for example to experiment.
 
 ### Glossary
@@ -867,7 +867,7 @@ folder, for example to experiment.
 - **Flake**: a way to pin the exact versions of NixOS and other sources in
   `flake.nix` and `flake.lock`, so that a build is reproducible.
 - **Home Manager**: an add-on that manages per-user programs and settings
-  files (in nixtui: the Home layer, `home.nix`).
+  files (in gennix: the Home layer, `home.nix`).
 - **Generation**: one deployed version of the system. Older generations stay
   in the boot menu.
 - **stateVersion**: `system.stateVersion` records which NixOS release this
@@ -883,20 +883,20 @@ folder, for example to experiment.
   `services.openssh.enable` first. Search for the program's name instead
   ("openssh").
 - **Boot test and flakes.** `boottest` and `apply --boot-test` don't support
-  flake configurations yet. Use `nixtui vm` for those.
+  flake configurations yet. Use `gennix vm` for those.
 - **Catalogue for flakes.** The option and package catalogues follow your
   channel, not the NixOS version pinned in a flake.
 - **Structured editing.** Things that have names inside them, such as users,
   network interfaces or WireGuard peers, can be set on the command line
-  (`nixtui set users.users.alex.description "Alex"`), but the TUI doesn't
+  (`gennix set users.users.alex.description "Alex"`), but the TUI doesn't
   have forms for them yet. In the TUI, such options show a hint with the
-  `nixtui set` command to use.
-- **Code nixtui doesn't edit.** Values computed by Nix code (`if`, `let`
-  variables, functions) are read-only. nixtui tells you so; edit those by
+  `gennix set` command to use.
+- **Code gennix doesn't edit.** Values computed by Nix code (`if`, `let`
+  variables, functions) are read-only. gennix tells you so; edit those by
   hand. Package lists of the form `builtins.attrValues { inherit (pkgs) …; }`
   aren't edited either.
 - **No Override button yet.** You can't force a value over another module's
-  value from nixtui yet, and there's no "format with nixfmt" action.
+  value from gennix yet, and there's no "format with nixfmt" action.
 - **Home Manager and flakes over MCP.** Agents can't use `home` or `flake`
   commands yet.
 - **Planned, not built:** GitHub sync (`github connect`, `sync`) with a

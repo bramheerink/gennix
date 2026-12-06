@@ -8,13 +8,13 @@ import (
 	"testing"
 )
 
-// corpusFiles returns the .nix files under NIXTUI_CORPUS (directories, separated by ":", with
+// corpusFiles returns the .nix files under GENNIX_CORPUS (directories, separated by ":", with
 // real-world configurations, e.g. cloned public nix-config repositories). The
 // corpus tests are skipped when it is not set.
 func corpusFiles(t *testing.T) []string {
-	dirs := os.Getenv("NIXTUI_CORPUS")
+	dirs := os.Getenv("GENNIX_CORPUS")
 	if dirs == "" {
-		t.Skip("set NIXTUI_CORPUS=<dir with real-world .nix files>")
+		t.Skip("set GENNIX_CORPUS=<dir with real-world .nix files>")
 	}
 	var files []string
 	for _, dir := range filepath.SplitList(dirs) {

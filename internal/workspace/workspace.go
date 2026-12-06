@@ -13,9 +13,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"gennix/internal/nixos"
 	"io"
 	"io/fs"
-	"nixtui/internal/nixos"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,7 +93,7 @@ func EnsureRepo(root string, ignore ...string) error {
 			return err
 		}
 	}
-	return Commit(root, "Start of the nixtui configuration store")
+	return Commit(root, "Start of the gennix configuration store")
 }
 
 // Init copies src (e.g. /etc/nixos) into the configuration directory dir and
@@ -134,9 +134,9 @@ func under(prefix, path string) bool {
 	return prefix == "" || path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
-// author uses the user's global git identity if there is one, else "nixtui".
+// author uses the user's global git identity if there is one, else "gennix".
 func author() *object.Signature {
-	sig := &object.Signature{Name: "nixtui", Email: "nixtui@localhost", When: time.Now()}
+	sig := &object.Signature{Name: "gennix", Email: "gennix@localhost", When: time.Now()}
 	if c, err := gitconfig.LoadConfig(gitconfig.GlobalScope); err == nil && c.User.Email != "" {
 		sig.Name, sig.Email = c.User.Name, c.User.Email
 	}
@@ -372,7 +372,7 @@ const vmExpr = `((%s).extendModules {
     # VM only: a temporary password for every normal user, and somewhat more
     # resources. The configuration itself is not touched.
     virtualisation.vmVariant = {
-      users.users = lib.mapAttrs (_: _: { initialPassword = "nixtui"; hashedPassword = lib.mkForce null; hashedPasswordFile = lib.mkForce null; password = lib.mkForce null; })
+      users.users = lib.mapAttrs (_: _: { initialPassword = "gennix"; hashedPassword = lib.mkForce null; hashedPasswordFile = lib.mkForce null; password = lib.mkForce null; })
         (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
       users.mutableUsers = lib.mkForce true;
       virtualisation.memorySize = lib.mkDefault 4096;
@@ -384,7 +384,7 @@ const vmExpr = `((%s).extendModules {
 // VMDir is where the test VM's disk lives.
 func VMDir() string {
 	dir, _ := os.UserCacheDir()
-	return filepath.Join(dir, "nixtui", "vm")
+	return filepath.Join(dir, "gennix", "vm")
 }
 
 // BuildVM builds the VM (no root needed) and returns the path of its start

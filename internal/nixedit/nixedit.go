@@ -14,9 +14,9 @@ import (
 	"sort"
 	"strings"
 
-	"nixtui/internal/diff"
-	"nixtui/internal/nixexpr"
-	"nixtui/internal/nixsrc"
+	"gennix/internal/diff"
+	"gennix/internal/nixexpr"
+	"gennix/internal/nixsrc"
 )
 
 type Plan struct {
@@ -37,7 +37,7 @@ func WriteFile(path string, data []byte) error {
 	if st, err := os.Stat(path); err == nil {
 		mode = st.Mode().Perm()
 	}
-	tmp := path + ".nixtui-tmp"
+	tmp := path + ".gennix-tmp"
 	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func Set(root, option string, v any) (*Plan, error) {
 	switch {
 	case len(fd.cover) > 0:
 		h := fd.cover[0]
-		return nil, fmt.Errorf("%s is set as a whole at %s (%s = %s); nixtui cannot change part of it",
+		return nil, fmt.Errorf("%s is set as a whole at %s (%s = %s); gennix cannot change part of it",
 			option, h.where(), h.b.Path, short(h.b.Value))
 	case len(fd.children) > 0:
 		h := fd.children[0]
@@ -193,7 +193,7 @@ func Set(root, option string, v any) (*Plan, error) {
 		case nixsrc.PackageList:
 			return nil, fmt.Errorf("%s is a package list; use pkg add / pkg rm", option)
 		case nixsrc.Code:
-			return nil, fmt.Errorf("%s is computed by code at %s (%s); nixtui does not change that automatically",
+			return nil, fmt.Errorf("%s is computed by code at %s (%s); gennix does not change that automatically",
 				option, h.where(), h.b.Detail)
 		}
 		val := render(v, &h.b, h.f.Src)
@@ -391,7 +391,7 @@ func Unset(root, option string) (*Plan, error) {
 	}
 	h := fd.exact[0]
 	if h.b.Kind == nixsrc.Code {
-		return nil, fmt.Errorf("%s at %s is code (%s); nixtui does not remove that automatically", option, h.where(), h.b.Detail)
+		return nil, fmt.Errorf("%s at %s is code (%s); gennix does not remove that automatically", option, h.where(), h.b.Detail)
 	}
 	src := h.f.Src
 	start, end := lineSpan(src, h.b.NodeStart, h.b.NodeEnd)
@@ -492,7 +492,7 @@ func EditPackagesAt(root string, path, add, remove []string) ([]*Plan, []string,
 			break
 		}
 		if !done {
-			notes = append(notes, n+" was not installed (or is installed by code nixtui does not edit)")
+			notes = append(notes, n+" was not installed (or is installed by code gennix does not edit)")
 		}
 	}
 
@@ -548,7 +548,7 @@ func EditPackagesAt(root string, path, add, remove []string) ([]*Plan, []string,
 			added = toAdd
 		case len(fd.exact) > 0:
 			h := fd.exact[0]
-			return nil, nil, fmt.Errorf("the package list at %s is code (%s); nixtui does not change that automatically", h.where(), h.b.Detail)
+			return nil, nil, fmt.Errorf("the package list at %s is code (%s); gennix does not change that automatically", h.where(), h.b.Detail)
 		default:
 			f := files[0]
 			if !f.HasBody {
@@ -604,7 +604,7 @@ func SetExpr(root, option, expr string) (*Plan, error) {
 		return nil, err
 	}
 	if len(fd.cover)+len(fd.children) > 0 || len(fd.exact) > 1 {
-		return nil, fmt.Errorf("%s is already set in a way nixtui cannot replace", option)
+		return nil, fmt.Errorf("%s is already set in a way gennix cannot replace", option)
 	}
 	if len(fd.exact) == 1 {
 		h := fd.exact[0]

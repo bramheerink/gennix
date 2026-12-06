@@ -3,7 +3,7 @@
 // comments or formatting.
 //
 // It flattens a NixOS module into "leaves" (option path + line + value) and
-// classifies every value: a fixed value (nixtui can edit it, also inside
+// classifies every value: a fixed value (gennix can edit it, also inside
 // lib.mkDefault/mkForce), a package list (packages can be switched on/off), or
 // code (read-only). It also records the nested attribute-set blocks, so new
 // settings can be placed next to related ones.
@@ -19,7 +19,7 @@ import (
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 
-	nix "nixtui/internal/tsnix"
+	nix "gennix/internal/tsnix"
 )
 
 type Kind int

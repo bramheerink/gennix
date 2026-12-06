@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"nixtui/internal/nixedit"
-	"nixtui/internal/nixos"
-	"nixtui/internal/nixsrc"
-	"nixtui/internal/optindex"
-	"nixtui/internal/workspace"
+	"gennix/internal/nixedit"
+	"gennix/internal/nixos"
+	"gennix/internal/nixsrc"
+	"gennix/internal/optindex"
+	"gennix/internal/workspace"
 )
 
 // The Home layer: Home Manager settings for one user (programs, dotfiles,
@@ -82,7 +82,7 @@ func (a *App) layerOptions(ctx context.Context) (*optindex.Index, error) {
 // cached until Home Manager or the flake lock changes).
 func (a *App) HomeOptions(ctx context.Context) (*optindex.Index, error) {
 	if !a.HasHome() {
-		return nil, fmt.Errorf("Home Manager is not set up for configuration %s; set it up with: nixtui home init", a.ConfigName)
+		return nil, fmt.Errorf("Home Manager is not set up for configuration %s; set it up with: gennix home init", a.ConfigName)
 	}
 	h := sha256.New()
 	if b, err := os.ReadFile(filepath.Join(a.Dir(), "flake.lock")); err == nil {
@@ -102,7 +102,7 @@ func (a *App) HomeOptions(ctx context.Context) (*optindex.Index, error) {
 		return a.homeIdx, nil
 	}
 	cacheDir, _ := os.UserCacheDir()
-	cache := filepath.Join(cacheDir, "nixtui", "home-options-"+key+".json")
+	cache := filepath.Join(cacheDir, "gennix", "home-options-"+key+".json")
 	var raw []nixos.OwnOption
 	if b, err := os.ReadFile(cache); err != nil || json.Unmarshal(b, &raw) != nil {
 		if raw, err = nixos.HomeOptions(ctx, a.Target(ctx)); err != nil {
@@ -138,7 +138,7 @@ func evalString(ctx context.Context, t nixos.Target, script string) (string, err
 }
 
 const homeTemplate = `# Home Manager settings for %[1]s: your own programs, dotfiles and user
-# services. Managed with nixtui (nixtui home …); editing by hand is fine too.
+# services. Managed with gennix (gennix home …); editing by hand is fine too.
 { config, pkgs, ... }:
 
 {
@@ -279,9 +279,9 @@ func (a *App) HomeInit(ctx context.Context, userName string) (string, error) {
 	b.WriteString("  Your own settings live in home.nix; the system settings stay in configuration.nix.\n")
 	b.WriteString("  ✓ verified: the whole system, including your home, evaluates.\n\n")
 	b.WriteString("Try:\n")
-	b.WriteString("  nixtui home option search git          what can be set up for you\n")
-	b.WriteString("  nixtui home set programs.git.enable true\n")
-	b.WriteString("  nixtui home pkg add htop               install a program just for you\n")
+	b.WriteString("  gennix home option search git          what can be set up for you\n")
+	b.WriteString("  gennix home set programs.git.enable true\n")
+	b.WriteString("  gennix home pkg add htop               install a program just for you\n")
 	b.WriteString("  In the TUI: press H to switch between System and Home.\n")
 	return b.String(), nil
 }

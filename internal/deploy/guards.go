@@ -22,8 +22,8 @@ import (
 	"strings"
 	"syscall"
 
-	"nixtui/internal/nixos"
-	"nixtui/internal/nixsrc"
+	"gennix/internal/nixos"
+	"gennix/internal/nixsrc"
 )
 
 //go:embed facts.nix

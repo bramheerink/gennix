@@ -1,5 +1,5 @@
 // Package nixerr turns Nix error output into a diagnosis in plain language:
-// what is wrong, where (file:line), and how to fix it, preferably as a nixtui
+// what is wrong, where (file:line), and how to fix it, preferably as a gennix
 // command. The full Nix output stays available for whoever wants it.
 //
 // The patterns match the messages of Nix 2.35 / nixpkgs 26.11; see testdata/
@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"nixtui/internal/nixsrc"
+	"gennix/internal/nixsrc"
 )
 
 // Diagnosis is an explained error.
@@ -122,7 +122,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 		return &Diagnosis{
 			Title:  fmt.Sprintf("building %s failed (exit code %s)", name, m[2]),
 			Detail: detail,
-			Fix: fmt.Sprintf("this package does not build here. If you added it, remove it (nixtui pkg rm …) or pick another one.\n"+
+			Fix: fmt.Sprintf("this package does not build here. If you added it, remove it (gennix pkg rm …) or pick another one.\n"+
 				"Full build log: nix-store -l %s", m[1]),
 		}
 	}
@@ -133,7 +133,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 			Title:  fmt.Sprintf("%s has a value of the wrong kind", opt),
 			Where:  where(file, opt),
 			Detail: fmt.Sprintf("It is %s, but it must be %s.", val, describeType(typ)),
-			Fix:    fmt.Sprintf("nixtui set %s <value>   (see: nixtui option info %s)", opt, opt),
+			Fix:    fmt.Sprintf("gennix set %s <value>   (see: gennix option info %s)", opt, opt),
 		}
 	}
 
@@ -142,7 +142,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 			Title:  fmt.Sprintf("%s no longer exists in this NixOS version", m[1]),
 			Where:  where(m[2], m[1]),
 			Detail: firstLine(m[3]),
-			Fix:    fmt.Sprintf("nixtui unset %s", m[1]),
+			Fix:    fmt.Sprintf("gennix unset %s", m[1]),
 		}
 	}
 
@@ -160,7 +160,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 				d.Detail = "Did you mean " + strings.Join(s, " or ") + "?"
 			}
 		}
-		d.Fix = "check the spelling, or search: nixtui option search " + lastSeg(opt)
+		d.Fix = "check the spelling, or search: gennix option search " + lastSeg(opt)
 		return d
 	}
 
@@ -173,7 +173,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 		return &Diagnosis{
 			Title:  fmt.Sprintf("%s is set to different values in different places", m[1]),
 			Detail: strings.Join(lines, "\n"),
-			Fix:    "keep one of them: remove the other (nixtui unset in that configuration, or edit that file), or make one win (Advanced: lib.mkForce)",
+			Fix:    "keep one of them: remove the other (gennix unset in that configuration, or edit that file), or make one win (Advanced: lib.mkForce)",
 		}
 	}
 
@@ -214,7 +214,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 		if strings.Contains(m[1], "expecting ';'") {
 			d.Fix = "a ';' is probably missing at the end of the line before"
 		} else {
-			d.Fix = "fix the file by hand at that line (nixtui only edits valid files)"
+			d.Fix = "fix the file by hand at that line (gennix only edits valid files)"
 		}
 		return d
 	}
@@ -225,7 +225,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 			return &Diagnosis{
 				Title:  fmt.Sprintf("%s is not free software, and unfree software is not allowed yet", m[1]),
 				Detail: "NixOS refuses packages with an unfree license unless you allow them.",
-				Fix:    "nixtui set nixpkgs.config.allowUnfree true",
+				Fix:    "gennix set nixpkgs.config.allowUnfree true",
 			}
 		case strings.Contains(m[2], "insecure"):
 			return &Diagnosis{
@@ -264,7 +264,7 @@ func explain(t, dir string, h Hints) *Diagnosis {
 	if m := reNoValue.FindStringSubmatch(t); m != nil {
 		return &Diagnosis{
 			Title: fmt.Sprintf("%s must be set, but has no value", m[1]),
-			Fix:   fmt.Sprintf("nixtui set %s <value>   (see: nixtui option info %s)", m[1], m[1]),
+			Fix:   fmt.Sprintf("gennix set %s <value>   (see: gennix option info %s)", m[1], m[1]),
 		}
 	}
 
@@ -291,11 +291,11 @@ func unknownName(name, file, line string, rel func(string) string, h Hints) *Dia
 		d.Title = fmt.Sprintf("there is no package called %s", name)
 		if h.SuggestPackage != nil {
 			if s := h.SuggestPackage(name); len(s) > 0 {
-				d.Fix = "did you mean " + strings.Join(s, " or ") + "? (nixtui pkg search " + name + ")"
+				d.Fix = "did you mean " + strings.Join(s, " or ") + "? (gennix pkg search " + name + ")"
 				return d
 			}
 		}
-		d.Fix = "search for the right name: nixtui pkg search " + name
+		d.Fix = "search for the right name: gennix pkg search " + name
 		return d
 	}
 	d.Title = fmt.Sprintf("%s is not defined here", name)

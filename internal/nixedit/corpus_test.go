@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"nixtui/internal/nixsrc"
+	"gennix/internal/nixsrc"
 )
 
 func corpus(t *testing.T) []string {
-	dirs := os.Getenv("NIXTUI_CORPUS")
+	dirs := os.Getenv("GENNIX_CORPUS")
 	if dirs == "" {
-		t.Skip("set NIXTUI_CORPUS=<dirs with real-world .nix files, separated by :>")
+		t.Skip("set GENNIX_CORPUS=<dirs with real-world .nix files, separated by :>")
 	}
 	var files []string
 	for _, dir := range filepath.SplitList(dirs) {
@@ -54,12 +54,12 @@ func TestCorpusRoundTrips(t *testing.T) {
 
 		// 1. insert a new setting, then unset it: identical bytes
 		write(orig)
-		if p, err := Set(work, "nixtui.roundTrip.enable", true); err != nil || p == nil {
+		if p, err := Set(work, "gennix.roundTrip.enable", true); err != nil || p == nil {
 			fail("insert failed in %s: %v", src, err)
 		} else {
 			inserts++
 			write(p.New)
-			if u, err := Unset(work, "nixtui.roundTrip.enable"); err != nil || u == nil {
+			if u, err := Unset(work, "gennix.roundTrip.enable"); err != nil || u == nil {
 				fail("unset after insert failed in %s: %v", src, err)
 			} else if string(u.New) != string(orig) {
 				fail("insert+unset changed %s:\n%s", src, (&Plan{Old: orig, New: u.New}).Diff())
@@ -72,14 +72,14 @@ func TestCorpusRoundTrips(t *testing.T) {
 				continue
 			}
 			write(orig)
-			ps, _, err := EditPackages(work, []string{"nixtuiroundtrip"}, nil)
+			ps, _, err := EditPackages(work, []string{"gennixroundtrip"}, nil)
 			if err != nil || len(ps) != 1 {
 				fail("package add failed in %s: %v", src, err)
 				break
 			}
 			pkgs++
 			write(ps[0].New)
-			rs, _, err := EditPackages(work, nil, []string{"nixtuiroundtrip"})
+			rs, _, err := EditPackages(work, nil, []string{"gennixroundtrip"})
 			if err != nil || len(rs) != 1 || string(rs[0].New) != string(orig) {
 				got := []byte{}
 				if len(rs) == 1 {

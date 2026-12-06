@@ -1,6 +1,6 @@
 // Package optindex is the catalogue of all NixOS options (the same data as the
 // "Options" tab on search.nixos.org: channels.nixos.org/<channel>/options.json.br),
-// cached in ~/.cache/nixtui.
+// cached in ~/.cache/gennix.
 package optindex
 
 import (
@@ -19,7 +19,7 @@ import (
 
 	"github.com/andybalholm/brotli"
 
-	"nixtui/internal/nixexpr"
+	"gennix/internal/nixexpr"
 )
 
 type Option struct {
@@ -49,7 +49,7 @@ func CachePath(channel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "nixtui", "options-"+channel+".json"), nil
+	return filepath.Join(dir, "gennix", "options-"+channel+".json"), nil
 }
 
 func Load(channel string) (*Index, error) {
@@ -67,7 +67,7 @@ func Load(channel string) (*Index, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(ix.Opts) > 0 && ix.Opts[len(ix.Opts)/2].Decl == "" {
-		return nil, os.ErrNotExist // cache from an older nixtui version: fetch again
+		return nil, os.ErrNotExist // cache from an older gennix version: fetch again
 	}
 	ix.build()
 	return ix, nil
@@ -88,7 +88,7 @@ func Update(ctx context.Context, channel string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "nixtui")
+	req.Header.Set("User-Agent", "gennix")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

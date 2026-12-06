@@ -1,11 +1,11 @@
-# Build nixtui: nix-build   ·   install: nix-env -f . -i   ·   run: ./result/bin/nixtui
+# Build gennix: nix-build   ·   install: nix-env -f . -i   ·   run: ./result/bin/gennix
 { pkgs ? import <nixpkgs> { } }:
 pkgs.buildGoModule {
-  pname = "nixtui";
+  pname = "gennix";
   version = "0.4.0";
   src = pkgs.lib.cleanSourceWith {
     src = ./.;
-    filter = path: type: !(pkgs.lib.hasSuffix "/nixtui" path && type == "regular") && baseNameOf path != "result";
+    filter = path: type: !(pkgs.lib.hasSuffix "/gennix" path && type == "regular") && baseNameOf path != "result";
   };
   # proxyVendor keeps the C headers of go-tree-sitter, which go mod vendor drops
   proxyVendor = true;
@@ -13,7 +13,7 @@ pkgs.buildGoModule {
   subPackages = [ "." ];
   meta = {
     description = "Build, check and deploy NixOS configurations without learning the Nix language";
-    mainProgram = "nixtui";
+    mainProgram = "gennix";
     license = pkgs.lib.licenses.mit;
   };
 }

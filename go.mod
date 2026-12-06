@@ -1,4 +1,4 @@
-module nixtui
+module gennix
 
 go 1.27.4
 

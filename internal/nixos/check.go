@@ -41,7 +41,7 @@ func (r *CheckResult) Err() error {
 // bad value cannot hide behind Nix's laziness) and reports who wins for each.
 func Check(ctx context.Context, t Target, touched [][]string) (*CheckResult, error) {
 	start := time.Now()
-	dir, err := os.MkdirTemp("", "nixtui-check-")
+	dir, err := os.MkdirTemp("", "gennix-check-")
 	if err != nil {
 		return nil, err
 	}

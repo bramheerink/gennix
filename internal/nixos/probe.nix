@@ -1,5 +1,5 @@
 # Who wins for each of many option paths, in one evaluation: the effective
-# value, the winning definitions (file + value) and their priority, so nixtui
+# value, the winning definitions (file + value) and their priority, so gennix
 # can show "effective vs yours". paths: JSON list of attribute paths (lists, so
 # keys may contain dots). userFiles: JSON list of the configuration's own files.
 { sys, pathsJSON, userFilesJSON ? "[]" }:

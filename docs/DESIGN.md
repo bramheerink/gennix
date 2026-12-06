@@ -1,4 +1,4 @@
-# nixtui design: configurable and verifiable NixOS, reliably
+# gennix design: configurable and verifiable NixOS, reliably
 
 This document combines five research tracks (merge semantics, structured types,
 option sources and flakes, robust editing, and deploy/validation/sync) into one
@@ -7,16 +7,16 @@ Nix 2.35.6; **[R]** means read in nixpkgs source or official docs.
 
 ## 1. Purpose and principles
 
-nixtui is a **config builder** for NixOS, for people who do not want to learn the
+gennix is a **config builder** for NixOS, for people who do not want to learn the
 Nix language. You build named configurations, try them, and deploy one. Use it
 from the CLI, a TUI, or let an agent drive it over MCP.
 
 Principles, in priority order:
 
-1. **You cannot wreck your system with it.** nixtui may refuse a change. It must
+1. **You cannot wreck your system with it.** gennix may refuse a change. It must
    never leave a machine unbootable or locked out, and it must never deploy
    something other than what it tested.
-2. **Nix is the referee.** nixtui does not reimplement Nix semantics. It asks the
+2. **Nix is the referee.** gennix does not reimplement Nix semantics. It asks the
    evaluator, and treats its own understanding as a convenience layer for the UI.
 3. **Safe by default, powerful behind "Advanced".** Settings that can stop a
    machine from booting or lock you out are hidden in the basic view.
@@ -25,7 +25,7 @@ Principles, in priority order:
 5. **Every change is explained.** You see the change in plain language and as a
    diff, then what NixOS made of it, before anything is deployed.
 
-## 2. How NixOS configuration works (what nixtui relies on)
+## 2. How NixOS configuration works (what gennix relies on)
 
 - **Modules and options.** A configuration is a tree of modules (`imports`). Every
   module sets *options*. NixOS declares about 26k options, each with a *type*,
@@ -52,7 +52,7 @@ Principles, in priority order:
   | option default | 1500 |
 
   A value that loses **disappears completely**: the evaluated `files` and
-  `definitionsWithLocations` only list the winners. nixtui must therefore know
+  `definitionsWithLocations` only list the winners. gennix must therefore know
   your definition and its priority from its own parse, and compare.
 - **Laziness** [V]. Evaluating the system only type-checks options something
   reads. A bad value in an unread option (`my.gaming.resolution = "8k"` in an
@@ -186,7 +186,7 @@ Two gaps need extra data:
     Insert never converts between dotted and nested style.
   - **Unset** also removes the trailing comment, an orphaned heading comment,
     and an emptied parent block.
-  - **Override** writes `lib.mkOverride (p-1) v` into `nixtui-overrides.nix`,
+  - **Override** writes `lib.mkOverride (p-1) v` into `gennix-overrides.nix`,
     which is imported once. It is used for code-defined values and for
     `hardware-configuration.nix`.
 - **Formatting.** Keep edits minimal. Running nixfmt over whole files would
@@ -260,7 +260,7 @@ or `[Home: alice]`. A "Your modules" category lists your own options.
 | L2 | Pre-write probe | before writing | override loss (your value would lose to `mkForce` or a module), conflicting definitions, read-only options, deprecated names (suggests the new one) |
 | L3 | Verify | after writing (rolled back on failure) | evaluation errors, **forced edited paths** (the laziness gap), failed assertions, warnings |
 | L4 | Build | deploy | the full closure, without root; GC-rooted store path `$NEW` |
-| L5 | Boot test (optional: `apply --boot-test` or `nixtui boottest`) | deploy | system state, failed units, login, DM screenshot, journal errors |
+| L5 | Boot test (optional: `apply --boot-test` or `gennix boottest`) | deploy | system state, failed units, login, DM screenshot, journal errors |
 | L6 | Lockout guards | deploy | loss of access or a non-booting machine |
 | L7 | Trial activation | deploy | runtime failures on real hardware |
 
@@ -290,7 +290,7 @@ It also checks that firewall ports from the config are listening, and runs
 - the microcode vendor matches the CPU and `hostPlatform` matches the machine;
 - `stateVersion` is unchanged;
 - `/boot` has room: one generation is about 63 MB with `linuxPackages_latest`
-  and nothing limits the number of generations, so nixtui suggests
+  and nothing limits the number of generations, so gennix suggests
   `configurationLimit`.
 
 **L7: trial activation.** Deploy is a state machine:
@@ -304,7 +304,7 @@ It also checks that firewall ports from the config are listening, and runs
 2. **Trial.** It arms a root watchdog first:
    `systemd-run --on-active=120 …/profiles/system/bin/switch-to-configuration test`.
    Then it runs `nixos-rebuild test --store-path $NEW`. The TUI asks "Is
-   everything working? [Keep] [Undo]". If nixtui crashes or the session
+   everything working? [Keep] [Undo]". If gennix crashes or the session
    freezes, the system reverts by itself. The GNOME session survives, because
    display managers have `restartIfChanged = false` [R].
 3. **Commit.** On Keep it stops the watchdog, then runs
@@ -320,7 +320,7 @@ It also checks that firewall ports from the config are listening, and runs
    | 4 | units failed |
    | 100 | needs a reboot: offer "deploy for next boot" |
 
-5. **Rollback.** `nixtui rollback` lists generations with their config
+5. **Rollback.** `gennix rollback` lists generations with their config
    revision. Last resort: the previous entry in the boot menu.
 
 **Critical fix.** `apply` must activate the exact store path it built. Today it
@@ -333,26 +333,26 @@ unpinned `fetchGit`. That can deploy a system that was never tested [V].
   - `~/nixos/<config>/configuration.nix`, shared by all machines;
   - `~/nixos/<config>/machines/<label>/hardware-configuration.nix`, one per
     machine;
-  - `~/nixos/.nixtui.json`, git-ignored, holding machine-local state (this
+  - `~/nixos/.gennix.json`, git-ignored, holding machine-local state (this
     machine's label, deploy history).
 
-  At build time nixtui generates a wrapper that imports the config, this
+  At build time gennix generates a wrapper that imports the config, this
   machine's hardware file, and this machine's host name and `stateVersion`.
-- **New machine.** `nixtui clone`, then pick a config. nixtui says "made on
+- **New machine.** `gennix clone`, then pick a config. gennix says "made on
   lamport (ThinkPad T480s); this computer needs its own hardware file",
   generates the file, and lists the mismatches: nixos-hardware imports,
   kvm-intel vs kvm-amd, GPU, LUKS, interface names, `resumeDevice`, and
   ThinkPad-only services.
 - **GitHub.**
-  - **`nixtui github connect`** uses the OAuth device flow (no secret, `repo`
+  - **`gennix github connect`** uses the OAuth device flow (no secret, `repo`
     scope). Fallbacks: a pasted fine-grained PAT, `gh auth token` or SSH. The
     token is stored in Secret Service or a 0600 file, never in `~/nixos`. The
     repo is created **private** (`POST /user/repos`).
-  - **`nixtui sync`** steps:
+  - **`gennix sync`** steps:
     1. run the secret scan;
     2. commit;
     3. fetch;
-    4. fast-forward, or merge per file (go-git only fast-forwards, so nixtui
+    4. fast-forward, or merge per file (go-git only fast-forwards, so gennix
        writes the merge commit itself when the changed paths don't overlap);
     5. on a real conflict, offer "mine / theirs / keep both as a new config".
        Never write conflict markers.
@@ -482,7 +482,7 @@ machine.
   - corpus property tests over 855 real files from 4 public repositories:
     651 insert+unset and 34 package add+remove round trips are
     byte-identical, and 5,834 unsets stay valid Nix (0 failures). Run them
-    with `NIXTUI_CORPUS=dir1:dir2 go test ./...`.
+    with `GENNIX_CORPUS=dir1:dir2 go test ./...`.
 
 Still open from the editing design:
 - edit through a `let` variable;
@@ -511,14 +511,14 @@ tests/deploy.nix`, about 80 s) boots a VM with a real EFI boot loader and
 activates prebuilt systems through the same trial/watchdog/commit code as
 `apply`:
 1. declining the trial switches back (2.6 s);
-2. killing nixtui during the trial: the root watchdog switches back on its own
+2. killing gennix during the trial: the root watchdog switches back on its own
    (~25 s);
 3. an activation where a service fails is reverted at once;
 4. "keep" commits to the boot menu, and the system comes back after a reboot.
 
 All four pass.
 
-**Installation:** `default.nix` builds nixtui as a package (it uses
+**Installation:** `default.nix` builds gennix as a package (it uses
 `proxyVendor` because go-tree-sitter's C headers are not vendored; the unit
 tests run during the build). Use `nix-build`, or `nix-env -f . -i` to
 install.
@@ -531,15 +531,15 @@ was written against real Nix 2.35 outputs, kept in `testdata/`, and covers:
 - an option that may only be set once;
 - an unknown package (closest real names, e.g. nodejs_18 → nodejs_22/24/26);
 - a syntax error (with a hint like "a ';' is probably missing");
-- a removed option (with NixOS' reason and `nixtui unset …`);
+- a removed option (with NixOS' reason and `gennix unset …`);
 - unfree, insecure and broken packages (the exact command to allow them);
 - infinite recursion (which option);
 - a missing file;
 - a build failure (which package, its last log lines, and `nix-store -l`).
 
 Every diagnosis says what is wrong, where (file:line in your configuration)
-and how to fix it, preferably as a nixtui command. The full Nix output is kept
-in `~/.cache/nixtui/last-error.log`. It is used by `set` and `pkg add`
+and how to fix it, preferably as a gennix command. The full Nix output is kept
+in `~/.cache/gennix/last-error.log`. It is used by `set` and `pkg add`
 refusals, by change verification, `verify`, `explain`, undo/restore and the
 deploy build, so the CLI, the TUI and MCP all get it.
 
@@ -552,7 +552,7 @@ deploy build, so the CLI, the TUI and MCP all get it.
   files are staged in git first, because flakes only see tracked files. File
   paths Nix reports from the store copy are mapped back to the user's files,
   for "who wins", `explain` and the silent-loss check.
-- **`nixtui flake init`:**
+- **`gennix flake init`:**
   - converts a channel configuration to a flake that pins the exact nixpkgs
     revision of the channel;
   - turns unpinned `builtins.fetchGit` / `fetchTarball` in `let` blocks
@@ -564,13 +564,13 @@ deploy build, so the CLI, the TUI and MCP all get it.
 
   Tested on a copy of the real configuration (nixos-hardware via fetchGit):
   56/56 settings identical, 13.6 s.
-- **`nixtui flake update`** updates the inputs, verifies, and restores the
+- **`gennix flake update`** updates the inputs, verifies, and restores the
   old lock on failure.
-- **Not yet:** the headless boot test for flakes (`nixtui vm` works), and the
+- **Not yet:** the headless boot test for flakes (`gennix vm` works), and the
   catalogue still follows the channel rather than the flake's pinned nixpkgs.
 
 **Planned: understand someone else's configuration.** People share their
-configurations. Before using one, nixtui should answer "what does this do
+configurations. Before using one, gennix should answer "what does this do
 for me?":
 - import it;
 - explain it in plain language (services, programs, hardware assumptions,
@@ -581,7 +581,7 @@ for me?":
 This builds on overview, explain, who-wins, preview and vm.
 
 **Home Manager (the Home layer): done.**
-- **`nixtui home init [user]`** sets up Home Manager in the release that
+- **`gennix home init [user]`** sets up Home Manager in the release that
   matches the system's NixOS release:
   - a channel configuration gets a pinned `fetchTarball` (with its sha256);
   - a flake gets a `home-manager` input that follows nixpkgs, and `inputs`
@@ -593,7 +593,7 @@ This builds on overview, explain, who-wins, preview and vm.
 
   Everything is verified and rolled back on failure. Tested on a channel copy
   (12.8 s) and a flake copy (10.6 s) of the real configuration.
-- **`nixtui home <command>`** runs the same commands (set, unset, pkg, option
+- **`gennix home <command>`** runs the same commands (set, unset, pkg, option
   search/list/info) on `home.nix`. The catalogue comes from the
   configuration's own Home Manager (5,609 options in five categories: Your
   Programs, Your Services, Home & Files, Look & Desktop, Other). It is
@@ -606,7 +606,7 @@ This builds on overview, explain, who-wins, preview and vm.
 than only name and description matches.
 
 **Understand a configuration ("what does this do for me?"): first version done.**
-`nixtui inspect <dir | file | github:owner/repo | git URL> [--host name]` and
+`gennix inspect <dir | file | github:owner/repo | git URL> [--host name]` and
 the MCP tool `inspect_config` only *read* a configuration (nothing of it is
 evaluated or run) and explain:
 - **What it sets up**, per category: what is turned on, with NixOS' own
@@ -632,7 +632,7 @@ without evaluating it. Tested on `/etc/nixos` (0.2 s) and on a 7-machine
 public flake. Next: "adopt" a configuration as a new named one with your own
 hardware settings swapped in, then `vm`.
 
-**Adopt a configuration: done.** `nixtui adopt <source> <name> [--host x]`
+**Adopt a configuration: done.** `gennix adopt <source> <name> [--host x]`
 (and the MCP tool `adopt_config`) copies another configuration (a flake as a
 whole, a directory, or a single file) into a new named configuration and makes
 it fit this machine:

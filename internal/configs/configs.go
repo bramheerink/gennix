@@ -1,4 +1,4 @@
-// Package configs manages named configurations. nixtui never edits the running
+// Package configs manages named configurations. gennix never edits the running
 // system: you build configurations (each a directory with its own version
 // history under ~/nixos/<name>; all of them together form one git repository
 // that can be synced with GitHub), and the system only changes when you deploy one.
@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"nixtui/internal/nixos"
-	"nixtui/internal/nixsrc"
-	"nixtui/internal/workspace"
+	"gennix/internal/nixos"
+	"gennix/internal/nixsrc"
+	"gennix/internal/workspace"
 )
 
 const MainFile = "configuration.nix"
@@ -59,13 +59,13 @@ type Store struct {
 	statePath string
 }
 
-// Open opens the store in ~/nixos (override with NIXTUI_HOME).
+// Open opens the store in ~/nixos (override with GENNIX_HOME).
 func Open() *Store {
-	root := os.Getenv("NIXTUI_HOME")
+	root := os.Getenv("GENNIX_HOME")
 	if root == "" {
 		root = workspace.DefaultDir()
 	}
-	return &Store{Root: root, statePath: filepath.Join(root, ".nixtui.json")}
+	return &Store{Root: root, statePath: filepath.Join(root, ".gennix.json")}
 }
 
 func (s *Store) load() (*state, error) {
@@ -137,7 +137,7 @@ func (s *Store) Get(name string) (Config, error) {
 			return c, nil
 		}
 	}
-	return Config{}, fmt.Errorf("no configuration named %q (see: nixtui configs)", name)
+	return Config{}, fmt.Errorf("no configuration named %q (see: gennix configs)", name)
 }
 
 // Current returns the selected configuration (or the only one, if there is just one).
@@ -155,9 +155,9 @@ func (s *Store) Current() (Config, error) {
 		return list[0], nil
 	}
 	if len(list) == 0 {
-		return Config{}, fmt.Errorf("no configuration yet; create one with: nixtui new <name> (from your current system) or nixtui new <name> --clean")
+		return Config{}, fmt.Errorf("no configuration yet; create one with: gennix new <name> (from your current system) or gennix new <name> --clean")
 	}
-	return Config{}, fmt.Errorf("pick a configuration first: nixtui use <name> (see: nixtui configs)")
+	return Config{}, fmt.Errorf("pick a configuration first: gennix use <name> (see: gennix configs)")
 }
 
 // Use selects the configuration that commands work on.
@@ -176,7 +176,7 @@ func (s *Store) Use(name string) error {
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 func (s *Store) prepare(name string) (string, error) {
-	if err := workspace.EnsureRepo(s.Root, ".nixtui.json"); err != nil {
+	if err := workspace.EnsureRepo(s.Root, ".gennix.json"); err != nil {
 		return "", err
 	}
 	if !nameRe.MatchString(name) {
@@ -296,7 +296,7 @@ func cleanTemplate() string {
 	if _, err := os.Stat("/sys/firmware/efi"); err == nil {
 		boot = "  boot.loader.systemd-boot.enable = true;\n  boot.loader.efi.canTouchEfiVariables = true;\n"
 	}
-	return fmt.Sprintf(`# Clean NixOS configuration, created by nixtui on %s.
+	return fmt.Sprintf(`# Clean NixOS configuration, created by gennix on %s.
 # hardware-configuration.nix was copied from this machine so the system can boot.
 { config, pkgs, ... }:
 
