@@ -12,6 +12,8 @@
 #
 # Check a change with: go test ./internal/apps
 
+programs/wireshark.nix                          wireshark
+
 services/databases/mysql.nix                     mariadb
 services/hardware/udev.nix                       -
 services/home-automation/wyoming/satellite.nix   wyoming-satellite
@@ -22,3 +24,4 @@ services/system/nscd.nix                         -
 services/x11/window-managers/twm.nix             -
 virtualisation/qemu-firmware.nix                 -
 virtualisation/qemu-vm.nix                       -
+virtualisation/virtualbox-host.nix              virtualbox

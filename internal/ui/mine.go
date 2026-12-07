@@ -247,6 +247,23 @@ func (m *Model) rebuildKeep() {
 // written explanation first.
 func (m *Model) searchOpts() []optindex.Option {
 	q := m.search.Value()
+	if m.app != nil {
+		all := m.appOptions()
+		if q == "" {
+			return all
+		}
+		in := map[string]bool{}
+		for _, o := range all {
+			in[o.Name] = true
+		}
+		var out []optindex.Option
+		for _, o := range m.ox.Search(q, 5000) {
+			if in[o.Name] {
+				out = append(out, o)
+			}
+		}
+		return out
+	}
 	if m.cat == nil {
 		return m.ox.Search(q, 300)
 	}

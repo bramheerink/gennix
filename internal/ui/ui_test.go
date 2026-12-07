@@ -827,7 +827,10 @@ func TestStoreSetupHint(t *testing.T) {
 	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = [ ];\n}\n"), 0o644)
 	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
 	m0, _ := New(a, configs.Open())
-	ox := optindex.FromOptions("test", []optindex.Option{{Name: "programs.steam.enable", Type: "boolean", Default: "false", Desc: "Whether to enable Steam. It also opens what Steam needs."}})
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "programs.steam.enable", Type: "boolean", Default: "false", Desc: "Whether to enable Steam.", Decl: "programs/steam.nix"},
+		{Name: "programs.steam.package", Type: "package", Default: "pkgs.steam", Desc: "The Steam package.", Decl: "programs/steam.nix"},
+		{Name: "programs.steam.remotePlay.openFirewall", Type: "boolean", Default: "false", Desc: "Open ports for Remote Play.", Decl: "programs/steam.nix"}})
 	ix := pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "steam", Version: "1.0", Desc: "Digital distribution platform"}})
 	var m tea.Model = m0
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
@@ -851,5 +854,91 @@ func TestDriftPill(t *testing.T) {
 		if got := m.driftPill(); !strings.Contains(got, want) {
 			t.Errorf("%s: %q does not say %q", state, got, want)
 		}
+	}
+}
+
+// TestAppView: enter on a program NixOS can set up opens its app view:
+// install, turn its module on, and search all its settings.
+func TestAppView(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = [ ];\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "programs.steam.enable", Type: "boolean", Default: "false", Desc: "Whether to enable Steam.", Decl: "programs/steam.nix"},
+		{Name: "programs.steam.package", Type: "package", Default: "pkgs.steam", Desc: "The Steam package.", Decl: "programs/steam.nix"},
+		{Name: "programs.steam.remotePlay.openFirewall", Type: "boolean", Default: "false", Desc: "Open ports for Remote Play.", Decl: "programs/steam.nix"}})
+	ix := pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "steam", Version: "1.0", Desc: "Digital distribution platform"}})
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.open(vPkgs, nil, nil)
+	mm.entries = []entry{{kind: ePkg, pkg: ix.Pkgs[0]}}
+	mm.cursor = 0
+	m = mm
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if mm.view != vApp {
+		t.Fatalf("enter must open the app view, view %v", mm.view)
+	}
+	var kinds []string
+	for _, e := range mm.entries {
+		kinds = append(kinds, fmt.Sprint(e.kind, ":", e.opt.Name, e.pkg.Attr))
+	}
+	if len(mm.entries) < 4 || mm.entries[0].kind != ePkg || mm.entries[1].kind != eHead || mm.entries[2].opt.Name != "programs.steam.enable" || mm.entries[len(mm.entries)-1].kind != eAppAll {
+		t.Fatalf("app view rows: %v", kinds)
+	}
+	// turn it on
+	mm.cursor = 2
+	m = mm
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if c := mm.optCh["programs.steam.enable"]; c.Value != true {
+		t.Fatalf("enter must turn Steam on: %+v", mm.optCh)
+	}
+	// all its settings
+	mm.cursor = len(mm.entries) - 1
+	m = mm
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if mm.view != vSearch || len(mm.entries) != 3 {
+		t.Fatalf("search all settings of the app: view %v, %d rows", mm.view, len(mm.entries))
+	}
+}
+
+// TestSnapshotApp renders the app view of a few programs (GENNIX_SNAPSHOT).
+func TestSnapshotApp(t *testing.T) {
+	out := os.Getenv("GENNIX_SNAPSHOT")
+	if out == "" {
+		t.Skip("set GENNIX_SNAPSHOT=<dir> to write screenshots")
+	}
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	lipgloss.SetHasDarkBackground(true)
+	store := configs.Open()
+	c, err := store.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app.App{SystemConfig: c.Main(), ConfigName: c.Name, Channel: pkgindex.DefaultChannel()}
+	ox, _ := a.Options(context.Background())
+	ix, _ := a.Index(context.Background())
+	m0, _ := New(a, store)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 150, Height: 34})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	for _, name := range []string{"openssh", "steam", "syncthing"} {
+		mm := m.(Model)
+		p, _ := ix.Lookup(name)
+		ap, ok := mm.appOf(name)
+		if !ok {
+			t.Fatalf("%s has no app", name)
+		}
+		mm.openApp(p, ap)
+		mm.cursor = 1
+		os.WriteFile(filepath.Join(out, "app-"+name+".ansi"), []byte(mm.View()), 0o644)
 	}
 }

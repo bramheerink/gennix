@@ -77,7 +77,7 @@ func Overrides() map[string]string {
 	return m
 }
 
-var pkgRef = regexp.MustCompile(`pkgs\.([A-Za-z0-9_'-]+)`)
+var pkgRef = regexp.MustCompile(`pkgs\.([A-Za-z0-9_'.-]+)`)
 
 var (
 	cacheMu sync.Mutex
@@ -98,8 +98,11 @@ func Build(ox *optindex.Index, ix *pkgindex.Index) *Index {
 }
 
 func build(ox *optindex.Index, ix *pkgindex.Index) *Index {
-	have := map[string]bool{}
+	// file names only match top-level packages (not python313Packages.x);
+	// a package option may name any package (kdePackages.kdeconnect-kde)
+	have, haveAll := map[string]bool{}, map[string]bool{}
 	for _, p := range ix.Pkgs {
+		haveAll[p.Attr] = true
 		if !strings.Contains(p.Attr, ".") {
 			have[p.Attr] = true
 		}
@@ -138,7 +141,7 @@ func build(ox *optindex.Index, ix *pkgindex.Index) *Index {
 		} else {
 			// <prefix>.package, wherever it is declared (services.openssh.package
 			// is declared in programs/ssh.nix, not in sshd.nix)
-			if p := packageOf(ox, prefix+".package", have, 0); p != "" {
+			if p := packageOf(ox, prefix+".package", haveAll, 0); p != "" {
 				pkg, via = p, "package option"
 			}
 			if pkg == "" {
@@ -175,6 +178,12 @@ func build(ox *optindex.Index, ix *pkgindex.Index) *Index {
 		}
 		app.Modules = append(app.Modules, md)
 		x.byFile[file] = app
+	}
+	// modules that can be switched on first (sshd before the client settings)
+	for _, a := range x.Apps {
+		sort.SliceStable(a.Modules, func(i, j int) bool {
+			return (a.Modules[i].Enable != "") && (a.Modules[j].Enable == "")
+		})
 	}
 	return x
 }
@@ -228,6 +237,9 @@ func mainPrefix(m map[string]int) string {
 
 // Of returns the app of a package attribute (any version: postgresql_16).
 func (x *Index) Of(attr string) (*App, bool) {
+	if _, alias := Desktop(); alias[attr] != "" {
+		attr = alias[attr]
+	}
 	if a, ok := x.byFamily[appKey(attr)]; ok {
 		return a, true
 	}
@@ -261,8 +273,19 @@ func packageOf(ox *optindex.Index, name string, have map[string]bool, depth int)
 	if mm := optRef.FindStringSubmatch(def); mm != nil {
 		return packageOf(ox, mm[1], have, depth+1)
 	}
-	if mm := pkgRef.FindStringSubmatch(def); mm != nil && have[mm[1]] {
-		return mm[1]
+	if mm := pkgRef.FindStringSubmatch(def); mm != nil {
+		// the longest name that is a package: pkgs.kdePackages.kdeconnect-kde,
+		// but pkgs.tailscale for pkgs.tailscale.derper
+		for a := strings.TrimSuffix(mm[1], "."); a != ""; {
+			if have[a] {
+				return a
+			}
+			i := strings.LastIndex(a, ".")
+			if i < 0 {
+				break
+			}
+			a = a[:i]
+		}
 	}
 	return ""
 }
@@ -290,4 +313,36 @@ func appKey(attr string) string {
 		}
 		attr = k
 	}
+}
+
+//go:embed desktop.txt
+var desktopTxt string
+
+// Desktop is the curated list of desktop software (desktop.txt), in order:
+// package as installed → package of its module ("" = the same).
+func Desktop() (order []string, alias map[string]string) {
+	alias = map[string]string{}
+	for _, l := range strings.Split(desktopTxt, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		f := strings.Fields(l)
+		order = append(order, f[0])
+		if len(f) > 1 {
+			alias[f[0]] = f[1]
+		}
+	}
+	return order, alias
+}
+
+// IsDesktop reports whether a package is on the desktop list.
+func IsDesktop(attr string) bool {
+	order, _ := Desktop()
+	for _, p := range order {
+		if p == attr {
+			return true
+		}
+	}
+	return false
 }

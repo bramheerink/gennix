@@ -135,3 +135,23 @@ func TestLiveStaleOverrides(t *testing.T) {
 		}
 	}
 }
+
+// TestLiveDesktop: every program on the desktop list exists and has its
+// NixOS module.
+func TestLiveDesktop(t *testing.T) {
+	if os.Getenv("GENNIX_APPS") == "" {
+		t.Skip()
+	}
+	ox, _ := optindex.Load(pkgindex.DefaultChannel())
+	ix, _ := pkgindex.Load(pkgindex.DefaultChannel())
+	x := Build(ox, ix)
+	order, _ := Desktop()
+	for _, p := range order {
+		if _, ok := ix.Lookup(p); !ok {
+			t.Errorf("desktop.txt: %s is not a package in %s", p, ix.Channel)
+		}
+		if _, ok := x.Of(p); !ok {
+			t.Errorf("desktop.txt: %s has no NixOS module", p)
+		}
+	}
+}

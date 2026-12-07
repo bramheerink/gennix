@@ -109,6 +109,8 @@ func (m Model) breadcrumb() string {
 		return "Search options"
 	case vPkgs:
 		return fmt.Sprintf("Software · %d installed", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
+	case vApp:
+		return "Software › " + m.appTitle()
 	}
 	if m.a.Home {
 		return "Your home settings (" + m.a.HomeUser() + ")"
@@ -231,6 +233,9 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		icon, iconSt, labelSt = "◆", sAccent, sAccent.Bold(true)
 		label = "  Language and formats"
 		detail = m.regionNow() + " · enter to choose a combination"
+	case eAppAll:
+		icon, iconSt, labelSt = "＋", sMauve, sMauve
+		label = fmt.Sprintf("  search all %d settings of %s…", m.appSettingsCount(m.app), m.appTitle())
 	case eAddIn:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
 		label = "  search all settings of " + e.chap + "…"
@@ -285,6 +290,9 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		}
 	case eOpt:
 		label = e.opt.Name
+		if e.short != "" {
+			label = e.short
+		}
 		if m.view == vOpts && strings.HasPrefix(label, m.group.Key+".") {
 			label = strings.TrimPrefix(label, m.group.Key+".")
 		}
@@ -645,13 +653,16 @@ func (m Model) detailLines(w int) []string {
 			state, st = state+" (pending)", sYellow
 		}
 		row("status", state, st)
-		if o, ok := m.programSetup(p.Attr); ok {
+		if a, ok := m.appOf(p.Attr); ok && m.view != vApp {
 			gap()
 			add(sAccent, "NixOS can also set it up")
-			add(sText, firstSentence(o.Desc))
-			v, _ := m.effective(o)
-			row(o.Name, map[bool]string{true: "on", false: "off"}[strings.TrimSpace(v) == "true"], sText)
-			add(sSubtle, "Turn it on in "+programsChap+", right below Software in My machine.")
+			for _, md := range a.Modules {
+				if md.Enable != "" {
+					v, _ := m.effective(optindex.Option{Name: md.Enable})
+					row(md.Enable, map[bool]string{true: "on", false: "off"}[strings.TrimSpace(v) == "true"], sText)
+				}
+			}
+			add(sSubtle, fmt.Sprintf("%d settings · enter opens them", m.appSettingsCount(a)))
 		}
 		gap()
 		out = append(out, keyHint("space", "install/remove"))
@@ -743,7 +754,9 @@ func (m Model) footer() string {
 	case vStart:
 		hints = []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("i", "explain it"), keyHint("esc", "back"), keyHint("q", "quit")}
 	case vPkgs:
-		hints = []string{keyHint("type", "search"), keyHint("enter", "install/remove · open"), keyHint("space", "install (while browsing)"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+		hints = []string{keyHint("type", "search"), keyHint("enter", "open · install/remove"), keyHint("space", "install (while browsing)"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+	case vApp:
+		hints = []string{keyHint("enter", "install · turn on/off · edit"), keyHint("d", "remove a setting"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vSearch:
 		hints = []string{keyHint("type", "search"), keyHint("enter", "toggle/edit"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vPick:

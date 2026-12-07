@@ -1,0 +1,74 @@
+# Software that desktop users commonly set up through NixOS itself (not
+# only by installing it): gennix shows these with a full app view in the
+# Store (installed · running · settings) and puts them first.
+#
+# Format, one program per line:
+#   <package attribute as installed>  [<package of its NixOS module, when different>]
+# The second column joins a program to its module when the names differ
+# (you install mullvad-vpn, the service runs mullvad). Comments start with #.
+#
+# Check a change with: GENNIX_APPS=1 go test ./internal/apps
+
+# internet and communication
+firefox
+chromium
+brave
+thunderbird
+geary
+localsend
+kdePackages.kdeconnect-kde
+
+# remote access, VPN, sync
+openssh
+tailscale
+mullvad-vpn                mullvad
+openvpn
+zerotierone
+syncthing
+sunshine
+
+# media and games
+steam
+gamemode
+gamescope
+obs-studio
+gpu-screen-recorder
+vlc
+kodi
+transmission_4
+
+# containers and virtual machines
+docker
+podman
+virtualbox
+virt-manager               libvirt
+
+# security and passwords
+gnupg
+_1password-gui
+seahorse
+clamav
+wireshark
+
+# system and hardware
+cups
+fwupd
+openrgb
+lact
+solaar
+power-profiles-daemon
+flatpak
+appimage-run
+nix-ld
+
+# shells and tools
+git
+zsh
+fish
+starship
+direnv
+tmux
+vim
+htop
+espanso
+ollama

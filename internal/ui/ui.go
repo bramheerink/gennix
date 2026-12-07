@@ -22,6 +22,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"gennix/internal/app"
+	"gennix/internal/apps"
 	"gennix/internal/configs"
 	"gennix/internal/drift"
 	"gennix/internal/nixedit"
@@ -44,6 +45,7 @@ const (
 	vSearch
 	vPkgs
 	vPick // choose a value from a list (enums, locales, time zones, …)
+	vApp  // one program: installed, running, its settings
 )
 
 type entryKind int
@@ -69,6 +71,7 @@ const (
 	eChoice   // a value in the picker
 	eHead     // a heading in the picker (often chosen, all values)
 	eRegion   // language and regional formats together (opens the profiles)
+	eAppAll   // in an app: search all its settings
 )
 
 type entry struct {
@@ -81,12 +84,15 @@ type entry struct {
 	chap   string          // My machine: the chapter
 	base   optindex.Option // My machine: the catalogue option behind a concrete setting
 	choice optindex.Choice // picker: the value
+	short  string          // a shorter label (app view: the name within its module)
 }
 
 type nav struct {
 	view           view
 	cat            *optindex.Category
 	group          *optindex.Group
+	app            *apps.App // vApp: the program shown
+	appPkg         pkgindex.Pkg
 	cursor, offset int
 	query          string
 }
@@ -376,6 +382,8 @@ func (m *Model) rebuild() {
 				m.entries = append(m.entries, entry{kind: eOpt, opt: o})
 			}
 		}
+	case vApp:
+		m.buildApp()
 	case vPkgs:
 		if q := m.search.Value(); q != "" && m.ix != nil {
 			for _, p := range m.ix.Search(q, 300) {
@@ -787,8 +795,20 @@ func (m *Model) activate() tea.Cmd {
 		m.wins = nil
 		return m.probeGroup()
 	case ePkg:
+		if a, ok := m.appOf(e.pkg.Attr); ok && m.view != vApp {
+			m.openApp(e.pkg, a)
+			return nil
+		}
 		m.togglePkg()
+		m.rebuildKeep()
 		return m.schedulePreview()
+	case eAppAll:
+		a := m.app
+		m.open(vSearch, nil, nil)
+		m.app = a
+		m.search.Placeholder = "search the settings of " + m.appTitle()
+		m.rebuild()
+		return nil
 	case ePkgGroup, ePkgCLI, ePkgMore:
 		m.activateStore(e)
 	case eChoice:
