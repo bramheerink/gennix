@@ -1,0 +1,24 @@
+# Which software a NixOS module belongs to, where gennix cannot work it out.
+#
+# gennix links most modules by itself: a module that declares
+# `<prefix>.package` (lib.mkPackageOption) belongs to that package, and
+# otherwise a module file named like a package (syncthing.nix ↔ syncthing)
+# belongs to it. Lines here correct or complete that.
+#
+# Format, one module per line:
+#   <module file, as in nixpkgs/nixos/modules/>  <package attribute | ->
+# "-" means: this module is not about one piece of software (it stays in its
+# chapter). Comments start with #. Keep the file sorted.
+#
+# Check a change with: go test ./internal/apps
+
+services/databases/mysql.nix                     mariadb
+services/hardware/udev.nix                       -
+services/home-automation/wyoming/satellite.nix   wyoming-satellite
+services/networking/firewall-iptables.nix        -
+services/networking/firewall-nftables.nix        -
+services/networking/firewall.nix                 -
+services/system/nscd.nix                         -
+services/x11/window-managers/twm.nix             -
+virtualisation/qemu-firmware.nix                 -
+virtualisation/qemu-vm.nix                       -
