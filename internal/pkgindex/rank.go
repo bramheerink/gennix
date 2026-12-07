@@ -116,7 +116,16 @@ func Family(attr string) string {
 
 var kindWeight = map[string]float64{"app": 1.0, "tui": 0.9, "cli": 0.85, "service": 0.7, "font": 0.6, "theme": 0.6, "lib": 0.3, "base": 0.2}
 
-var stem = regexp.MustCompile(`(ing|er|ers|or|ors|s)$`)
+// stem strips one common ending (the same as replacing (ing|er|ers|or|ors|s)$,
+// without a regular expression: this runs for every word of 150,000 packages).
+func stem(w string) string {
+	for _, suf := range []string{"ing", "ers", "ors", "er", "or", "s"} {
+		if strings.HasSuffix(w, suf) {
+			return w[:len(w)-len(suf)]
+		}
+	}
+	return w
+}
 
 // words splits text into lower-case words, with a light stemming so that
 // "editor" finds "editing" and "players" finds "player".
@@ -126,7 +135,7 @@ func words(s string) []string {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
 	}) {
 		if len(w) > 3 {
-			w = stem.ReplaceAllString(w, "")
+			w = stem(w)
 		}
 		out = append(out, w)
 	}
@@ -180,26 +189,23 @@ func (ix *Index) Search(query string, limit int) []Pkg {
 		score float64
 	}
 	best := map[string]hit{} // per family
-	for i, p := range ix.Pkgs {
-		// cheap filter first: some query word must appear somewhere
-		if !anyIn(ix.hay[i], qw) {
-			continue
-		}
+	consider := func(i int) {
+		p := ix.Pkgs[i]
 		info, has := ov[p.Attr]
-		exact := strings.ToLower(p.Attr[strings.LastIndex(p.Attr, ".")+1:]) == q || strings.ToLower(p.Attr) == q
+		exact := ix.name[i] == q || ix.lowerAttr[i] == q
 		kind := info.Kind
 		if !has && librarySet(p.Attr) {
 			kind = "lib"
 		}
 		if (kind == "lib" || kind == "base") && !exact {
-			continue // libraries and plumbing only when asked for by name
+			return // libraries and plumbing only when asked for by name
 		}
 		rel := relevance(q, qw, p, info, has, ix.stems[i])
 		if has && rel < 0.9 && !exact {
 			rel *= 0.75 // a word match, but its own keywords say it is something else
 		}
 		if rel < 0.5 {
-			continue
+			return
 		}
 		kw := 0.8 // unknown kind
 		if has {
@@ -212,12 +218,26 @@ func (ix *Index) Search(query string, limit int) []Pkg {
 		if exact {
 			s = 1 + float64(info.Score)/1000 // the very name you typed comes first
 		}
-		fam := Family(p.Attr)
+		fam := ix.family[i]
 		if exact {
 			fam = "=" + p.Attr // asked for by name: never folded away
 		}
 		if b, ok := best[fam]; !ok || s > b.score || s == b.score && len(p.Attr) < len(ix.Pkgs[b.i].Attr) {
 			best[fam] = hit{i, s}
+		}
+	}
+	if ids := ix.candidates(qw); ids != nil {
+		for _, i := range ids {
+			if i >= 0 && i < len(ix.Pkgs) && anyIn(ix.hay[i], qw) {
+				consider(i)
+			}
+		}
+	} else {
+		for i := range ix.Pkgs {
+			// cheap filter first: some query word must appear somewhere
+			if anyIn(ix.hay[i], qw) {
+				consider(i)
+			}
 		}
 	}
 	hits := make([]hit, 0, len(best))

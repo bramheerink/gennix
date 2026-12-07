@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gennix/internal/fts"
+	"gennix/internal/release"
 	"io"
 	"net/http"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -44,6 +47,9 @@ type Index struct {
 
 	// search text per option, prepared on the first search (see rank.go)
 	searchOnce         sync.Once
+	ftsPath            string           // where the full-text index of this catalogue lives ("" = none)
+	byPrefix           map[string][]int // first one and two letters of the words in a name → options
+	fts                atomic.Pointer[fts.Index]
 	hay, nameHay, text []string
 	cats               []*Category
 	lowerName          []string
@@ -76,6 +82,8 @@ func Load(channel string) (*Index, error) {
 		return nil, os.ErrNotExist // cache from an older gennix version: fetch again
 	}
 	ix.build()
+	ix.ftsPath = path + ".fts"
+	go ix.searchOnce.Do(ix.buildSearch) // ready before the first search
 	return ix, nil
 }
 
@@ -89,7 +97,13 @@ func Ensure(ctx context.Context, channel string) (*Index, error) {
 
 // Update downloads the current option catalogue (refresh).
 func Update(ctx context.Context, channel string) (*Index, error) {
-	url := "https://channels.nixos.org/" + channel + "/options.json.br"
+	return UpdateFrom(ctx, channel, "https://channels.nixos.org/"+channel)
+}
+
+// UpdateFrom downloads the catalogue published at base (a channel, or one
+// release on releases.nixos.org) and records which release it is.
+func UpdateFrom(ctx context.Context, channel, base string) (*Index, error) {
+	url := base + "/options.json.br"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -126,8 +140,11 @@ func Update(ctx context.Context, channel string) (*Index, error) {
 	if err := os.Rename(tmp, path); err != nil {
 		return nil, err
 	}
+	release.Record(path, release.Find(resp.Request.URL.String()))
 	ix := &Index{Channel: channel, Updated: time.Now(), Opts: opts}
 	ix.build()
+	ix.ftsPath = path + ".fts"
+	go ix.searchOnce.Do(ix.buildSearch) // ready before the first search
 	return ix, nil
 }
 
@@ -400,4 +417,10 @@ func (ix *Index) LookupParent(name string) (Option, bool) {
 		return Option{}, false // a plain value: nothing can be below it
 	}
 	return Option{}, false
+}
+
+// Release is the NixOS release the cached catalogue came from ("" = unknown).
+func Release(channel string) string {
+	p, _ := CachePath(channel)
+	return release.Of(p)
 }

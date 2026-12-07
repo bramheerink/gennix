@@ -129,6 +129,7 @@ type (
 type Model struct {
 	// does the running system match this configuration (checked in the background)
 	dep       *deployState // a deploy running inside the TUI
+	synced    bool         // the background catalogue check has been started
 	drift     *drift.Status
 	driftGen  int
 	driftBusy bool
@@ -238,16 +239,7 @@ func New(a *app.App, store *configs.Store) (Model, error) {
 }
 
 func (m Model) Init() tea.Cmd {
-	a := m.a
-	load := func() tea.Msg {
-		ox, err := a.Options(context.Background())
-		if err != nil {
-			return loadedMsg{err: err}
-		}
-		ix, err := a.Index(context.Background())
-		return loadedMsg{ox: ox, ix: ix, err: err}
-	}
-	return tea.Batch(load, spinTick())
+	return tea.Batch(loadCatalogues(&m), spinTick())
 }
 
 func spinTick() tea.Cmd {
@@ -502,8 +494,21 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.rebuild()
 		m.setStatus(stDim, fmt.Sprintf("%d options, %d packages (%s, catalogues %s old) · R refreshes",
 			len(m.ox.Opts), len(m.ix.Pkgs), m.ox.Channel, m.ox.Age()))
+		if !m.synced {
+			m.synced = true
+			return tea.Batch(m.checkDrift(), m.syncCatalogues(), syncLater())
+		}
 		if m.drift == nil && !m.driftBusy {
 			return m.checkDrift()
+		}
+	case syncTickMsg:
+		return tea.Batch(m.syncCatalogues(), syncLater())
+	case syncMsg:
+		if msg.note != "" {
+			m.setStatus(stDim, msg.note)
+		}
+		if msg.changed {
+			return loadCatalogues(m)
 		}
 	case driftMsg:
 		if msg.gen == m.driftGen {

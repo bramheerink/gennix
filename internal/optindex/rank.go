@@ -2,10 +2,15 @@ package optindex
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+
 	"bytes"
 	_ "embed"
+	"gennix/internal/fts"
+	"io"
 	"math"
-	"regexp"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,7 +81,18 @@ func Usage(name string) float64 {
 	return math.Max(u[name], 0.6*u[groupOf(name)])
 }
 
-var stem = regexp.MustCompile(`(ing|er|ers|or|ors|s|ic|ically|ion|ions)$`)
+// stem strips one common ending: the same as replacing
+// (ing|er|ers|or|ors|s|ic|ically|ion|ions)$ (the longest ending that matches),
+// without a regular expression, which was most of the time spent preparing
+// the search over 26,000 options.
+func stem(w string) string {
+	for _, suf := range []string{"ically", "ions", "ing", "ers", "ors", "ion", "er", "or", "ic", "s"} {
+		if strings.HasSuffix(w, suf) {
+			return w[:len(w)-len(suf)]
+		}
+	}
+	return w
+}
 
 // synonyms: the words newcomers type, and the words NixOS uses for them.
 var synonyms = map[string][]string{
@@ -116,7 +132,7 @@ func terms(s string) []string {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
 	}) {
 		if len(w) > 3 {
-			w = stem.ReplaceAllString(w, "")
+			w = stem(w)
 		}
 		out = append(out, w)
 	}
@@ -139,7 +155,18 @@ func (ix *Index) Search(query string, limit int) []Option {
 		score float64
 	}
 	var hits []hit
-	for i, o := range ix.Opts {
+	ids := ix.candidates(qt)
+	if ids == nil {
+		ids = make([]int, len(ix.Opts))
+		for i := range ids {
+			ids[i] = i
+		}
+	}
+	for _, i := range ids {
+		if i < 0 || i >= len(ix.Opts) {
+			continue
+		}
+		o := ix.Opts[i]
 		// per query word: found in the option's name (1) or only in its
 		// description or explanation (0.5); a synonym counts the same
 		sum, found := 0.0, 0
@@ -216,6 +243,7 @@ func (ix *Index) Search(query string, limit int) []Option {
 func (ix *Index) buildSearch() {
 	ix.hay = make([]string, len(ix.Opts))
 	ix.nameHay = make([]string, len(ix.Opts))
+	ix.byPrefix = map[string][]int{}
 	ix.text = make([]string, len(ix.Opts))
 	ex := written()
 	for i, o := range ix.Opts {
@@ -226,10 +254,82 @@ func (ix *Index) buildSearch() {
 		ix.text[i] = text
 		ix.hay[i] = " " + strings.Join(terms(o.Name+" "+o.Desc+" "+ex[o.Name].Text), " ") + " " + strings.ToLower(o.Name)
 		ix.nameHay[i] = " " + strings.Join(terms(o.Name), " ") + " " + strings.ToLower(strings.ReplaceAll(o.Name, ".", " "))
+		for _, w := range strings.Fields(ix.nameHay[i]) {
+			for _, k := range []int{1, 2} {
+				if len(w) >= k {
+					l := ix.byPrefix[w[:k]]
+					if len(l) == 0 || l[len(l)-1] != i {
+						ix.byPrefix[w[:k]] = append(l, i)
+					}
+				}
+			}
+		}
 	}
+	ix.attachFTS()
 }
 
 // ByUsage sorts options in place, the most used first (stable for equal use).
 func ByUsage(opts []Option) {
 	sort.SliceStable(opts, func(a, b int) bool { return Usage(opts[a].Name) > Usage(opts[b].Name) })
+}
+
+// attachFTS opens the full-text index of the option catalogue, or builds it
+// in the background; until then searches read every option.
+func (ix *Index) attachFTS() {
+	if ix.ftsPath == "" || os.Getenv("GENNIX_NO_FTS") != "" {
+		return
+	}
+	docs := make([]string, len(ix.Opts))
+	h := sha256.New()
+	for i := range ix.Opts {
+		docs[i] = ix.nameHay[i] + " " + ix.hay[i]
+		io.WriteString(h, docs[i])
+		h.Write([]byte{0})
+	}
+	sig := "opts-v1:" + hex.EncodeToString(h.Sum(nil))
+	if x, ok := fts.Open(ix.ftsPath, sig); ok {
+		ix.fts.Store(x)
+		return
+	}
+	go func() {
+		if fts.Build(ix.ftsPath, sig, docs) != nil {
+			return
+		}
+		if x, ok := fts.Open(ix.ftsPath, sig); ok {
+			ix.fts.Store(x)
+		}
+	}()
+}
+
+// candidates: the options a query can match (any of its words or their
+// synonyms), from the index when it is ready; nil means "read them all".
+func (ix *Index) candidates(qt []string) []int {
+	// one or two letters: options with a name word that starts with them
+	if len(qt) == 1 && len(qt[0]) <= 2 && len(synonyms[qt[0]]) == 0 {
+		if ids, ok := ix.byPrefix[qt[0]]; ok {
+			return ids
+		}
+		return []int{}
+	}
+	x := ix.fts.Load()
+	if x == nil {
+		return nil
+	}
+	var words []string
+	for _, t := range qt {
+		for _, alt := range append([]string{t}, synonyms[t]...) {
+			if !fts.Usable(alt) {
+				return nil
+			}
+			words = append(words, alt)
+		}
+	}
+	ids, err := x.Any(words)
+	if err != nil {
+		return nil
+	}
+	if ids == nil {
+		ids = []int{}
+	}
+	return ids
 }

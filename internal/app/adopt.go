@@ -177,7 +177,9 @@ func (a *App) Select(c configs.Config) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.SystemConfig, a.ConfigName, a.Root, a.Host, a.Untrusted = c.Main(), c.Name, c.Dir, c.Host, c.Untrusted
+	a.catMu.Lock()
 	a.opts, a.withOwn, a.ownFor = nil, nil, ""
+	a.catMu.Unlock()
 }
 
 // Trust records that a person reviewed the adopted configuration and allows
@@ -191,7 +193,9 @@ func (a *App) Trust(ctx context.Context, store *configs.Store) (string, error) {
 	}
 	from := a.Untrusted
 	a.Untrusted = ""
+	a.catMu.Lock()
 	a.withOwn, a.ownFor = nil, "" // its own options can be read now
+	a.catMu.Unlock()
 	var b strings.Builder
 	fmt.Fprintf(&b, "Configuration %s (from %s) is allowed. Checking it on this machine…\n", a.ConfigName, from)
 	res, err := nixos.Check(ctx, a.Target(ctx), nil)

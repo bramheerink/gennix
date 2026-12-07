@@ -6,16 +6,22 @@ package pkgindex
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gennix/internal/fts"
+	"gennix/internal/release"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -31,8 +37,11 @@ type Index struct {
 	Pkgs    []Pkg
 
 	lowerAttr, lowerDesc []string
-	hay                  []string // per package: name, description, keywords and blurb, lower-case
-	stems                []string // the same as stemmed words, " w1 w2 … " (computed once)
+	fts                  atomic.Pointer[fts.Index] // full-text index, once built
+	byPrefix             map[string][]int          // first one and two letters of the name → packages
+	name, family         []string                  // per package: last part of the name (lower case), and its family
+	hay                  []string                  // per package: name, description, keywords and blurb, lower-case
+	stems                []string                  // the same as stemmed words, " w1 w2 … " (computed once)
 	byAttr               map[string]int
 
 	countOnce sync.Once
@@ -85,6 +94,7 @@ func Load(channel string) (*Index, error) {
 		return nil, err
 	}
 	ix.build()
+	ix.attachFTS(path)
 	return ix, nil
 }
 
@@ -99,7 +109,13 @@ func Ensure(ctx context.Context, channel string) (*Index, error) {
 
 // Update downloads the current package list and replaces the cache (refresh).
 func Update(ctx context.Context, channel string) (*Index, error) {
-	url := "https://channels.nixos.org/" + channel + "/packages.json.br"
+	return UpdateFrom(ctx, channel, "https://channels.nixos.org/"+channel)
+}
+
+// UpdateFrom downloads the catalogue published at base (a channel, or one
+// release on releases.nixos.org) and records which release it is.
+func UpdateFrom(ctx context.Context, channel, base string) (*Index, error) {
+	url := base + "/packages.json.br"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -145,9 +161,11 @@ func Update(ctx context.Context, channel string) (*Index, error) {
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return nil, err
 	}
+	release.Record(path, release.Find(resp.Request.URL.String()))
 
 	ix := &Index{Channel: channel, Updated: time.Now(), Pkgs: pkgs}
 	ix.build()
+	ix.attachFTS(path)
 	return ix, nil
 }
 
@@ -219,9 +237,38 @@ func (ix *Index) build() {
 	ix.lowerDesc = make([]string, len(ix.Pkgs))
 	ix.hay = make([]string, len(ix.Pkgs))
 	ix.stems = make([]string, len(ix.Pkgs))
+	ix.name = make([]string, len(ix.Pkgs))
+	ix.family = make([]string, len(ix.Pkgs))
 	ov := loadOverlay()
 	for i, p := range ix.Pkgs {
 		ix.byAttr[p.Attr] = i
+	}
+	ix.byPrefix = map[string][]int{}
+	for i, p := range ix.Pkgs {
+		n := strings.ToLower(p.Attr[strings.LastIndex(p.Attr, ".")+1:])
+		for _, k := range []int{1, 2} {
+			if len(n) >= k {
+				ix.byPrefix[n[:k]] = append(ix.byPrefix[n[:k]], i)
+			}
+		}
+	}
+	// the search texts of 150,000 packages, spread over the processor cores
+	var wg sync.WaitGroup
+	chunk := (len(ix.Pkgs) + runtime.NumCPU() - 1) / runtime.NumCPU()
+	for lo := 0; lo < len(ix.Pkgs); lo += chunk {
+		hi := min(lo+chunk, len(ix.Pkgs))
+		wg.Add(1)
+		go func(lo, hi int) {
+			defer wg.Done()
+			ix.buildRange(ov, lo, hi)
+		}(lo, hi)
+	}
+	wg.Wait()
+}
+
+func (ix *Index) buildRange(ov map[string]Info, lo, hi int) {
+	for i := lo; i < hi; i++ {
+		p := ix.Pkgs[i]
 		ix.lowerAttr[i] = strings.ToLower(p.Attr)
 		ix.lowerDesc[i] = strings.ToLower(p.Desc)
 		ix.hay[i] = ix.lowerAttr[i] + " " + ix.lowerDesc[i]
@@ -229,6 +276,8 @@ func (ix *Index) build() {
 			ix.hay[i] += " " + strings.Join(info.Keywords, " ") + " " + strings.ToLower(info.Blurb)
 		}
 		name := ix.lowerAttr[i][strings.LastIndex(ix.lowerAttr[i], ".")+1:]
+		ix.name[i] = name
+		ix.family[i] = Family(p.Attr)
 		ix.stems[i] = " " + strings.Join(words(ix.hay[i]+" "+name), " ") + " "
 	}
 }
@@ -260,4 +309,68 @@ func FromPkgs(channel string, pkgs []Pkg) *Index {
 	ix := &Index{Channel: channel, Pkgs: pkgs, Updated: time.Now()}
 	ix.build()
 	return ix
+}
+
+// attachFTS opens the full-text index of the catalogue at path, or builds it
+// in the background when it is missing or was built from other data;
+// searches read every package until it is there.
+func (ix *Index) attachFTS(path string) {
+	if os.Getenv("GENNIX_NO_FTS") != "" {
+		return
+	}
+	h := sha256.New()
+	for _, s := range ix.hay {
+		io.WriteString(h, s)
+		h.Write([]byte{0})
+	}
+	sig := "pkgs-v1:" + hex.EncodeToString(h.Sum(nil))
+	file := path + ".fts"
+	if x, ok := fts.Open(file, sig); ok {
+		ix.fts.Store(x)
+		return
+	}
+	hay := ix.hay
+	go func() {
+		if fts.Build(file, sig, hay) != nil {
+			return
+		}
+		if x, ok := fts.Open(file, sig); ok {
+			ix.fts.Store(x)
+		}
+	}()
+}
+
+// candidates: the packages a query can match, from the full-text index when
+// it is ready and every word is long enough; nil means "read them all".
+func (ix *Index) candidates(qw []string) []int {
+	// one or two letters: the names that start with them (the first keys you type)
+	if len(qw) == 1 && len(qw[0]) <= 2 {
+		if ids, ok := ix.byPrefix[qw[0]]; ok {
+			return ids
+		}
+		return []int{}
+	}
+	x := ix.fts.Load()
+	if x == nil {
+		return nil
+	}
+	for _, w := range qw {
+		if !fts.Usable(w) {
+			return nil
+		}
+	}
+	ids, err := x.Any(qw)
+	if err != nil {
+		return nil
+	}
+	if ids == nil {
+		ids = []int{}
+	}
+	return ids
+}
+
+// Release is the NixOS release the cached catalogue came from ("" = unknown).
+func Release(channel string) string {
+	p, _ := CachePath(channel)
+	return release.Of(p)
 }

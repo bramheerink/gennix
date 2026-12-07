@@ -1,6 +1,9 @@
 package optindex
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
 
 // TestChoices: options with a fixed set of values get a picker; the local
 // sources (locales, time zones, keyboard, keymaps) are found on NixOS.
@@ -65,6 +68,16 @@ func TestDomains(t *testing.T) {
 		d, ok := Option{Name: tc.name, Type: tc.typ}.DomainOf()
 		if !ok && tc.want != "" || ok && d.Name != tc.want || ok && d.List != tc.list {
 			t.Errorf("%s (%s): got %q list=%v ok=%v, want %q list=%v", tc.name, tc.typ, d.Name, d.List, ok, tc.want, tc.list)
+		}
+	}
+}
+
+// TestStem: the fast stem gives what the regular expression gave.
+func TestStem(t *testing.T) {
+	re := regexp.MustCompile(`(ing|er|ers|or|ors|s|ic|ically|ion|ions)$`)
+	for _, w := range []string{"automatically", "options", "option", "printing", "printers", "monitor", "monitors", "users", "basic", "logic", "versions", "process", "access", "graphic", "graphics", "session"} {
+		if got, want := stem(w), re.ReplaceAllString(w, ""); got != want {
+			t.Errorf("%s: %q, want %q", w, got, want)
 		}
 	}
 }

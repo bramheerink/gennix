@@ -33,6 +33,7 @@ import (
 	"gennix/internal/nixsrc"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
+	"gennix/internal/release"
 	"gennix/internal/workspace"
 )
 
@@ -56,6 +57,7 @@ type App struct {
 	Home bool
 
 	mu      sync.Mutex
+	catMu   sync.Mutex // the catalogues: they can be replaced in the background
 	ix      *pkgindex.Index
 	opts    *optindex.Index
 	withOwn *optindex.Index // opts plus the configuration's own options
@@ -81,6 +83,8 @@ var errNoConfig = fmt.Errorf("no configuration selected; create one with: gennix
 // --- catalogues (packages and options) --------------------------------------
 
 func (a *App) Index(ctx context.Context) (*pkgindex.Index, error) {
+	a.catMu.Lock()
+	defer a.catMu.Unlock()
 	if a.ix == nil {
 		ix, err := pkgindex.Ensure(ctx, a.Channel)
 		if err != nil {
@@ -94,6 +98,8 @@ func (a *App) Index(ctx context.Context) (*pkgindex.Index, error) {
 // Options returns the option catalogue: every NixOS option, plus the options
 // the configuration's own modules declare (category "Your Modules").
 func (a *App) Options(ctx context.Context) (*optindex.Index, error) {
+	a.catMu.Lock()
+	defer a.catMu.Unlock()
 	if a.opts == nil {
 		ix, err := optindex.Ensure(ctx, a.Channel)
 		if err != nil {
@@ -183,16 +189,23 @@ func (a *App) deprecated(ctx context.Context, name string) (optindex.Deprecated,
 
 // Refresh re-downloads both catalogues.
 func (a *App) Refresh(ctx context.Context) (string, error) {
-	ix, err := pkgindex.Update(ctx, a.Channel)
+	// the catalogues of the release the configuration builds with, when known
+	base := "https://channels.nixos.org/" + a.Channel
+	if local := a.LocalRelease(ctx); local != "" {
+		base = release.URL(local)
+	}
+	ix, err := pkgindex.UpdateFrom(ctx, a.Channel, base)
 	if err != nil {
 		return "", err
 	}
-	ox, err := optindex.Update(ctx, a.Channel)
+	ox, err := optindex.UpdateFrom(ctx, a.Channel, base)
 	if err != nil {
 		return "", err
 	}
-	a.ix, a.opts = ix, ox
-	return fmt.Sprintf("Refreshed from %s: %d packages, %d options", a.Channel, len(ix.Pkgs), len(ox.Opts)), nil
+	a.catMu.Lock()
+	a.ix, a.opts, a.ownFor, a.withOwn = ix, ox, "", nil
+	a.catMu.Unlock()
+	return fmt.Sprintf("Refreshed from %s: %d packages, %d options", strings.TrimPrefix(base, "https://"), len(ix.Pkgs), len(ox.Opts)), nil
 }
 
 // --- changes ------------------------------------------------------------------
