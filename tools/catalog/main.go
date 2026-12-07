@@ -6,6 +6,7 @@
 //	go run . fetch  [-data DIR] [-channel nixos-26.11]   download the public sources
 //	go run . build  [-data DIR]                          write the overlay + todo.jsonl
 //	go run . label  -in todo.jsonl                       label new programs (Claude Haiku, your key)
+//	go run . choices                                     refresh shipped value lists (glibc locales)
 //
 // A refresh is: fetch, build, label (only programs without a label: a few
 // cents), build again, then run gennix's tests (TestRanking) before
@@ -122,6 +123,10 @@ func main() {
 		todo := fs.String("todo", defaultTodo, "popular programs without a label")
 		fs.Parse(os.Args[2:])
 		exitOn(build(*data, *labels, *out, *todo))
+		return
+	case "choices":
+		// lists gennix ships because the system holds them only in part
+		exitOn(refreshChoices("../../internal/optindex/choices"))
 		return
 	case "label":
 	default:

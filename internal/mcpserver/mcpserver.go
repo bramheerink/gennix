@@ -72,6 +72,12 @@ type changesArgs struct {
 	DryRun  bool         `json:"dry_run,omitempty" jsonschema:"only show the diff, do not write"`
 }
 
+type choicesArgs struct {
+	Name  string `json:"name" jsonschema:"NixOS option name, e.g. time.timeZone or users.users.alice.extraGroups"`
+	Query string `json:"query,omitempty" jsonschema:"optional filter (for packages: search words)"`
+	Limit int    `json:"limit,omitempty" jsonschema:"max values (default 50)"`
+}
+
 type searchArgs struct {
 	Query string `json:"query" jsonschema:"search words; matched against name and description"`
 	Limit int    `json:"limit,omitempty" jsonschema:"max results (default 20)"`
@@ -172,6 +178,10 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 		})
 	tool(srv, "option_info", "Docs, type, category and default of one option from the catalogue (fast, no evaluation) plus its value in the config files.",
 		func(ctx context.Context, in nameArgs) (string, error) { return a.OptionInfo(ctx, in.Name) })
+	tool(srv, "option_choices", "The values an option can take, when known: fixed values of its type, locales, time zones, keyboard layouts, groups and users, kernel modules, network interfaces, disks, filesystem types, video drivers, fonts, packages, … Says whether only these values are valid or they are suggestions. Use it before set_option to pick a valid value.",
+		func(ctx context.Context, in choicesArgs) (string, error) {
+			return a.ChoicesText(ctx, in.Name, in.Query, defLimitN(in.Limit, 50))
+		})
 	tool(srv, "search_packages", "Search nixpkgs (same data as search.nixos.org) by name and description. [x] = installed. Read the descriptions to pick the right package.",
 		func(ctx context.Context, in searchArgs) (string, error) {
 			return a.SearchPackages(ctx, in.Query, defLimit(in.Limit))
@@ -274,4 +284,11 @@ func ConfigList(store *configs.Store, cur string) (string, error) {
 		out += line + "\n"
 	}
 	return out, nil
+}
+
+func defLimitN(n, def int) int {
+	if n <= 0 {
+		return def
+	}
+	return n
 }

@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -260,6 +261,9 @@ func (a *App) Check(ctx context.Context, c Change) error {
 				}
 				return fmt.Errorf("%s is an Advanced setting: %s. Change it with --advanced", c.Option, why)
 			}
+			if bad, near := (optindex.Option{Name: c.Option, Type: "string"}).CheckChoice(c.Value); bad != "" && len(near) > 0 {
+				return fmt.Errorf("%q is not a known value for %s; did you mean %s?", bad, c.Option, strings.Join(near, " or "))
+			}
 			return nil
 		}
 		if d, ok := a.deprecated(ctx, c.Option); ok {
@@ -270,14 +274,36 @@ func (a *App) Check(ctx context.Context, c Change) error {
 		}
 		return fmt.Errorf("%q is not a known %s option; search with: gennix option search <words>", c.Option, a.layerName())
 	}
-	if g := adminGroups(c); g != "" && !a.Advanced {
+	// only adding such a group needs Advanced; keeping one you have does not
+	if g := adminGroups(c); g != "" && !a.Advanced && !strings.Contains(a.ConfigValues()[c.Option].Value, strconv.Quote(g)) {
 		return fmt.Errorf("%s: the group %s gives root rights. Add it with --advanced", c.Option, g)
 	}
 	if o.Advanced() && !a.Advanced {
 		return fmt.Errorf("%s is an Advanced setting: %s. "+
 			"Change it with --advanced (and try the result with gennix vm before deploying)", c.Option, o.AdvancedWhy())
 	}
-	return o.Validate(c.Value)
+	if o.Name == "boot.kernelPackages" {
+		return a.checkKnown(ctx, o, c.Value) // one of the kernel sets
+	}
+	if d, ok := o.DomainOf(); ok && d.Name == "package" {
+		return a.checkPackages(ctx, c.Option, c.Value)
+	}
+	if err := o.Validate(c.Value); err != nil {
+		return err
+	}
+	if d, ok := o.DomainOf(); ok && d.Exhaustive {
+		if err := a.checkKnown(ctx, o, c.Value); err != nil {
+			return err
+		}
+	}
+	// options with a known set of values (locales, time zones, keyboard …)
+	if bad, near := o.CheckChoice(c.Value); bad != "" {
+		if len(near) > 0 {
+			return fmt.Errorf("%q is not a known value for %s; did you mean %s?", bad, c.Option, strings.Join(near, " or "))
+		}
+		return fmt.Errorf("%q is not a known value for %s (choose from the list in the TUI)", bad, c.Option)
+	}
+	return nil
 }
 
 func (a *App) plan(root string, c Change) ([]*nixedit.Plan, []string, error) {
@@ -296,7 +322,12 @@ func (a *App) plan(root string, c Change) ([]*nixedit.Plan, []string, error) {
 	case c.Unset:
 		return one(nixedit.Unset(root, c.Option))
 	}
-	return one(nixedit.Set(root, c.Option, c.Value))
+	v, isPkg := a.packageValue(c)
+	p, err := nixedit.Set(root, c.Option, v)
+	if isPkg && p != nil {
+		p.New = nixedit.EnsureArg(p.New, "pkgs") // pkgs.<name> needs pkgs in scope
+	}
+	return one(p, err)
 }
 
 // applyAll applies the changes one by one to the files under root (each plan
@@ -831,6 +862,13 @@ func (a *App) OptionInfo(ctx context.Context, name string) (string, error) {
 		fmt.Fprintf(&b, "In your config: %s  (%s, line %d)\n", strings.Join(strings.Fields(bd.Value), " "), bd.Kind, bd.Line)
 	} else {
 		b.WriteString("In your config: not set (the default applies)\n")
+	}
+	if set, ok := a.Choices(ctx, o); ok {
+		k := "choose from"
+		if !set.Domain.Exhaustive {
+			k = "suggestions in"
+		}
+		fmt.Fprintf(&b, "Values:    %s a list (%d): gennix option choices %s\n", k, len(set.Choices), name)
 	}
 	fmt.Fprintf(&b, "\nChange it:  gennix set %s <value>\n", name)
 	return b.String(), nil

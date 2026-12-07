@@ -81,6 +81,9 @@ func (ix *Index) Info(attr string) (Info, bool) {
 // with a dot (python3Packages.requests, …) are libraries of a language.
 var appSets = []string{"kdePackages.", "xfce.", "mate.", "lxqt.", "pantheon.", "cinnamon.", "gnome.", "libsForQt5.", "plasma5Packages."}
 
+// IsLibrary: an attribute of a language package set (python313Packages.requests).
+func IsLibrary(attr string) bool { return librarySet(attr) }
+
 func librarySet(attr string) bool {
 	if !strings.Contains(attr, ".") {
 		return false

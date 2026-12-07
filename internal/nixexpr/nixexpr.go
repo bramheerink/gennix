@@ -22,6 +22,8 @@ func Value(v any) string {
 		return strconv.FormatFloat(x, 'f', -1, 64)
 	case string:
 		return Quote(x)
+	case Pkg:
+		return "pkgs." + string(x)
 	case []any:
 		if len(x) == 0 {
 			return "[ ]"
@@ -61,3 +63,6 @@ func Quote(s string) string {
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "${", `\${`, "\n", `\n`, "\t", `\t`, "\r", `\r`)
 	return `"` + r.Replace(s) + `"`
 }
+
+// Pkg is a package of nixpkgs, written as pkgs.<attr> (code, not text).
+type Pkg string

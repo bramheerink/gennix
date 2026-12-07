@@ -23,6 +23,7 @@ import (
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
+	"gennix/internal/nixedit"
 	"gennix/internal/nixexpr"
 	"gennix/internal/nixos"
 	"gennix/internal/nixsrc"
@@ -41,6 +42,7 @@ const (
 	vOpts
 	vSearch
 	vPkgs
+	vPick // choose a value from a list (enums, locales, time zones, …)
 )
 
 type entryKind int
@@ -63,17 +65,19 @@ const (
 	ePkgGroup // a group of the software store, folds open
 	ePkgCLI   // the terminal programs of a store group, fold open
 	ePkgMore  // show more programs of a store group
+	eChoice   // a value in the picker
 )
 
 type entry struct {
-	kind  entryKind
-	cfg   configs.Config
-	cat   *optindex.Category
-	group *optindex.Group
-	opt   optindex.Option
-	pkg   pkgindex.Pkg
-	chap  string          // My machine: the chapter
-	base  optindex.Option // My machine: the catalogue option behind a concrete setting
+	kind   entryKind
+	cfg    configs.Config
+	cat    *optindex.Category
+	group  *optindex.Group
+	opt    optindex.Option
+	pkg    pkgindex.Pkg
+	chap   string          // My machine: the chapter
+	base   optindex.Option // My machine: the catalogue option behind a concrete setting
+	choice optindex.Choice // picker: the value
 }
 
 type nav struct {
@@ -168,6 +172,11 @@ type Model struct {
 	// My machine: which chapters are folded open, and (computed per rebuild)
 	// the settings per chapter and the catalogue option behind each setting
 	openChap map[string]bool
+	// the picker: the option, its values, and whether it holds a list
+	pickOpt  optindex.Option
+	pickSet  app.ChoiceSet
+	pickMode pickMode
+
 	// the software store: open groups and how many programs each shows
 	pkgOpen           map[string]bool
 	pkgShown          map[string]int
@@ -331,6 +340,8 @@ func (m *Model) rebuild() {
 	switch m.view {
 	case vMine:
 		m.buildMine()
+	case vPick:
+		m.buildPick()
 	case vCats:
 		m.entries = append(m.entries, entry{kind: eSoftware})
 		for _, c := range m.ox.Categories() {
@@ -372,7 +383,7 @@ func (m *Model) rebuild() {
 func (m *Model) open(v view, cat *optindex.Category, g *optindex.Group) {
 	m.stack = append(m.stack, m.nav)
 	m.nav = nav{view: v, cat: cat, group: g}
-	if v == vSearch || v == vPkgs {
+	if v == vSearch || v == vPkgs || v == vPick {
 		m.search.SetValue("")
 		m.search.Focus()
 		if v == vPkgs {
@@ -414,7 +425,7 @@ func (m *Model) back() {
 	}
 	m.nav = m.stack[len(m.stack)-1]
 	m.stack = m.stack[:len(m.stack)-1]
-	if m.view == vSearch || m.view == vPkgs {
+	if m.view == vSearch || m.view == vPkgs || m.view == vPick {
 		m.search.SetValue(m.query)
 		m.search.Focus()
 	} else {
@@ -425,7 +436,7 @@ func (m *Model) back() {
 	m.cursor, m.offset = min(cursor, max(0, len(m.entries)-1)), offset
 }
 
-func (m *Model) searching() bool { return m.view == vSearch || m.view == vPkgs }
+func (m *Model) searching() bool { return m.view == vSearch || m.view == vPkgs || m.view == vPick }
 
 // ---------------------------------------------------------------------------
 // Update
@@ -764,6 +775,9 @@ func (m *Model) activate() tea.Cmd {
 		return m.schedulePreview()
 	case ePkgGroup, ePkgCLI, ePkgMore:
 		m.activateStore(e)
+	case eChoice:
+		m.choose(e.choice)
+		return m.schedulePreview()
 	case eOpt, eMine, eSuggest:
 		if e.opt.Type == "boolean" || e.opt.Type == "null or boolean" {
 			m.toggleBool(e.opt)
@@ -782,7 +796,7 @@ func (m *Model) editable(o optindex.Option) bool {
 		m.setStatus(stErr, o.Name+" is read-only in NixOS")
 	case strings.Contains(o.Name, "<") || strings.Contains(o.Name, "*"):
 		m.setStatus(stWarn, "This option applies per item (e.g. per user). Set it with: gennix set "+o.Name+" <value>, filling in the name")
-	case m.cur[o.Name].Kind == nixsrc.Code && m.has(o.Name):
+	case m.cur[o.Name].Kind == nixsrc.Code && m.has(o.Name) && !nixedit.PkgRef(m.cur[o.Name].Value):
 		m.setStatus(stErr, o.Name+" is computed by code in your config ("+m.cur[o.Name].Detail+"); gennix cannot change it")
 	default:
 		return true
@@ -848,6 +862,10 @@ func (m *Model) togglePkg() {
 
 func (m *Model) startEdit(o optindex.Option) {
 	if !m.editable(o) {
+		return
+	}
+	if set, ok := m.a.Choices(context.Background(), o); ok {
+		m.startPick(o, set)
 		return
 	}
 	m.editing, m.editOpt = true, o

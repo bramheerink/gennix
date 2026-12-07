@@ -377,7 +377,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		busy("Evaluating NixOS…")
 		return out(a.Explain(ctx, rest[0]))
 	case "option", "opt":
-		if err := need(1, "option list|search|info …"); err != nil {
+		if err := need(1, "option list|search|info|choices …"); err != nil {
 			return err
 		}
 		switch rest[0] {
@@ -393,6 +393,11 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 				return fmt.Errorf("usage: gennix option info <option>")
 			}
 			return out(a.OptionInfo(ctx, rest[1]))
+		case "choices", "values":
+			if len(rest) < 2 {
+				return fmt.Errorf("usage: gennix option choices <option> [filter words]")
+			}
+			return out(a.ChoicesText(ctx, rest[1], strings.Join(rest[2:], " "), 60))
 		}
 		return fmt.Errorf("unknown option command %q", rest[0])
 	case "verify", "check":

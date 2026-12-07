@@ -814,3 +814,32 @@ groups and options most used first. `TestOptionRanking` holds 18 queries
 search takes ~22 ms per typed letter. An empty search explains that desktop
 look and feel is not a NixOS option. Fixed: multi-line defaults broke option
 rows.
+
+### Status: choosing values from lists (2026-12-07)
+
+Options with a known set of values are chosen from a list (TUI picker: type
+to filter, enter to choose; list-valued options toggle entries; for
+suggestion lists your own value can be used too), checked on the command line
+with a "did you mean", listed with `gennix option choices <option> [filter]`
+and over MCP (`option_choices`; `option_info` mentions the list).
+
+| Source | Values |
+|---|---|
+| the option type | ~750 enums (`one of …`) |
+| shipped with gennix (`internal/optindex/choices`, refreshed with `tools/catalog choices`) | glibc locales (the system only holds the ones it built) |
+| shipped, curated | filesystem types, mount options, kernel parameters, calendar times, video drivers (from NixOS's own list), sessions, DNS/NTP servers, platforms, well-known groups with what they grant |
+| this machine (read-only, no root) | time zones (every zone in /etc/zoneinfo), xkb layouts/variants/options, console keymaps and fonts, groups and users, kernel modules of the running kernel, network interfaces, disks by UUID (lsblk), filesystem labels, installed fonts, Nix experimental features |
+| the configuration | users and groups it defines |
+| the package catalogue | `package` options (variants of the right program first, e.g. postgresql_18 then _19, _17 …), `list of package`, and the kernel sets for `boot.kernelPackages` (zen, latest, …) |
+
+The mapping from option to kind of value is a rule table
+(`optindex.DomainOf`, tested in TestDomains) from a research pass over the
+10,472 text options; database users and durations are excluded on purpose.
+Exhaustive lists (video drivers, filesystem types, packages, kernels, enums,
+locales, time zones) refuse other values; suggestion lists do not. Package
+names become package references (`pkgs.postgresql_18`); a single package
+reference in a configuration is now editable, and `pkgs` is added to the
+module's arguments when needed. My machine has `D` to remove a setting's whole
+block (e.g. all of `i18n.extraLocaleSettings`), and unset removes a whole
+block. Adding an admin group (wheel, docker, …) needs Advanced; keeping one
+does not.

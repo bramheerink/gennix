@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"gennix/internal/app"
 	"gennix/internal/optindex"
 )
 
@@ -191,6 +192,17 @@ func (m *Model) mineKey(key string) (tea.Cmd, bool) {
 			}
 			return nil, true
 		}
+	case "D":
+		// remove the whole block a setting belongs to (e.g. all of
+		// i18n.extraLocaleSettings), back to the NixOS default
+		if e.kind != eMine || !strings.Contains(e.opt.Name, ".") {
+			return nil, false
+		}
+		parent := e.opt.Name[:strings.LastIndex(e.opt.Name, ".")]
+		m.setPending(parent, &app.Change{Option: parent, Unset: true})
+		m.setStatus(stWarn, "All of "+parent+" goes back to the NixOS default (s applies, r discards)")
+		m.rebuildKeep()
+		return m.schedulePreview(), true
 	case "+":
 		m.open(vSearch, nil, nil)
 		return nil, true

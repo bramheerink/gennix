@@ -444,6 +444,7 @@ Start it with `gennix` (or `gennix tui`). The terminal must be at least
 | `s` | apply all pending changes (verified, saved as one version) |
 | `r` | discard all pending changes |
 | `u` | undo the last version (again: one more step back) |
+| `D` | in My machine: remove the whole group a setting belongs to (e.g. all regional formats) |
 | `T` | allow checking an adopted configuration you reviewed (only shown when one is NOT REVIEWED) |
 | `a` | show or hide Advanced settings |
 | `H` | switch between System and Home (after `gennix home init`) |
@@ -510,6 +511,13 @@ Installed:    no
 
 gennix only removes packages from lists it can edit. If a package comes from
 code it can't edit, it says so and changes nothing.
+
+**Choosing values.** Settings with a known set of values open a list instead
+of a text field: locales, time zones, keyboard layouts, groups, kernel
+modules, network interfaces, disks, video drivers, packages, kernels and more.
+Type to filter, `enter` to choose; for settings that hold several values
+(groups, keyboard layouts) `enter` adds or removes. On the command line,
+`gennix option choices <option>` lists them, and a typo gets a "did you mean".
 
 **In the TUI the software view is a store** (`p`). Groups such as *Graphics &
 Photos* or *Games* fold open with `enter` and show the most used programs

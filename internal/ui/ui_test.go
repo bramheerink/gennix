@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -546,4 +547,106 @@ func TestSnapshotBrowse(t *testing.T) {
 	}
 	shot("b1-network-services", "B", "down", "down", "down", "down", "enter")
 	shot("b2-first-group", "enter")
+}
+
+// TestPicker: an option with known values opens a list; typing filters,
+// enter chooses; a list-valued option toggles entries.
+func TestPicker(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n  time.timeZone = \"UTC\";\n  services.xserver.xkb.layout = \"us\";\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "time.timeZone", Type: "null or string without spaces", Default: "null", Desc: "The time zone."},
+		{Name: "services.xserver.xkb.layout", Type: "string", Default: `"us"`, Desc: "Keyboard layout."},
+	})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.startEdit(ox.Opts[0])
+	m = mm
+	for _, k := range []string{"b", "a", "n", "g", "k"} {
+		m, _ = m.Update(key(k))
+	}
+	if v := m.View(); !strings.Contains(v, "Asia/Bangkok") {
+		t.Fatalf("filtering for bangk does not show Asia/Bangkok:\n%s", v)
+	}
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if c, ok := mm.optCh["time.timeZone"]; !ok || c.Value != "Asia/Bangkok" || mm.view == vPick {
+		t.Fatalf("enter must set Asia/Bangkok and close the picker: %+v, view %v", c, mm.view)
+	}
+	// a list: us stays, th is added
+	mm.startEdit(ox.Opts[1])
+	m = mm
+	for _, k := range []string{"t", "h"} {
+		m, _ = m.Update(key(k))
+	}
+	mm = m.(Model)
+	for i, e := range mm.entries {
+		if e.kind == eChoice && e.choice.Value == "th" {
+			mm.cursor = i
+		}
+	}
+	m = mm
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if c := mm.optCh["services.xserver.xkb.layout"]; c.Value != "us,th" {
+		t.Fatalf("adding th to us must give us,th: %+v", c)
+	}
+}
+
+// TestPickerList: a list of suggestions (groups) toggles entries, and a value
+// of your own can be added.
+func TestPickerList(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n  users.users.alice.extraGroups = [ \"networkmanager\" ];\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	o := optindex.Option{Name: "users.users.alice.extraGroups", Type: "list of string", Default: "[ ]", Desc: "Groups."}
+	ox := optindex.FromOptions("test", []optindex.Option{{Name: "users.users.<name>.extraGroups", Type: "list of string", Default: "[ ]", Desc: "Groups."}})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.startEdit(o)
+	if mm.view != vPick || mm.pickMode != pickArray {
+		t.Fatalf("extraGroups must open a list picker, view %v mode %v", mm.view, mm.pickMode)
+	}
+	choose := func(value string) {
+		t.Helper()
+		for i, e := range mm.entries {
+			if e.kind == eChoice && valueText(e.choice.Value) == value {
+				mm.cursor = i
+				var m2 tea.Model = mm
+				m2, _ = m2.Update(key("enter"))
+				mm = m2.(Model)
+				return
+			}
+		}
+		t.Fatalf("%s is not offered:\n%s", value, mm.View())
+	}
+	choose("audio")
+	if got := mm.optCh[o.Name].Value; fmt.Sprint(got) != "[networkmanager audio]" {
+		t.Fatalf("adding audio: %v", got)
+	}
+	// a group of your own
+	var m3 tea.Model = mm
+	for _, k := range []string{"m", "y", "g", "r", "p"} {
+		m3, _ = m3.Update(key(k))
+	}
+	mm = m3.(Model)
+	choose("mygrp")
+	if got := mm.optCh[o.Name].Value; fmt.Sprint(got) != "[networkmanager audio mygrp]" {
+		t.Fatalf("adding your own group: %v", got)
+	}
 }

@@ -10,6 +10,7 @@ package nixedit
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -193,8 +194,13 @@ func Set(root, option string, v any) (*Plan, error) {
 		case nixsrc.PackageList:
 			return nil, fmt.Errorf("%s is a package list; use pkg add / pkg rm", option)
 		case nixsrc.Code:
-			return nil, fmt.Errorf("%s is computed by code at %s (%s); gennix does not change that automatically",
-				option, h.where(), h.b.Detail)
+			// one package reference (pkgs.linuxPackages_latest) is a value: it
+			// may be replaced by another package
+			_, isPkg := v.(nixexpr.Pkg)
+			if !(isPkg && PkgRef(h.b.Value)) {
+				return nil, fmt.Errorf("%s is computed by code at %s (%s); gennix does not change that automatically",
+					option, h.where(), h.b.Detail)
+			}
 		}
 		val := render(v, &h.b, h.f.Src)
 		if strings.TrimSpace(h.b.Value) == val || strings.TrimSpace(h.b.Value) == nixexpr.Value(v) {
@@ -387,11 +393,14 @@ func orphanedComments(src []byte, start, end uint) uint {
 // orphaned, and a block that becomes empty. A nil plan means it was not set.
 func Unset(root, option string) (*Plan, error) {
 	segs := nixsrc.SplitPath(option)
-	_, fd, err := scan(root, segs)
+	files, fd, err := scan(root, segs)
 	if err != nil {
 		return nil, err
 	}
 	if len(fd.exact) == 0 {
+		if p, err := unsetBlock(files, segs, option); p != nil || err != nil {
+			return p, err
+		}
 		if len(fd.cover)+len(fd.children) > 0 {
 			return nil, fmt.Errorf("%s is not a separate setting in your config", option)
 		}
@@ -690,3 +699,56 @@ func InsertInto(file string, blockSegs []string, line string) (*Plan, error) {
 	}
 	return nil, fmt.Errorf("%s has no %s block", file, nixsrc.RenderPath(blockSegs))
 }
+
+// unsetBlock removes a whole block, e.g. i18n.extraLocaleSettings = { … };,
+// when that block is the option (its settings all go back to the default).
+// Blocks with computed values inside are left alone.
+func unsetBlock(files []*nixsrc.File, segs []string, option string) (*Plan, error) {
+	for _, f := range files {
+		for _, blk := range f.Blocks {
+			if blk.NodeEnd == 0 || !blk.Plain || len(blk.Segs) != len(segs) || !nixsrc.HasPrefix(blk.Segs, segs) {
+				continue
+			}
+			for _, b := range f.Bindings {
+				if b.NodeStart > blk.Open && b.NodeEnd < blk.Close && b.Kind == nixsrc.Code {
+					return nil, fmt.Errorf("%s contains code (%s at line %d); gennix does not remove that automatically", option, b.Path, b.Line)
+				}
+			}
+			src := f.Src
+			start, end := lineSpan(src, blk.NodeStart, blk.NodeEnd)
+			start = orphanedComments(src, start, end)
+			if start > 0 && end < uint(len(src)) && start == nixsrc.LineStart(src, start) &&
+				blank(src[nixsrc.LineStart(src, start-1):start]) && blank(src[end:nixsrc.LineEnd(src, end)]) {
+				end = min(nixsrc.LineEnd(src, end)+1, uint(len(src)))
+			}
+			newSrc := splice(src, start, end, "")
+			if err := validate(f.Path, newSrc); err != nil {
+				return nil, err
+			}
+			return &Plan{File: f.Path, Old: src, New: newSrc, Summary: fmt.Sprintf("%s removed (all its settings go back to the NixOS default)", option)}, nil
+		}
+	}
+	return nil, nil
+}
+
+// EnsureArg adds name to a module's arguments ({ config, ... }: becomes
+// { config, pkgs, ... }:) when the module takes arguments and lacks it.
+func EnsureArg(src []byte, name string) []byte {
+	f, err := nixsrc.ParseBytes("module.nix", src)
+	if err != nil || !f.HasFormals {
+		return src
+	}
+	for _, a := range f.Formals {
+		if a == name {
+			return src
+		}
+	}
+	out := append([]byte(nil), src[:f.FormalsOpen+1]...)
+	out = append(out, " "+name+","...)
+	return append(out, src[f.FormalsOpen+1:]...)
+}
+
+var pkgRefOnly = regexp.MustCompile(`^pkgs\.[A-Za-z0-9_'.-]+$`)
+
+// PkgRef reports whether a value is exactly one package reference.
+func PkgRef(value string) bool { return pkgRefOnly.MatchString(strings.TrimSpace(value)) }

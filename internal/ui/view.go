@@ -11,6 +11,7 @@ import (
 
 	"gennix/internal/nixexpr"
 	"gennix/internal/nixsrc"
+	"gennix/internal/optindex"
 )
 
 func (m Model) View() string {
@@ -93,6 +94,11 @@ func (m Model) breadcrumb() string {
 			return "My home: " + m.a.HomeUser()
 		}
 		return "My machine: " + m.a.ConfigName
+	case vPick:
+		if m.pickMode != pickOne {
+			return "Choose " + m.pickOpt.Name + " (several allowed)"
+		}
+		return "Choose " + m.pickOpt.Name
 	case vSearch:
 		if m.cat != nil {
 			return "Add to " + m.cat.Name
@@ -251,6 +257,11 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			icon, iconSt, labelSt, detailSt = "○", sSubtle, sSubtle, sSubtle
 			detail = "default " + detail + " · not in your file"
 		}
+		for k, c := range m.optCh { // its whole block is being removed (D)
+			if c.Unset && strings.HasPrefix(e.opt.Name, k+".") {
+				icon, iconSt, labelSt, detailSt, detail = "−", sYellow, sYellow, sYellow, "remove (with all of "+k+")"
+			}
+		}
 		if c, ok := m.optCh[e.opt.Name]; ok {
 			labelSt, detailSt = sYellow, sYellow
 			switch {
@@ -320,6 +331,13 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			label = "  " + label
 		}
 		detail = sPeach.Render(e.pkg.Version) + "  " + desc
+	case eChoice:
+		icon, iconSt = "○", sSubtle
+		if m.picked(e.choice) {
+			icon, iconSt, labelSt = "◉", sGreen, sGreen
+		}
+		label = e.choice.Label
+		detail = e.choice.Note
 	case ePkgGroup:
 		icon, iconSt = "▸", sAccent
 		if m.pkgOpen[e.chap] {
@@ -541,6 +559,29 @@ func (m Model) detailLines(w int) []string {
 		} else {
 			out = append(out, keyHint("enter", "edit")+"  "+keyHint("d", "default"))
 		}
+	case eChoice:
+		add(sBold, m.pickOpt.Name)
+		gap()
+		add(sAccent, e.choice.Label)
+		if e.choice.Note != "" {
+			add(sText, e.choice.Note)
+		}
+		gap()
+		if cur := m.pickCurrent(); len(cur) > 0 {
+			row("now", strings.Join(cur, ", "), sGreen)
+		} else {
+			row("now", "not set · the default applies", sSubtle)
+		}
+		if ex := (optindex.Option{Name: m.pickOpt.Name}).Explain(); ex.Written {
+			gap()
+			add(sSubtle, ex.Text)
+		}
+		gap()
+		if m.pickMode != pickOne {
+			out = append(out, keyHint("enter", "add or remove"))
+		} else {
+			out = append(out, keyHint("enter", "choose this"))
+		}
 	case ePkgGroup, ePkgCLI, ePkgMore:
 		add(sBold, e.chap)
 		gap()
@@ -677,8 +718,15 @@ func (m Model) footer() string {
 		hints = []string{keyHint("type", "search"), keyHint("enter", "install/remove · open"), keyHint("space", "install (while browsing)"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vSearch:
 		hints = []string{keyHint("type", "search"), keyHint("enter", "toggle/edit"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+	case vPick:
+		hints = []string{keyHint("type", "filter"), keyHint("↑↓", "move")}
+		if m.pickMode != pickOne {
+			hints = append(hints, keyHint("enter", "add or remove"), keyHint("esc", "done"))
+		} else {
+			hints = append(hints, keyHint("enter", "choose"), keyHint("esc", "cancel"))
+		}
 	case vMine:
-		hints = []string{keyHint("enter", "open/edit"), keyHint("space", "on/off"), keyHint("d", "remove"), keyHint("/", "search all"), keyHint("p", "software"),
+		hints = []string{keyHint("enter", "open/edit"), keyHint("space", "on/off"), keyHint("d", "remove"), keyHint("D", "remove its group"), keyHint("/", "search all"), keyHint("p", "software"),
 			keyHint("s", "apply"), keyHint("u", "undo"), keyHint("V", "try in vm"), keyHint("A", "deploy"), keyHint("B", "browse all"), keyHint("a", "advanced"), keyHint("I", "explain"), keyHint("C", "configs"), keyHint("q", "quit")}
 	default:
 		hints = []string{keyHint("enter", "open"), keyHint("space", "toggle"), keyHint("/", "search"), keyHint("p", "software"),

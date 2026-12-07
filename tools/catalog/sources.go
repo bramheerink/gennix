@@ -330,3 +330,30 @@ func site(u string) string {
 	}
 	return host
 }
+
+// refreshChoices downloads the value lists gennix ships: glibc's supported
+// locales (the system itself only has the locales it built).
+func refreshChoices(dir string) error {
+	tmp := filepath.Join(os.TempDir(), "glibc-SUPPORTED")
+	if err := get("https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=localedata/SUPPORTED;hb=HEAD", tmp); err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	b, err := os.ReadFile(tmp)
+	if err != nil {
+		return err
+	}
+	re := regexp.MustCompile(`(?m)^([A-Za-z_@.0-9-]+/[A-Za-z0-9-]+)`)
+	var out strings.Builder
+	fmt.Fprintf(&out, "# glibc's supported locales (localedata/SUPPORTED, %s); refresh: tools/catalog choices\n", time.Now().UTC().Format("2006-01-02"))
+	n := 0
+	for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+		out.WriteString(m[1] + "\n")
+		n++
+	}
+	if n < 300 {
+		return fmt.Errorf("only %d locales found; not replacing the list", n)
+	}
+	fmt.Fprintf(os.Stderr, "locales: %d\n", n)
+	return os.WriteFile(filepath.Join(dir, "locales.txt"), []byte(out.String()), 0o644)
+}
