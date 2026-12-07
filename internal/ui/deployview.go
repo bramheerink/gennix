@@ -1,0 +1,268 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"gennix/internal/app"
+	"gennix/internal/configs"
+	"gennix/internal/flow"
+)
+
+// Deploying from inside the TUI. The steps run in the background (the same
+// code as gennix apply) and their output fills a panel. sudo's password is
+// asked here, in a hidden field, right before the first step that needs root;
+// from then on sudo only runs non-interactively, so it can never prompt
+// through the screen. "Keep it?" is a question with a countdown. If gennix
+// stops during the trial, the root watchdog switches back by itself.
+
+type deployState struct {
+	lines    []string
+	phase    string // running, password, keep, done
+	ch       chan tea.Msg
+	pw       textinput.Model
+	pwReply  chan string
+	pwWrong  bool
+	deadline time.Time
+	keep     chan bool
+	err      error
+	started  time.Time
+}
+
+type (
+	depLineMsg struct{ s string }
+	depPassMsg struct {
+		reply chan string
+		wrong bool
+	}
+	depKeepMsg struct {
+		deadline time.Time
+		reply    chan bool
+	}
+	depDoneMsg struct{ err error }
+	depTickMsg struct{}
+)
+
+func listen(ch chan tea.Msg) tea.Cmd { return func() tea.Msg { return <-ch } }
+
+func depTick() tea.Cmd {
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return depTickMsg{} })
+}
+
+// lineWriter turns written output into whole lines for the panel.
+type lineWriter struct {
+	mu  sync.Mutex
+	buf string
+	ch  chan tea.Msg
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.buf += string(p)
+	for {
+		i := strings.IndexByte(w.buf, '\n')
+		if i < 0 {
+			break
+		}
+		w.ch <- depLineMsg{strings.TrimRight(w.buf[:i], "\r")}
+		w.buf = w.buf[i+1:]
+	}
+	return len(p), nil
+}
+
+func (w *lineWriter) flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.buf != "" {
+		w.ch <- depLineMsg{w.buf}
+		w.buf = ""
+	}
+}
+
+// runDeploy and sudoReady are variables for tests.
+var (
+	runDeploy = func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error {
+		return flow.Deploy(ctx, a, store, flow.Options{}, ui)
+	}
+	sudoReady  = func() bool { return exec.Command("sudo", "-n", "true").Run() == nil }
+	sudoAccept = func(password string) bool {
+		cmd := exec.Command("sudo", "-S", "-v", "-p", "")
+		cmd.Stdin = strings.NewReader(password + "\n")
+		return cmd.Run() == nil
+	}
+)
+
+// startDeploy runs gennix apply's steps in the background.
+func (m *Model) startDeploy() tea.Cmd {
+	ch := make(chan tea.Msg, 256)
+	pw := textinput.New()
+	pw.EchoMode = textinput.EchoPassword
+	pw.EchoCharacter = '•'
+	pw.Prompt = "  sudo password: "
+	m.dep = &deployState{phase: "running", ch: ch, pw: pw, started: time.Now()}
+	a, store := m.a, m.store
+	out := &lineWriter{ch: ch}
+	ui := flow.UI{
+		Out:            out,
+		NonInteractive: true,
+		Sudo: func() error {
+			if sudoReady() {
+				return nil // no password needed (yet)
+			}
+			for i := 0; i < 3; i++ {
+				reply := make(chan string, 1)
+				ch <- depPassMsg{reply: reply, wrong: i > 0}
+				p := <-reply
+				if p == "" {
+					return errors.New("cancelled: no sudo password given. Nothing on your system was changed")
+				}
+				if sudoAccept(p) {
+					return nil
+				}
+			}
+			return errors.New("sudo did not accept the password. Nothing on your system was changed")
+		},
+		Confirm: func(deadline time.Time) bool {
+			reply := make(chan bool, 1)
+			ch <- depKeepMsg{deadline: deadline, reply: reply}
+			select {
+			case v := <-reply:
+				return v
+			case <-time.After(time.Until(deadline) - 10*time.Second): // stay ahead of the watchdog
+				out.Write([]byte("No answer: switching back.\n"))
+				return false
+			}
+		},
+	}
+	go func() {
+		err := runDeploy(context.Background(), a, store, ui)
+		out.flush()
+		ch <- depDoneMsg{err}
+	}()
+	return tea.Batch(listen(ch), depTick())
+}
+
+// updateDeploy handles the deploy's messages and keys.
+func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
+	d := m.dep
+	switch msg := msg.(type) {
+	case depLineMsg:
+		d.lines = append(d.lines, msg.s)
+		return listen(d.ch)
+	case depPassMsg:
+		d.phase, d.pwReply, d.pwWrong = "password", msg.reply, msg.wrong
+		d.pw.SetValue("")
+		d.pw.Focus()
+		return tea.Batch(listen(d.ch), textinput.Blink)
+	case depKeepMsg:
+		d.phase, d.deadline, d.keep = "keep", msg.deadline, msg.reply
+		return listen(d.ch)
+	case depDoneMsg:
+		d.phase, d.err = "done", msg.err
+		if msg.err != nil {
+			d.lines = append(d.lines, "", "✗ "+msg.err.Error())
+		}
+		return nil
+	case depTickMsg:
+		if d.phase != "done" {
+			return depTick()
+		}
+		return nil
+	case tea.KeyMsg:
+		k := msg.String()
+		switch d.phase {
+		case "password":
+			switch k {
+			case "enter", "esc":
+				v := d.pw.Value()
+				if k == "esc" {
+					v = ""
+				}
+				d.pw.SetValue("") // do not keep it around
+				d.pw.Blur()
+				d.phase = "running"
+				d.pwReply <- v
+				return nil
+			}
+			var cmd tea.Cmd
+			d.pw, cmd = d.pw.Update(msg)
+			return cmd
+		case "keep":
+			switch k {
+			case "k", "y", "enter":
+				d.phase = "running"
+				d.keep <- true
+			case "r", "n", "esc", "ctrl+c":
+				d.phase = "running"
+				d.keep <- false
+			}
+			return nil
+		case "done":
+			if k == "enter" || k == "esc" || k == "q" {
+				m.dep = nil
+				m.reloadConfig()
+				m.rebuild()
+				return m.checkDrift()
+			}
+		}
+		// running: the deploy finishes first (stopping now is safe anyway:
+		// before activation nothing changed, during the trial the watchdog
+		// switches back)
+	}
+	return nil
+}
+
+// deployView fills the screen below the header while deploying.
+func (m Model) deployView() string {
+	d := m.dep
+	w, h := m.width, m.height-3
+	var bottom []string
+	switch d.phase {
+	case "running":
+		bottom = []string{sSubtle.Render(fmt.Sprintf("  %s working… %ds", spinFrame[int(time.Since(d.started).Seconds())%len(spinFrame)], int(time.Since(d.started).Seconds())))}
+	case "password":
+		note := "Root rights are needed to activate the new system."
+		if d.pwWrong {
+			note = "That was not accepted; try again."
+		}
+		bottom = []string{sYellow.Render("  " + note), d.pw.View(), sSubtle.Render("  enter confirm · esc cancel (nothing changes)")}
+	case "keep":
+		left := int(time.Until(d.deadline).Seconds()) - 10
+		bottom = []string{
+			pill(fmt.Sprintf(" The new system is active on trial · %d s left ", max(0, left)), cYellow),
+			sText.Render("  Check that everything works. Keep it?"),
+			"  " + keyHint("k", "keep it") + "   " + keyHint("r", "switch back now") + sSubtle.Render("   (no answer: it switches back by itself)"),
+		}
+	case "done":
+		if d.err == nil {
+			bottom = []string{sGreen.Render("  ✓ Done."), sSubtle.Render("  enter: back to gennix")}
+		} else {
+			bottom = []string{sRed.Render("  ✗ Not deployed (see above)."), sSubtle.Render("  enter: back to gennix")}
+		}
+	}
+	room := h - 2 - len(bottom) - 1
+	lines := d.lines
+	if len(lines) > room {
+		lines = lines[len(lines)-room:]
+	}
+	var body []string
+	for _, l := range lines {
+		body = append(body, fitANSI(l, w-4))
+	}
+	for len(body) < room {
+		body = append(body, "")
+	}
+	body = append(body, "")
+	body = append(body, bottom...)
+	return lipgloss.JoinVertical(lipgloss.Left, m.header(), panel("Deploying "+m.a.ConfigName, body, w, h, true), m.footer())
+}

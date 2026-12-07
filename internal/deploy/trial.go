@@ -230,8 +230,10 @@ exit $((100 + rc))
 
 // Runner executes the privileged steps. Dry only describes them.
 type Runner struct {
-	Dry bool
-	Out io.Writer
+	// NonInteractive: sudo never prompts (sudo -n); the TUI validated it first
+	NonInteractive bool
+	Dry            bool
+	Out            io.Writer
 
 	id   string // this trial
 	prev string // the system that was running before it
@@ -256,8 +258,14 @@ func (r *Runner) root(what, script string, args ...string) (int, error) {
 	// finishes regardless, so gennix waits for it and says so
 	signal.Ignore(os.Interrupt, syscall.SIGHUP)
 	defer signal.Reset(os.Interrupt, syscall.SIGHUP)
+	if r.NonInteractive {
+		full = append([]string{"-n"}, full...)
+	}
 	cmd := exec.Command("sudo", full...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, r.Out, r.Out
+	cmd.Stdout, cmd.Stderr = r.Out, r.Out
+	if !r.NonInteractive {
+		cmd.Stdin = os.Stdin
+	}
 	err := cmd.Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
@@ -288,7 +296,11 @@ func switchError(code int) string {
 // success call Keep.
 func (r *Runner) Trial(newSystem string, confirm func(deadline time.Time) bool) error {
 	if !r.Dry {
-		if err := exec.Command("sudo", "-v").Run(); err != nil {
+		v := []string{"-v"}
+		if r.NonInteractive {
+			v = []string{"-n", "-v"}
+		}
+		if err := exec.Command("sudo", v...).Run(); err != nil {
 			return fmt.Errorf("sudo is needed to deploy: %w", err)
 		}
 	}

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -139,9 +140,22 @@ func main() {
 		}
 	}
 
+	// started from the TUI (deploy, VM): it stepped aside because sudo and the
+	// keep question need the terminal; say so, and wait before returning so
+	// the outcome can be read
+	fromTUI := os.Getenv("GENNIX_FROM_TUI") != ""
+	if fromTUI {
+		fmt.Fprintf(os.Stderr, "\n── gennix · %s ──\nThe gennix screen steps aside while this runs: sudo asks for your\npassword here, and you answer here. You return to gennix afterwards.\n\n", strings.Join(flag.Args(), " "))
+	}
 	err := run(a, store, cfgErr, flag.Args())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gennix:", err)
+	}
+	if fromTUI {
+		fmt.Fprint(os.Stderr, "\nPress Enter to return to gennix… ")
+		bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	if err != nil {
 		os.Exit(1)
 	}
 }

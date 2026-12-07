@@ -124,6 +124,7 @@ type (
 
 type Model struct {
 	// does the running system match this configuration (checked in the background)
+	dep       *deployState // a deploy running inside the TUI
 	drift     *drift.Status
 	driftGen  int
 	driftBusy bool
@@ -467,6 +468,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	if m.handleReportMsg(msg) {
 		return nil
 	}
+	if m.dep != nil {
+		switch msg.(type) {
+		case depLineMsg, depPassMsg, depKeepMsg, depDoneMsg, depTickMsg, tea.KeyMsg:
+			return m.updateDeploy(msg)
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -651,6 +658,9 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 			m.setStatus(stWarn, "Pick or create a configuration first (C)")
 			return nil
 		}
+		if key == "A" {
+			return m.startDeploy() // inside the TUI
+		}
 		return m.startInspect(m.a.Dir(), m.a.Host)
 	case "i":
 		if e, ok := m.selected(); ok && e.kind == eConfig {
@@ -750,6 +760,7 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		c := exec.Command(self, "-c", m.a.ConfigName, sub)
+		c.Env = append(os.Environ(), "GENNIX_FROM_TUI=1")
 		return tea.ExecProcess(c, func(err error) tea.Msg { return execMsg{err} })
 	}
 	return nil

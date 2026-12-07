@@ -21,6 +21,9 @@ func (m Model) View() string {
 	if m.view == vReport {
 		return m.reportView()
 	}
+	if m.dep != nil {
+		return m.deployView()
+	}
 	bodyH := m.height - 3
 	lw := m.width * 45 / 100
 	rw := m.width - lw

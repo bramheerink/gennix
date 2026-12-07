@@ -16,6 +16,7 @@ import (
 	"gennix/internal/app"
 	"gennix/internal/configs"
 	"gennix/internal/drift"
+	"gennix/internal/flow"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
 )
@@ -985,5 +986,85 @@ func TestServerFold(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("Web Servers must be inside Server software")
+	}
+}
+
+// TestDeployInTUI: A deploys inside the TUI: progress in a panel, the sudo
+// password in a hidden field (and not kept), the keep question with a
+// countdown, and back to gennix afterwards.
+func TestDeployInTUI(t *testing.T) {
+	var gotPassword string
+	sudoReady = func() bool { return false }
+	sudoAccept = func(p string) bool { gotPassword = p; return p == "secret" }
+	kept := make(chan bool, 1)
+	runDeploy = func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error {
+		fmt.Fprintln(ui.Out, "[1/6] Checking the configuration…")
+		if err := ui.Sudo(); err != nil {
+			return err
+		}
+		fmt.Fprintln(ui.Out, "[5/6] Trial…")
+		kept <- ui.Confirm(time.Now().Add(120 * time.Second))
+		return nil
+	}
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: { }\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	mm := m.(Model)
+	mm.startDeploy()
+	m = mm
+	// pump the deploy's messages until it waits for us
+	pump := func(until func(*deployState) bool) {
+		t.Helper()
+		for i := 0; i < 50; i++ {
+			d := m.(Model).dep
+			if until(d) {
+				return
+			}
+			select {
+			case msg := <-d.ch:
+				m, _ = m.Update(msg)
+			case <-time.After(2 * time.Second):
+				t.Fatalf("stuck in phase %s: %v", d.phase, d.lines)
+			}
+		}
+	}
+	typeText := func(s string) {
+		for _, r := range s {
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+	}
+	pump(func(d *deployState) bool { return d.phase == "password" })
+	if v := m.View(); !strings.Contains(v, "sudo password") || !strings.Contains(v, "[1/6]") {
+		t.Fatalf("password screen:\n%s", v)
+	}
+	typeText("wrong")
+	if strings.Contains(m.View(), "wrong") {
+		t.Fatal("the password must not be shown")
+	}
+	m, _ = m.Update(key("enter"))
+	pump(func(d *deployState) bool { return d.phase == "password" && d.pwWrong })
+	typeText("secret")
+	m, _ = m.Update(key("enter"))
+	if m.(Model).dep.pw.Value() != "" {
+		t.Fatal("the password must not stay in the field")
+	}
+	pump(func(d *deployState) bool { return d.phase == "keep" })
+	if gotPassword != "secret" || !strings.Contains(m.View(), "Keep it?") {
+		t.Fatalf("keep screen:\n%s", m.View())
+	}
+	m, _ = m.Update(key("k"))
+	if !<-kept {
+		t.Fatal("k must keep it")
+	}
+	pump(func(d *deployState) bool { return d.phase == "done" })
+	m, _ = m.Update(key("enter"))
+	if m.(Model).dep != nil {
+		t.Fatal("enter must return to gennix")
 	}
 }
