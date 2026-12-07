@@ -26,7 +26,12 @@ func (t Target) Expr() string {
 	if t.Kind == "flake" {
 		return fmt.Sprintf("(builtins.getFlake %s).nixosConfigurations.%s", strconv.Quote(t.Flake), strconv.Quote(t.Host))
 	}
-	return fmt.Sprintf("(import <nixpkgs/nixos/lib/eval-config.nix> { system = builtins.currentSystem; modules = [ (/. + %s) ]; })", strconv.Quote(t.Config))
+	// Like nixos-rebuild (<nixpkgs/nixos>): eval-config is told where it was
+	// called from (modulesLocation). Without it the module list is built
+	// differently, which reorders e.g. the system packages and so gives a
+	// different system from the same files. Older nixpkgs have no such argument.
+	return fmt.Sprintf("(let f = import <nixpkgs/nixos/lib/eval-config.nix>; in f ({ system = builtins.currentSystem; modules = [ (/. + %s) ]; }"+
+		" // (if (builtins.functionArgs f) ? modulesLocation then { modulesLocation = toString <nixpkgs/nixos/default.nix>; } else { })))", strconv.Quote(t.Config))
 }
 
 // Args are the extra nix-instantiate / nix-build arguments for this target,

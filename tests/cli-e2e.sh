@@ -120,6 +120,12 @@ oldest=$("$G" -c shared history 2>&1 | grep -o '^ *[0-9a-f]\{8\}' | tail -1 | tr
 expect "undo stops at the first version" 1 "nothing before it|nothing to undo" -- bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do '$G' -c shared undo >/dev/null 2>&1 || break; done; '$G' -c shared undo"
 check "the config still exists after all that" "'$G' configs 2>&1 | grep -q shared"
 
+echo "== does the running system match? (read-only)"
+st=$("$G" -c shared status --json 2>&1)
+check "status names a state and the running system" "grep -Eq '\"state\": \"(current|restart|test|next-boot|built|behind|other|unknown)\"' <<<\"\$st\" && grep -q '\"running\"' <<<\"\$st\""
+check "… a configuration that does not run here is not up to date" "! grep -q '\"state\": \"current\"' <<<\"\$st\""
+check "… and checking wrote nothing" "[ -z \"\$(git -C $GENNIX_HOME status --porcelain)\" ]"
+
 echo "== the agent (MCP)"
 "$G" use shared >/dev/null 2>&1
 mcp() {
@@ -137,6 +143,7 @@ r3=$(grep '"id":3' <<<"$out"); r5=$(grep '"id":5' <<<"$out")
 check "advanced does not leak into the next call" "! grep -q 'timeout = 8' $c/configuration.nix && grep -q Advanced <<<\"\$r3\""
 check "the agent's selection does not change the user's" "'$G' configs 2>&1 | grep -q '▸ shared'"
 check "an agent's adoption is not evaluated" "grep -q 'NOT been run' <<<\"\$r5\" && { '$G' -c agentadopt verify 2>&1 || true; } | grep -q 'not been reviewed'"
+check "… nor by the rebuild check" "'$G' -c agentadopt status --json 2>&1 | grep -q '\"state\": \"unknown\"'"
 tools=$(mcp '{"jsonrpc":"2.0","id":9,"method":"tools/list"}')
 names=$(grep -o '"name":"[a-z_]*"' <<<"$tools" | cut -d'"' -f4 | sort -u)
 check "the agent has tools, but none to trust or deploy" "grep -qx set_option <<<\"\$names\" && ! grep -Eqx 'trust|apply|deploy|rollback' <<<\"\$names\""

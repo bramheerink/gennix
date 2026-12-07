@@ -512,6 +512,11 @@ Installed:    no
 gennix only removes packages from lists it can edit. If a package comes from
 code it can't edit, it says so and changes nothing.
 
+**Is my system up to date?** The top bar says whether the running system is
+what your configuration builds: "system up to date", "restart recommended",
+"rebuild needed · A deploys", … gennix works it out in the background without
+building anything. On the command line: `gennix status`.
+
 **Choosing values.** Settings with a known set of values open a list instead
 of a text field: locales, time zones, keyboard layouts, groups, kernel
 modules, network interfaces, disks, video drivers, packages, kernels and more.

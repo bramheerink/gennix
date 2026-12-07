@@ -843,3 +843,38 @@ module's arguments when needed. My machine has `D` to remove a setting's whole
 block (e.g. all of `i18n.extraLocaleSettings`), and unset removes a whole
 block. Adding an admin group (wheel, docker, …) needs Advanced; keeping one
 does not.
+
+### Status: does the running system match? (2026-12-08)
+
+NixOS does not record whether its configuration files still build what
+runs. gennix answers it (`gennix status [--fresh|--json]`, MCP
+`system_status`, the TUI header) by evaluating, read-only and without root,
+the store path of the system a deploy would build and comparing it with
+`/run/current-system`, the default boot entry and `/run/booted-system`
+(`internal/drift`). States: up to date · restart recommended (booted another
+kernel/initrd) · applied until restart (`test`, or a trial) · starts at next
+restart · built but not applied · rebuild needed · another configuration runs
+· unknown (never "rebuild needed" when the evaluation fails).
+
+Findings from the research (scratchpad report, 2026-12-07):
+- Output paths are compared, not `.drv` files: different derivations can give
+  the same system, images register no deriver, copied systems lack the `.drv`.
+- `nix-instantiate --eval` is read-only (no `.drv`, no builds; a config that
+  needs a build during evaluation fails instead). ~7 s here, then cached on
+  the configuration's files, nixpkgs' store path and the expression, for at
+  most an hour (unpinned fetches move on by themselves).
+- eval-config gives a *different system from the same files* unless it is
+  told where it was called from (`modulesLocation`, as `<nixpkgs/nixos>`
+  does): the module list is wrapped differently and e.g. systemPackages are
+  ordered differently. gennix's channel target now passes it, so gennix and
+  nixos-rebuild build identical systems (TestSameSystemAsNixosRebuild).
+- A system deployed outside gennix is compared with the plain system; one
+  deployed by gennix with the expression gennix deploys (it bakes in its
+  version label). When only that label differs, it says so.
+- Known limits: unpinned fetches can resolve differently for root and the
+  user; user channels in NIX_PATH differ from root's; flags given once to
+  nixos-rebuild (-I, --override-input) are invisible. "Up to date" is
+  relative to the current channel or lock, not upstream. The same path does
+  not prove the activation succeeded.
+- Upstream fit: nixos-rebuild-ng (`nixos-rebuild status`), which knows the
+  file/flake, host, profile and specialisation; no issue or RFC exists yet.

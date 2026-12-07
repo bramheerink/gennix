@@ -217,6 +217,8 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 		})
 
 	// Versions
+	tool(srv, "system_status", "Read-only: does the running NixOS system match what the selected configuration builds now? Answers up to date, restart recommended, applied only until restart, starts at next restart, built but not applied, rebuild needed, or unknown. Evaluates without building (a few seconds, then cached).",
+		func(ctx context.Context, in struct{}) (string, error) { return a.DriftText(ctx, false), nil })
 	tool(srv, "history", "Recent versions of the configuration.",
 		func(ctx context.Context, _ noArgs) (string, error) { return a.History(20) })
 	tool(srv, "show_version", "Show what one version changed (diff).",

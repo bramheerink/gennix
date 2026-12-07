@@ -15,6 +15,7 @@ import (
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
+	"gennix/internal/drift"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
 )
@@ -836,5 +837,19 @@ func TestStoreSetupHint(t *testing.T) {
 	mm.cursor = 0
 	if got := strings.Join(mm.detailLines(70), "\n"); !strings.Contains(got, "NixOS can also set it up") || !strings.Contains(got, "programs.steam.enable") {
 		t.Fatalf("no setup hint:\n%s", got)
+	}
+}
+
+// TestDriftPill: the header says whether the running system matches.
+func TestDriftPill(t *testing.T) {
+	m := Model{a: &app.App{ConfigName: "laptop"}}
+	for state, want := range map[string]string{
+		drift.Current: "system up to date", drift.Restart: "restart recommended", drift.Testing: "until restart",
+		drift.NextBoot: "next restart", drift.Behind: "rebuild needed", drift.Built: "rebuild needed", drift.Unknown: "unknown",
+	} {
+		m.drift = &drift.Status{State: state}
+		if got := m.driftPill(); !strings.Contains(got, want) {
+			t.Errorf("%s: %q does not say %q", state, got, want)
+		}
 	}
 }

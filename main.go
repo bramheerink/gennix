@@ -34,6 +34,7 @@ gennix builds NixOS configurations. Nothing on your system changes until you
 deploy one with "gennix apply".
 
 Configurations (stored in ~/nixos/<name>, each with its own version history)
+  status [--fresh|--json]     does the running system match this configuration (needs a rebuild?)
   configs                     list configurations (selected, deployed, running)
   new <name>                  new configuration based on your current system
   new <name> --from <config>  new configuration as a copy of another one
@@ -244,6 +245,16 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		return runRollback(rest)
 	case "activate":
 		return runActivate(rest)
+	case "status":
+		fresh := len(rest) > 0 && (rest[0] == "--fresh" || rest[0] == "-fresh")
+		if len(rest) > 0 && (rest[0] == "--json" || rest[0] == "-json") {
+			j, _ := json.MarshalIndent(a.Drift(ctx, false), "", "  ")
+			fmt.Println(string(j))
+			return nil
+		}
+		busy("Comparing your configuration with the running system…")
+		fmt.Print(a.DriftText(ctx, fresh))
+		return nil
 	case "configs", "list":
 		return out(listConfigs(store))
 	case "use":

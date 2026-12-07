@@ -23,6 +23,7 @@ import (
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
+	"gennix/internal/drift"
 	"gennix/internal/nixedit"
 	"gennix/internal/nixexpr"
 	"gennix/internal/nixos"
@@ -116,6 +117,11 @@ type (
 )
 
 type Model struct {
+	// does the running system match this configuration (checked in the background)
+	drift     *drift.Status
+	driftGen  int
+	driftBusy bool
+
 	a     *app.App
 	store *configs.Store
 
@@ -475,6 +481,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.rebuild()
 		m.setStatus(stDim, fmt.Sprintf("%d options, %d packages (%s, catalogues %s old) · R refreshes",
 			len(m.ox.Opts), len(m.ix.Pkgs), m.ox.Channel, m.ox.Age()))
+		if m.drift == nil && !m.driftBusy {
+			return m.checkDrift()
+		}
+	case driftMsg:
+		if msg.gen == m.driftGen {
+			m.drift, m.driftBusy = &msg.s, false
+		}
 	case winsMsg:
 		if msg.gen == m.winsGen {
 			m.wins = msg.wins
@@ -502,7 +515,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.reloadConfig()
 			m.rebuild()
 			m.wins = nil
-			return m.probeGroup()
+			return tea.Batch(m.probeGroup(), m.checkDrift())
 		}
 	case execMsg:
 		m.reloadConfig()
@@ -510,6 +523,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if msg.err != nil {
 			m.setStatus(stErr, msg.err.Error())
 		}
+		return m.checkDrift() // a deploy changes what runs
 	case tea.KeyMsg:
 		if m.editing {
 			return m.updateEdit(msg)

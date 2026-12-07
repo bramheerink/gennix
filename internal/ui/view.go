@@ -70,6 +70,9 @@ func (m Model) header() string {
 	if m.ox != nil {
 		right = sSubtle.Render(fmt.Sprintf("%s · %d options · %d packages", m.ox.Channel, len(m.ox.Opts), len(m.ix.Pkgs)))
 	}
+	if d := m.driftPill(); d != "" {
+		state += "  " + d
+	}
 	if m.a.Home {
 		state += " " + pill("HOME · "+m.a.HomeUser(), cMauve)
 	}
