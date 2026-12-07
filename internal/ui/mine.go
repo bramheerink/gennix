@@ -109,6 +109,9 @@ func (m *Model) buildMine() {
 		sort.Slice(list, func(i, j int) bool { return list[i].opt.Name < list[j].opt.Name })
 		m.entries = append(m.entries, list...)
 		m.entries = append(m.entries, m.suggestions(name)...)
+		for _, c := range m.collectionsIn(name) {
+			m.entries = append(m.entries, entry{kind: eAddItem, chap: name, short: c.prefix})
+		}
 		m.entries = append(m.entries, entry{kind: eAddIn, chap: name, cat: byName[name]})
 	}
 	// server chapters you have nothing in wait together at the bottom

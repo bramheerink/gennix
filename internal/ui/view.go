@@ -41,8 +41,12 @@ func (m Model) View() string {
 	} else if m.result != "" {
 		lowTitle = "Result"
 	}
+	detail := m.detailLines(rw - 3)
+	if m.editing && (m.promptKind == "" && m.newFrom == "" || strings.HasPrefix(m.promptKind, "add:")) {
+		detailTitle, detail = m.editPanel(rw - 3)
+	}
 	right := lipgloss.JoinVertical(lipgloss.Left,
-		panel(detailTitle, m.detailLines(rw-3), rw, topH, false),
+		panel(detailTitle, detail, rw, topH, m.editing),
 		panel(lowTitle, m.lowerLines(rw-3, lowH-2), rw, lowH, m.pendingCount() > 0))
 	return lipgloss.JoinVertical(lipgloss.Left, m.header(), lipgloss.JoinHorizontal(lipgloss.Top, left, right), m.footer())
 }
@@ -114,6 +118,9 @@ func (m Model) breadcrumb() string {
 		return fmt.Sprintf("Software · %d installed", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
 	case vApp:
 		return "Software › " + m.appTitle()
+	case vItem:
+		c, _ := collectionOf(m.itemPrefix)
+		return "New " + c.noun + " › " + m.itemName
 	}
 	if m.a.Home {
 		return "Your home settings (" + m.a.HomeUser() + ")"
@@ -240,6 +247,12 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		icon, iconSt, labelSt = "◆", sAccent, sAccent.Bold(true)
 		label = "  Language and formats"
 		detail = m.regionNow() + " · enter to choose a combination"
+	case eAddItem:
+		icon, iconSt, labelSt = "＋", sGreen, sGreen
+		if c, ok := collectionOf(e.short); ok {
+			label = "  add a " + c.noun + "…"
+			detail = c.prefix + ".<name>"
+		}
 	case eAppAll:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
 		label = fmt.Sprintf("  search all %d settings of %s…", m.appSettingsCount(m.app), m.appTitle())
@@ -744,6 +757,8 @@ func (m Model) footer() string {
 		return sBold.Render(" Which configuration? › ") + m.input.View() + "\n " + keyHint("enter", "read it") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   e.g. /etc/nixos, ~/Downloads/configuration.nix, github:owner/repo")
 	case m.editing && m.promptKind == "trust":
 		return sBold.Render(" Allow checking "+m.a.ConfigName+"? Its Nix code runs with your permissions. Read it first (esc, then I). Type yes › ") + m.input.View() + "\n " + keyHint("enter", "allow") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   from "+m.a.Untrusted)
+	case m.editing && strings.HasPrefix(m.promptKind, "add:"):
+		return sSubtle.Render(" typing in the panel at the top right") + "\n " + keyHint("enter", "add") + "  " + keyHint("esc", "cancel")
 	case m.editing && m.promptKind == "adoptname":
 		return sBold.Render(" Name for your copy › ") + m.input.View() + "\n " + keyHint("enter", "adopt") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   nothing on your system changes")
 	case m.view == vReport:
@@ -752,9 +767,7 @@ func (m Model) footer() string {
 		line1 = sBold.Render(" Name of the new configuration › ") + m.input.View()
 		return line1 + "\n" + " " + keyHint("enter", "create") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   lowercase letters, digits, . _ -")
 	case m.editing:
-		o := m.editOpt
-		line1 = sBold.Render(" "+fit(o.Name, 40)+" › ") + m.input.View()
-		return line1 + "\n" + " " + keyHint("enter", "confirm") + "  " + keyHint("esc", "cancel") + "  " + softPill(fit(o.Type, max(10, m.width-40)), cMauve)
+		return sSubtle.Render(" typing in the panel at the top right") + "\n " + keyHint("enter", "confirm") + "  " + keyHint("esc", "cancel")
 	case m.status != "":
 		line1 = m.statusSt.Render(fit(" "+m.status, m.width))
 	}

@@ -759,7 +759,7 @@ func PkgRef(value string) bool { return pkgRefOnly.MatchString(strings.TrimSpace
 // fillIndent replaces it once that is known.
 const indentMark = "\x01"
 
-// newValue renders a new value; an attribute set of more than two entries is
+// newValue renders a new value; an attribute set of two or more entries is
 // written one entry per line, as people write it:
 //
 //	i18n.extraLocaleSettings = {
@@ -768,7 +768,7 @@ const indentMark = "\x01"
 //	};
 func newValue(v any) string {
 	m, ok := v.(map[string]any)
-	if !ok || len(m) <= 2 {
+	if !ok || len(m) < 2 {
 		return nixexpr.Value(v)
 	}
 	keys := make([]string, 0, len(m))

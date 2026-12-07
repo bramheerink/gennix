@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1066,5 +1067,67 @@ func TestDeployInTUI(t *testing.T) {
 	m, _ = m.Update(key("enter"))
 	if m.(Model).dep != nil {
 		t.Fatal("enter must return to gennix")
+	}
+}
+
+// TestAddUser: "＋ add a user" asks a name, checks it, makes it a normal user
+// and opens its settings.
+func TestAddUser(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n  users.users.alice.isNormalUser = true;\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "users.users.<name>.isNormalUser", Type: "boolean", Default: "false", Desc: "Normal user."},
+		{Name: "users.users.<name>.description", Type: "string", Default: `""`, Desc: "Full name."},
+		{Name: "users.users.<name>.extraGroups", Type: "list of string", Default: "[ ]", Desc: "Groups."}})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.openChap["Users & Security"] = true
+	mm.rebuild()
+	found := false
+	for i, e := range mm.entries {
+		if e.kind == eAddItem && e.short == "users.users" {
+			mm.cursor, found = i, true
+		}
+	}
+	if !found {
+		t.Fatalf("no add-a-user row:\n%s", mm.View())
+	}
+	m = mm
+	m, _ = m.Update(key("enter"))
+	typeIn := func(s string) {
+		for _, r := range s {
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		m, _ = m.Update(key("enter"))
+	}
+	typeIn("Alice Smith")
+	if mm = m.(Model); mm.view == vItem || !strings.Contains(mm.status, "not a valid name") {
+		t.Fatalf("a bad name must be refused: %q", mm.status)
+	}
+	m, _ = m.Update(key("enter")) // the add row again
+	typeIn("alice")
+	if mm = m.(Model); !strings.Contains(mm.status, "already") {
+		t.Fatalf("an existing user must be refused: %q", mm.status)
+	}
+	m, _ = m.Update(key("enter"))
+	typeIn("zzgennixtest")
+	mm = m.(Model)
+	if mm.view != vItem || mm.optCh["users.users.zzgennixtest.isNormalUser"].Value != true {
+		t.Fatalf("new user: view %v, pending %+v, status %q", mm.view, mm.optCh, mm.status)
+	}
+	var names []string
+	for _, e := range mm.entries {
+		names = append(names, e.opt.Name)
+	}
+	if !slices.Contains(names, "users.users.zzgennixtest.extraGroups") || !strings.Contains(mm.status, "sudo passwd zzgennixtest") {
+		t.Fatalf("settings %v, status %q", names, mm.status)
 	}
 }

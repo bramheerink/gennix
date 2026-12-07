@@ -46,6 +46,7 @@ const (
 	vPkgs
 	vPick // choose a value from a list (enums, locales, time zones, …)
 	vApp  // one program: installed, running, its settings
+	vItem // one item of a collection (a user, a mounted drive, …)
 )
 
 type entryKind int
@@ -72,6 +73,7 @@ const (
 	eHead     // a heading in the picker (often chosen, all values)
 	eRegion   // language and regional formats together (opens the profiles)
 	eAppAll   // in an app: search all its settings
+	eAddItem  // add an item to a collection (a user, a drive, …)
 )
 
 type entry struct {
@@ -93,6 +95,8 @@ type nav struct {
 	group          *optindex.Group
 	app            *apps.App // vApp: the program shown
 	appPkg         pkgindex.Pkg
+	itemPrefix     string // vItem: users.users
+	itemName       string // vItem: anna
 	cursor, offset int
 	query          string
 }
@@ -385,6 +389,8 @@ func (m *Model) rebuild() {
 		}
 	case vApp:
 		m.buildApp()
+	case vItem:
+		m.buildItem()
 	case vPkgs:
 		if q := m.search.Value(); q != "" && m.ix != nil {
 			for _, p := range m.ix.Search(q, 300) {
@@ -813,6 +819,11 @@ func (m *Model) activate() tea.Cmd {
 		m.togglePkg()
 		m.rebuildKeep()
 		return m.schedulePreview()
+	case eAddItem:
+		if c, ok := collectionOf(e.short); ok {
+			m.startAddItem(c)
+		}
+		return nil
 	case eAppAll:
 		a := m.app
 		m.open(vSearch, nil, nil)
@@ -973,6 +984,12 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 			m.input.Blur()
 			if val == "" {
 				return nil
+			}
+			if prefix, ok := strings.CutPrefix(k, "add:"); ok {
+				if c, ok := collectionOf(prefix); ok {
+					m.addItem(c, val)
+				}
+				return m.schedulePreview()
 			}
 			if k == "source" {
 				return m.startInspect(val, "")

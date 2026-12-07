@@ -348,6 +348,9 @@ func applyAll(ctx context.Context, a *App, root, allowDir string, changes []Chan
 		if err := a.Check(ctx, c); err != nil {
 			return orig, nil, nil, nil, err
 		}
+	}
+	// the settings of a new user (drive, website, …) become one block
+	for _, c := range a.groupNewItems(changes) {
 		ps, n, err := a.plan(root, c)
 		notes = append(notes, n...)
 		if err != nil {
