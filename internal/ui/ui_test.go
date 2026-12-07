@@ -519,3 +519,31 @@ func TestStoreSpace(t *testing.T) {
 		t.Fatalf("the space did not reach the search: %q", got)
 	}
 }
+
+// TestSnapshotBrowse writes the full overview (B) of Network Services.
+func TestSnapshotBrowse(t *testing.T) {
+	out := os.Getenv("GENNIX_SNAPSHOT")
+	if out == "" {
+		t.Skip("set GENNIX_SNAPSHOT=<dir> to write screenshots")
+	}
+	store := configs.Open()
+	c, err := store.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app.App{SystemConfig: c.Main(), ConfigName: c.Name, Channel: pkgindex.DefaultChannel()}
+	ox, _ := a.Options(context.Background())
+	ix, _ := a.Index(context.Background())
+	m0, _ := New(a, store)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	shot := func(name string, keys ...string) {
+		for _, k := range keys {
+			m, _ = m.Update(key(k))
+		}
+		os.WriteFile(filepath.Join(out, name+".ansi"), []byte(m.View()), 0o644)
+	}
+	shot("b1-network-services", "B", "down", "down", "down", "down", "enter")
+	shot("b2-first-group", "enter")
+}

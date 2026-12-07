@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -336,11 +337,16 @@ func (m *Model) rebuild() {
 			m.entries = append(m.entries, entry{kind: eCat, cat: c})
 		}
 	case vGroups:
-		for _, g := range m.cat.Groups {
+		// the groups people use most first (openssh before obscure services)
+		groups := slices.Clone(m.cat.Groups)
+		sort.SliceStable(groups, func(a, b int) bool { return groupUsage(groups[a]) > groupUsage(groups[b]) })
+		for _, g := range groups {
 			m.entries = append(m.entries, entry{kind: eGroup, group: g})
 		}
 	case vOpts:
-		for _, o := range m.group.Opts {
+		opts := slices.Clone(m.group.Opts)
+		optindex.ByUsage(opts) // the most used first
+		for _, o := range opts {
 			if m.visible(o) {
 				m.entries = append(m.entries, entry{kind: eOpt, opt: o})
 			}

@@ -253,3 +253,14 @@ func (m *Model) searchOpts() []optindex.Option {
 	}
 	return out
 }
+
+// groupUsage is how much the most used option of a group is used.
+func groupUsage(g *optindex.Group) float64 {
+	best := 0.0
+	for _, o := range g.Opts {
+		if u := optindex.Usage(o.Name); u > best {
+			best = u
+		}
+	}
+	return best
+}

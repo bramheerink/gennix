@@ -796,3 +796,21 @@ Known gaps: the overlay follows nixos-26.11 attribute names (other channels
 mostly share them; unknown programs still show, unranked); "notes" also finds
 MuseScore (music notes); chat ranks Discord front-ends above Signal and Element
 because they are popular on Flathub.
+
+### Status: option search and overview ranked by real use (2026-12-07)
+
+Option search ranks like the software store: per query word a match in the
+option's name counts fully, in its description or explanation half; an exact
+name, a top-level setting (hostname: networking.hostName) or the switch of the
+thing named (docker: virtualisation.docker.enable) comes first; the rest is
+relevance × usage. Usage is how many of 855 real configuration files set the
+option (`internal/optindex/usage.tsv`, from tools/optfreq), with options that
+have a written explanation counting as used, and a group's use lifting its
+options a little. A small synonym list maps newcomer words to NixOS words
+(update → upgrade, garbage → gc, keyboard → xkb, wifi → wireless …). Matches
+start at a word ("print" is not in "fprintd"). The full overview (B) lists
+groups and options most used first. `TestOptionRanking` holds 18 queries
+(ssh server, fingerprint, time zone, printer, automatic updates, docker, …);
+search takes ~22 ms per typed letter. An empty search explains that desktop
+look and feel is not a NixOS option. Fixed: multi-line defaults broke option
+rows.

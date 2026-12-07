@@ -120,10 +120,16 @@ func (m Model) leftLines(w int) []string {
 	}
 	if len(m.entries) == 0 {
 		msg := "Nothing found"
+		if m.view == vSearch && m.search.Value() != "" {
+			msg = "Nothing found. Not everything is a NixOS option: how your desktop looks (dark mode, wallpaper) is set in its own settings app. Looking for a program? Press esc, then p."
+		}
 		if m.view == vPkgs && m.search.Value() == "" {
 			msg = "No software installed yet — type to search"
 		}
-		return append(out, sSubtle.Render(fit(msg, w)))
+		for _, l := range wrap(msg, w) {
+			out = append(out, sSubtle.Render(l))
+		}
+		return out
 	}
 	end := min(len(m.entries), m.offset+m.listHeight())
 	for i := m.offset; i < end; i++ {
@@ -265,7 +271,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			label = strings.TrimPrefix(label, m.group.Key+".")
 		}
 		val, state := m.effective(e.opt)
-		detail = val
+		detail = strings.Join(strings.Fields(val), " ") // one line, also for [\n  22\n]
 		isBool := e.opt.Type == "boolean" || e.opt.Type == "null or boolean"
 		switch {
 		case isBool && val == "true":

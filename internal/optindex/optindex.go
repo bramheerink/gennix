@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -40,9 +41,13 @@ type Index struct {
 	byName    map[string]int
 	wildcards []int      // options with <name>-style segments
 	wildSegs  [][]string // their names, split once (lookups are hot: every redraw)
-	cats      []*Category
-	lowerName []string
-	lowerDesc []string
+
+	// search text per option, prepared on the first search (see rank.go)
+	searchOnce         sync.Once
+	hay, nameHay, text []string
+	cats               []*Category
+	lowerName          []string
+	lowerDesc          []string
 }
 
 func CachePath(channel string) (string, error) {
@@ -227,56 +232,6 @@ func (ix *Index) Lookup(name string) (Option, bool) {
 		}
 	}
 	return Option{}, false
-}
-
-func (ix *Index) Search(query string, limit int) []Option {
-	words := strings.Fields(strings.ToLower(query))
-	if len(words) == 0 {
-		return nil
-	}
-	type hit struct{ i, score int }
-	var hits []hit
-	for i := range ix.Opts {
-		n, d := ix.lowerName[i], ix.lowerDesc[i]
-		score, ok := 0, true
-		for _, w := range words {
-			switch {
-			case n == w || strings.HasSuffix(n, "."+w):
-			case strings.Contains("."+n+".", "."+w+"."):
-				score += 1 // a whole segment of the name, e.g. git in programs.git.enable
-			case strings.Contains(n, w):
-				score += 3
-			case strings.Contains(d, w):
-				score += 8
-			default:
-				ok = false
-			}
-			if !ok {
-				break
-			}
-		}
-		if ok {
-			if !strings.HasSuffix(ix.lowerName[i], ".enable") {
-				score++ // "enable" options are usually the starting point
-			}
-			hits = append(hits, hit{i, score})
-		}
-	}
-	sort.Slice(hits, func(x, y int) bool {
-		hx, hy := hits[x], hits[y]
-		if hx.score != hy.score {
-			return hx.score < hy.score
-		}
-		return len(ix.Opts[hx.i].Name) < len(ix.Opts[hy.i].Name)
-	})
-	if limit > 0 && len(hits) > limit {
-		hits = hits[:limit]
-	}
-	out := make([]Option, len(hits))
-	for k, h := range hits {
-		out[k] = ix.Opts[h.i]
-	}
-	return out
 }
 
 // Validate roughly checks a value against the type from the catalogue. The real

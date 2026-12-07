@@ -788,7 +788,7 @@ func (a *App) SearchOptions(ctx context.Context, query string, limit int) (strin
 	}
 	hits := ox.Search(query, limit)
 	if len(hits) == 0 {
-		return fmt.Sprintf("No options found for %q.\n", query), nil
+		return fmt.Sprintf("No options found for %q.\nNot everything is a NixOS option: how your desktop looks and behaves (dark mode, wallpaper,\nshortcuts) is set in its own settings app, or system-wide with programs.dconf.profiles.\nLooking for a program? Try: gennix pkg search %s\n", query, query), nil
 	}
 	cur := a.ConfigValues()
 	var b strings.Builder
