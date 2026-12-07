@@ -21,6 +21,7 @@ services/networking/firewall-iptables.nix        -
 services/networking/firewall-nftables.nix        -
 services/networking/firewall.nix                 -
 services/system/nscd.nix                         -
+services/web-apps/nextcloud.nix                  nextcloud33
 services/x11/window-managers/twm.nix             -
 virtualisation/qemu-firmware.nix                 -
 virtualisation/qemu-vm.nix                       -

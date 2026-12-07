@@ -223,6 +223,10 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if set[e.chap] > 0 || pend[e.chap] > 0 {
 			iconSt, labelSt = sAccent, sText.Bold(true)
 		}
+		icon = e.short + icon // a chapter inside Server software
+		if e.chap == serverFold {
+			detail = "for running servers: web, databases, mail, monitoring, … (home servers: Store › Home server)"
+		}
 		if n := set[e.chap]; n > 0 {
 			badge = softPill(fmt.Sprintf("✓ %d", n), cGreen)
 		}
@@ -364,6 +368,8 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if e.chap == storeInstalled {
 			detail = fmt.Sprintf("%d programs", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
 			iconSt = sGreen
+		} else if note := curatedNote(e.chap); note != "" {
+			detail = note
 		} else if m.ix != nil {
 			for _, g := range m.ix.GroupCounts() {
 				if g.Name == e.chap {

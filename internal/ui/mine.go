@@ -97,10 +97,10 @@ func (m *Model) buildMine() {
 			break
 		}
 	}
-	for _, name := range names {
-		m.entries = append(m.entries, entry{kind: eChap, chap: name, cat: byName[name]})
+	chapter := func(name, indent string) {
+		m.entries = append(m.entries, entry{kind: eChap, chap: name, cat: byName[name], short: indent})
 		if !m.openChap[name] {
-			continue
+			return
 		}
 		if name == regionChap && !m.a.Home {
 			m.entries = append(m.entries, entry{kind: eRegion, chap: name})
@@ -110,6 +110,23 @@ func (m *Model) buildMine() {
 		m.entries = append(m.entries, list...)
 		m.entries = append(m.entries, m.suggestions(name)...)
 		m.entries = append(m.entries, entry{kind: eAddIn, chap: name, cat: byName[name]})
+	}
+	// server chapters you have nothing in wait together at the bottom
+	var folded []string
+	for _, name := range names {
+		if serverChaps[name] && len(mine[name]) == 0 {
+			folded = append(folded, name)
+			continue
+		}
+		chapter(name, "")
+	}
+	if len(folded) > 0 {
+		m.entries = append(m.entries, entry{kind: eChap, chap: serverFold})
+		if m.openChap[serverFold] {
+			for _, name := range folded {
+				chapter(name, "  ")
+			}
+		}
 	}
 }
 

@@ -133,3 +133,13 @@ func (m *Model) regionNow() string {
 }
 
 const programsChap = "Program settings"
+
+// serverChaps are chapters about running servers. Desktop users rarely need
+// them; when you have nothing in them they wait in one folded chapter.
+// (Home-server software is in the Store under Home server.)
+var serverChaps = map[string]bool{
+	"Web Servers": true, "Web Applications": true, "Databases": true, "Mail": true,
+	"Monitoring & Logging": true, "Servers & Clusters": true, "Development": true, "Chat & Communication": true,
+}
+
+const serverFold = "Server software"

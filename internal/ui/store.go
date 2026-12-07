@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 
+	"gennix/internal/apps"
 	"gennix/internal/pkgindex"
 )
 
@@ -35,6 +37,19 @@ func (m *Model) buildStore() {
 	}
 	if m.ix == nil {
 		return
+	}
+	// curated: what people set up through NixOS on a desktop and at home
+	for _, c := range curatedGroups {
+		m.entries = append(m.entries, entry{kind: ePkgGroup, chap: c.name})
+		if !m.pkgOpen[c.name] {
+			continue
+		}
+		order, _ := c.list()
+		for _, n := range order {
+			if p, ok := m.ix.Lookup(n); ok {
+				m.entries = append(m.entries, entry{kind: ePkg, pkg: p, chap: c.name})
+			}
+		}
 	}
 	for _, g := range m.ix.GroupCounts() {
 		if g.Apps+g.CLI == 0 {
@@ -128,4 +143,28 @@ func popularity(score int) string {
 		return "★     niche"
 	}
 	return "no numbers known"
+}
+
+// curatedGroups come first in the Store (internal/apps/*.txt).
+var curatedGroups = []struct {
+	name, note string
+	list       func() ([]string, map[string]string)
+}{
+	{storeDesktop, "programs NixOS sets up for you: games, browsers, VPNs, containers, …", apps.Desktop},
+	{storeHome, "run at home: media, photos, files, smart home, ad blocking", apps.HomeServer},
+}
+
+const (
+	storeDesktop = "Desktop essentials"
+	storeHome    = "Home server"
+)
+
+func curatedNote(name string) string {
+	for _, c := range curatedGroups {
+		if c.name == name {
+			order, _ := c.list()
+			return fmt.Sprintf("%d · %s", len(order), c.note)
+		}
+	}
+	return ""
 }

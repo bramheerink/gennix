@@ -1,0 +1,83 @@
+# Software people run on a computer at home: media, photos, files, smart
+# home, ad blocking. gennix shows these in the Store as "Home server", with
+# the full app view, and keeps the rest of NixOS' server modules (mail
+# servers, clusters, …) out of the way.
+#
+# Format: the same as desktop.txt.
+#   <package attribute as installed>  [<package of its NixOS module, when different>]
+#
+# Check a change with: GENNIX_APPS=1 go test ./internal/apps
+
+# media
+jellyfin
+plex
+navidrome
+audiobookshelf
+kavita
+komga
+minidlna
+tautulli
+
+# photos and documents
+immich
+photoprism
+paperless-ngx
+calibre-web
+stirling-pdf
+
+# files and sync
+nextcloud33
+samba
+syncthing
+filebrowser
+radicale
+
+# downloads
+transmission_4
+qbittorrent-nox
+sabnzbd
+sonarr
+radarr
+prowlarr
+lidarr
+bazarr
+
+# smart home
+home-assistant
+zigbee2mqtt
+mosquitto
+node-red
+frigate
+
+# network and privacy
+adguardhome
+blocky
+pihole-ftl
+tailscale
+headscale
+vaultwarden
+
+# dashboards and monitoring
+homepage-dashboard
+glance
+uptime-kuma
+netdata
+cockpit
+scrutiny
+ntfy-sh
+
+# apps for the household
+mealie
+grocy
+actual-server
+freshrss
+karakeep
+linkding
+memos
+open-webui
+ollama
+
+# games and code
+minecraft-server
+forgejo
+gitea

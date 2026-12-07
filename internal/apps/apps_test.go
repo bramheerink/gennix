@@ -145,13 +145,15 @@ func TestLiveDesktop(t *testing.T) {
 	ox, _ := optindex.Load(pkgindex.DefaultChannel())
 	ix, _ := pkgindex.Load(pkgindex.DefaultChannel())
 	x := Build(ox, ix)
-	order, _ := Desktop()
-	for _, p := range order {
-		if _, ok := ix.Lookup(p); !ok {
-			t.Errorf("desktop.txt: %s is not a package in %s", p, ix.Channel)
-		}
-		if _, ok := x.Of(p); !ok {
-			t.Errorf("desktop.txt: %s has no NixOS module", p)
+	for file, list := range map[string]func() ([]string, map[string]string){"desktop.txt": Desktop, "homeserver.txt": HomeServer} {
+		order, _ := list()
+		for _, p := range order {
+			if _, ok := ix.Lookup(p); !ok {
+				t.Errorf("%s: %s is not a package in %s", file, p, ix.Channel)
+			}
+			if _, ok := x.Of(p); !ok {
+				t.Errorf("%s: %s has no NixOS module", file, p)
+			}
 		}
 	}
 }

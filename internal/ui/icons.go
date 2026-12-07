@@ -44,9 +44,12 @@ var icons = map[string]string{
 	"Home & Files":                "🏠",
 	"Look & Desktop":              "🎨",
 	"Other (Home)":                "🔹",
+	"Server software":             "🔩",
 	// software store groups
 	"Software":            "📦",
 	"Installed":           "✅",
+	"Desktop essentials":  "⭐",
+	"Home server":         "🏡",
 	"Internet & Browsers": "🌐",
 	"Office & Writing":    "📝",
 	"Graphics & Photos":   "🎨",

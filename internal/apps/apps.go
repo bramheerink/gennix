@@ -237,8 +237,10 @@ func mainPrefix(m map[string]int) string {
 
 // Of returns the app of a package attribute (any version: postgresql_16).
 func (x *Index) Of(attr string) (*App, bool) {
-	if _, alias := Desktop(); alias[attr] != "" {
-		attr = alias[attr]
+	for _, list := range []func() ([]string, map[string]string){Desktop, HomeServer} {
+		if _, alias := list(); alias[attr] != "" {
+			attr = alias[attr]
+		}
 	}
 	if a, ok := x.byFamily[appKey(attr)]; ok {
 		return a, true
@@ -300,7 +302,7 @@ func sharedFile(file string) bool {
 	return strings.Contains(path.Base(file), "options")
 }
 
-var versionSuffix = regexp.MustCompile(`(_[0-9][0-9_]*|_latest|_lts|-bin)$`)
+var versionSuffix = regexp.MustCompile(`(_[0-9][0-9_]*|_latest|_lts|-lts|-bin)$`)
 
 // appKey: versions of one program are one app (postgresql_16, postgresql_17
 // → postgresql); different programs with a common prefix are not
@@ -318,11 +320,19 @@ func appKey(attr string) string {
 //go:embed desktop.txt
 var desktopTxt string
 
+//go:embed homeserver.txt
+var homeServerTxt string
+
 // Desktop is the curated list of desktop software (desktop.txt), in order:
 // package as installed → package of its module ("" = the same).
-func Desktop() (order []string, alias map[string]string) {
+func Desktop() (order []string, alias map[string]string) { return curated(desktopTxt) }
+
+// HomeServer is the curated list of home-server software (homeserver.txt).
+func HomeServer() (order []string, alias map[string]string) { return curated(homeServerTxt) }
+
+func curated(txt string) (order []string, alias map[string]string) {
 	alias = map[string]string{}
-	for _, l := range strings.Split(desktopTxt, "\n") {
+	for _, l := range strings.Split(txt, "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue

@@ -673,6 +673,11 @@ func TestIcons(t *testing.T) {
 			t.Errorf("%s: %q is not a single emoji code point", name, e)
 		}
 	}
+	for _, c := range curatedGroups {
+		if icons[c.name] == "" {
+			t.Errorf("store group %q has no icon", c.name)
+		}
+	}
 	for _, g := range pkgindex.Groups {
 		if icons[g] == "" {
 			t.Errorf("store group %q has no icon", g)
@@ -940,5 +945,45 @@ func TestSnapshotApp(t *testing.T) {
 		mm.openApp(p, ap)
 		mm.cursor = 1
 		os.WriteFile(filepath.Join(out, "app-"+name+".ansi"), []byte(mm.View()), 0o644)
+	}
+}
+
+// TestServerFold: server chapters you have nothing in wait folded at the
+// bottom; one you use stays where it is.
+func TestServerFold(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n  services.postgresql.enable = true;\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "services.postgresql.enable", Type: "boolean", Default: "false", Desc: "PostgreSQL.", Decl: "services/databases/postgresql.nix"},
+		{Name: "services.nginx.enable", Type: "boolean", Default: "false", Desc: "Nginx.", Decl: "services/web-servers/nginx/default.nix"},
+		{Name: "networking.hostName", Type: "string", Default: `"nixos"`, Desc: "Host name."}})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	var top []string
+	for _, e := range mm.entries {
+		if e.kind == eChap && e.short == "" {
+			top = append(top, e.chap)
+		}
+	}
+	got := strings.Join(top, " | ")
+	if !strings.Contains(got, "Databases") || strings.Contains(got, "Web Servers") || !strings.HasSuffix(got, serverFold) {
+		t.Fatalf("chapters: %s", got)
+	}
+	mm.openChap[serverFold] = true
+	mm.rebuild()
+	found := false
+	for _, e := range mm.entries {
+		found = found || e.kind == eChap && e.chap == "Web Servers" && e.short != ""
+	}
+	if !found {
+		t.Fatal("Web Servers must be inside Server software")
 	}
 }
