@@ -5,7 +5,12 @@ pkgs.buildGoModule {
   version = "0.4.0";
   src = pkgs.lib.cleanSourceWith {
     src = ./.;
-    filter = path: type: !(pkgs.lib.hasSuffix "/gennix" path && type == "regular") && baseNameOf path != "result";
+    # the catalogue tool (its own module, with its downloaded sources) is not
+    # part of gennix; only its output, internal/pkgindex/overlay.tsv.gz, is
+    filter = path: type:
+      !(pkgs.lib.hasSuffix "/gennix" path && type == "regular")
+      && baseNameOf path != "result"
+      && !(pkgs.lib.hasInfix "/tools/catalog" path);
   };
   # proxyVendor keeps the C headers of go-tree-sitter, which go mod vendor drops
   proxyVendor = true;

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -17,6 +18,9 @@ type Explanation struct {
 	Text    string   `json:"text"`
 	Example string   `json:"example"`
 	Related []string `json:"related"`
+	// Rank is how common the option is in real configurations (higher: more
+	// common); it orders suggestions.
+	Rank int `json:"rank,omitempty"`
 	// Written is true for hand-written (and fact-checked) explanations, false
 	// for the automatic summary every other option gets.
 	Written bool `json:"-"`
@@ -137,4 +141,21 @@ func (o Option) autoText() string {
 	}
 	b.WriteString(" (Automatic summary; the official description is below.)")
 	return b.String()
+}
+
+// WrittenNames lists the options with a hand-written explanation, the most
+// commonly used first.
+func WrittenNames() []string {
+	ex := written()
+	names := make([]string, 0, len(ex))
+	for n := range ex {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if ex[names[i]].Rank != ex[names[j]].Rank {
+			return ex[names[i]].Rank > ex[names[j]].Rank
+		}
+		return names[i] < names[j]
+	})
+	return names
 }

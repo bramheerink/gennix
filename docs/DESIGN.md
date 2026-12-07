@@ -772,3 +772,27 @@ info`, `explain`, MCP `option_info`), above the official description.
   options (or settings below a freeform option), valid Nix examples, 30–140
   words, no marketing filler. Re-run the fact-check when moving to a new NixOS
   release; regenerate the selection with `go run ./tools/optfreq`.
+
+### Status: the software store (2026-12-07)
+
+The software view is a store, not a list of 152,000 packages: groups fold open
+and show the most used programs first, a page at a time (12, then 25 more),
+applications and terminal programs apart; typing searches everything with the
+same ranking (exact name first, then relevance × popularity, applications before
+command-line tools, libraries only by name, one entry per program).
+- Ranking data is a small overlay keyed by the nixpkgs attribute
+  (`internal/pkgindex/overlay.tsv.gz`, ~400 KB, embedded), built by the maintainer
+  pipeline in `tools/catalog` from public popularity numbers (Debian popcon,
+  Homebrew, Flathub; name collisions filtered by homepage and category) and
+  labels by Claude Haiku 5.5 (~$0.47 for all ~8,200 popular programs; refreshes
+  cost cents). NixOS's own package list stays the source of what exists.
+- gennix never calls an AI service; `TestNoAIInGennix` keeps AI SDKs out of the
+  gennix module, and the catalogue tool is a separate module.
+- `TestRanking` (pkgindex) is the regression gate for every refresh.
+- Fixed on the way: a space typed in the software search installed the selected
+  package; it now types a space (space installs only while browsing).
+
+Known gaps: the overlay follows nixos-26.11 attribute names (other channels
+mostly share them; unknown programs still show, unranked); "notes" also finds
+MuseScore (music notes); chat ranks Discord front-ends above Signal and Element
+because they are popular on Flathub.

@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"gennix/internal/nixexpr"
+	"gennix/internal/nixsrc"
 )
 
 func (m Model) View() string {
@@ -87,7 +88,15 @@ func (m Model) breadcrumb() string {
 		return m.cat.Name
 	case vOpts:
 		return m.cat.Name + " › " + m.group.Key
+	case vMine:
+		if m.a.Home {
+			return "My home: " + m.a.HomeUser()
+		}
+		return "My machine: " + m.a.ConfigName
 	case vSearch:
+		if m.cat != nil {
+			return "Add to " + m.cat.Name
+		}
 		return "Search options"
 	case vPkgs:
 		return fmt.Sprintf("Software · %d installed", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
@@ -187,6 +196,69 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if m.groupPend[e.group] > 0 {
 			icon, iconSt = "●", sYellow
 		}
+	case eChap:
+		set, pend := m.mineCounts()
+		icon, iconSt = "▸", sSubtle
+		if m.openChap[e.chap] {
+			icon = "▾"
+		}
+		label, labelSt = e.chap, sSubtle
+		if set[e.chap] > 0 || pend[e.chap] > 0 {
+			iconSt, labelSt = sAccent, sText.Bold(true)
+		}
+		if n := set[e.chap]; n > 0 {
+			badge = softPill(fmt.Sprintf("✓ %d", n), cGreen)
+		}
+		if n := pend[e.chap]; n > 0 {
+			badge += " " + pill(fmt.Sprintf("● %d", n), cYellow)
+		}
+	case eAddIn:
+		icon, iconSt, labelSt = "＋", sMauve, sMauve
+		label = "  search all settings of " + e.chap + "…"
+		if e.cat != nil {
+			label = fmt.Sprintf("  search all %d settings of %s…", e.cat.Count, e.chap)
+		}
+	case eMine, eSuggest:
+		val, _ := m.effective(e.opt)
+		isBool := e.opt.Type == "boolean" || e.opt.Type == "null or boolean"
+		name := e.opt.Name
+		if isBool {
+			name = strings.TrimSuffix(name, ".enable") // on/off says it already
+		}
+		label = "  " + name
+		detail = strings.Join(strings.Fields(val), " ")
+		switch {
+		case isBool && val == "true":
+			icon, iconSt, detail = "◉", sGreen, "on"
+		case isBool:
+			icon, iconSt, detail = "○", sSubtle, "off"
+		default:
+			icon, iconSt = "✓", sGreen
+		}
+		if b, ok := m.cur[e.opt.Name]; ok && b.Kind == nixsrc.Code {
+			icon, iconSt, detail = "ƒ", sMauve, b.Detail
+		}
+		detailSt = sGreen
+		if e.kind == eSuggest {
+			// not in your file: say so, and that the value is only NixOS's default
+			// (another module may still change it on your machine)
+			icon, iconSt, labelSt, detailSt = "○", sSubtle, sSubtle, sSubtle
+			detail = "default " + detail + " · not in your file"
+		}
+		if c, ok := m.optCh[e.opt.Name]; ok {
+			labelSt, detailSt = sYellow, sYellow
+			switch {
+			case c.Unset:
+				icon, iconSt, detail = "−", sYellow, "remove (back to the default)"
+			case !m.has(e.opt.Name):
+				icon, iconSt = "＋", sYellow
+			default:
+				icon, iconSt = dot, sYellow
+			}
+		}
+		if e.opt.Advanced() {
+			badge = pill("advanced", cPeach)
+		}
 	case eOpt:
 		label = e.opt.Name
 		if m.view == vOpts && strings.HasPrefix(label, m.group.Key+".") {
@@ -232,10 +304,50 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			iconSt, labelSt = sYellow, sYellow
 		}
 		label = e.pkg.Attr
-		detail = sPeach.Render(e.pkg.Version) + "  " + e.pkg.Desc
+		desc := e.pkg.Desc
+		if m.ix != nil {
+			if info, ok := m.ix.Info(e.pkg.Attr); ok && info.Blurb != "" {
+				desc = info.Blurb
+			}
+		}
+		if e.chap != "" { // inside a store group
+			label = "  " + label
+		}
+		detail = sPeach.Render(e.pkg.Version) + "  " + desc
+	case ePkgGroup:
+		icon, iconSt = "▸", sAccent
+		if m.pkgOpen[e.chap] {
+			icon = "▾"
+		}
+		label, labelSt = e.chap, sText.Bold(true)
+		if e.chap == storeInstalled {
+			detail = fmt.Sprintf("%d programs", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
+			iconSt = sGreen
+		} else if m.ix != nil {
+			for _, g := range m.ix.GroupCounts() {
+				if g.Name == e.chap {
+					detail = fmt.Sprintf("%d apps · %d terminal programs", g.Apps, g.CLI)
+				}
+			}
+		}
+	case ePkgCLI:
+		icon, iconSt = "▸", sSubtle
+		if m.pkgOpen[e.chap+"/cli"] {
+			icon = "▾"
+		}
+		label, labelSt = "  Terminal programs", sSubtle
+		detail = fmt.Sprintf("%d · command-line tools for this", m.storeTotal(e.chap+"/cli"))
+	case ePkgMore:
+		icon, iconSt, labelSt = "＋", sMauve, sMauve
+		label = fmt.Sprintf("  %d more…", storeMore)
+		detail = fmt.Sprintf("of %d, the most used first", m.storeTotal(e.chap))
 	}
 
-	labelW := min(lipgloss.Width(label), max(12, w*50/100))
+	share := 50
+	if e.kind == eMine || e.kind == eSuggest {
+		share = 68 // the setting's name matters more than its value here
+	}
+	labelW := min(lipgloss.Width(label), max(12, w*share/100))
 	label = fit(label, labelW)
 	badgeW := lipgloss.Width(badge)
 	detailW := max(0, w-3-labelW-2-badgeW-1)
@@ -337,12 +449,35 @@ func (m Model) detailLines(w int) []string {
 				out = append(out, sGreen.Render("✓ ")+sText.Render(fit(strings.TrimPrefix(o.Name, e.group.Key+".")+" = "+strings.Join(strings.Fields(b.Value), " "), w-2)))
 			}
 		}
-	case eOpt:
+	case eChap:
+		set, pend := m.mineCounts()
+		add(sBold, e.chap)
+		if e.cat != nil {
+			add(sSubtle, e.cat.Desc)
+		}
+		gap()
+		row("yours", fmt.Sprintf("%d settings in your configuration", set[e.chap]), sGreen)
+		if pend[e.chap] > 0 {
+			row("pending", fmt.Sprintf("%d changes not applied yet", pend[e.chap]), sYellow)
+		}
+		if e.cat != nil {
+			row("all", fmt.Sprintf("%d settings exist in this chapter", e.cat.Count), sSubtle)
+		}
+		gap()
+		out = append(out, keyHint("enter", "open or close")+"  "+keyHint("←", "close"))
+	case eAddIn:
+		add(sBold, "Add a setting to "+e.chap)
+		gap()
+		add(sText, "Opens a search in this chapter only. Without typing, it lists the common settings first (the ones with an explanation in plain words). Pick one, turn it on or give it a value; it is added to your list as a pending change, and s applies it.")
+	case eOpt, eMine, eSuggest:
 		o := e.opt
 		add(sBold, o.Name)
 		out = append(out, softPill(fit(o.Type, w-4), cMauve))
 		gap()
 		ex := o.Explain()
+		if e.base.Name != "" {
+			ex = e.base.Explain()
+		}
 		if ex.Written {
 			add(sAccent, "In plain words")
 			add(sText, ex.Text)
@@ -400,11 +535,31 @@ func (m Model) detailLines(w int) []string {
 		} else {
 			out = append(out, keyHint("enter", "edit")+"  "+keyHint("d", "default"))
 		}
+	case ePkgGroup, ePkgCLI, ePkgMore:
+		add(sBold, e.chap)
+		gap()
+		add(sText, "The most used programs come first (how many Linux users install them, from Debian, Flathub and Homebrew). Programs with a window and terminal programs are listed apart. Type to search all 152,000 packages instead.")
+		gap()
+		out = append(out, keyHint("enter", "open or close")+"  "+keyHint("space", "install"))
 	case ePkg:
 		p := e.pkg
 		add(sBold, p.Attr)
 		out = append(out, softPill(p.Version, cPeach))
 		gap()
+		if m.ix != nil {
+			if info, ok := m.ix.Info(p.Attr); ok {
+				if info.Blurb != "" {
+					add(sAccent, "In plain words")
+					add(sText, info.Blurb)
+					gap()
+				}
+				row("kind", kindWords[info.Kind], sText)
+				row("group", info.Group, sText)
+				row("used by", popularity(info.Score), sGreen)
+				gap()
+				add(sSubtle, "nixpkgs says:")
+			}
+		}
 		desc := p.Desc
 		if desc == "" {
 			desc = "(no description)"
@@ -513,9 +668,12 @@ func (m Model) footer() string {
 	case vStart:
 		hints = []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("i", "explain it"), keyHint("esc", "back"), keyHint("q", "quit")}
 	case vPkgs:
-		hints = []string{keyHint("type", "search"), keyHint("space", "install/remove"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+		hints = []string{keyHint("type", "search"), keyHint("enter", "install/remove · open"), keyHint("space", "install (while browsing)"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vSearch:
 		hints = []string{keyHint("type", "search"), keyHint("enter", "toggle/edit"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+	case vMine:
+		hints = []string{keyHint("enter", "open/edit"), keyHint("space", "on/off"), keyHint("d", "remove"), keyHint("/", "search all"), keyHint("p", "software"),
+			keyHint("s", "apply"), keyHint("u", "undo"), keyHint("V", "try in vm"), keyHint("A", "deploy"), keyHint("B", "browse all"), keyHint("a", "advanced"), keyHint("I", "explain"), keyHint("C", "configs"), keyHint("q", "quit")}
 	default:
 		hints = []string{keyHint("enter", "open"), keyHint("space", "toggle"), keyHint("/", "search"), keyHint("p", "software"),
 			keyHint("s", "apply"), keyHint("u", "undo"), keyHint("a", "advanced"), keyHint("H", "home"), keyHint("I", "explain"), keyHint("C", "configs"), keyHint("V", "vm"), keyHint("A", "deploy"), keyHint("R", "refresh"), keyHint("q", "quit")}

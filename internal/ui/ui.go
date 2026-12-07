@@ -33,6 +33,7 @@ type view int
 
 const (
 	vCats view = iota
+	vMine      // "My machine": what is in your configuration, by chapter
 	vStart
 	vReport
 	vGroups
@@ -54,6 +55,13 @@ const (
 	eGroup
 	eOpt
 	ePkg
+	eChap     // a chapter (category) of My machine, folds open and closed
+	eMine     // a setting in your configuration
+	eSuggest  // a common setting of the chapter that you have not set
+	eAddIn    // search all settings of the chapter
+	ePkgGroup // a group of the software store, folds open
+	ePkgCLI   // the terminal programs of a store group, fold open
+	ePkgMore  // show more programs of a store group
 )
 
 type entry struct {
@@ -63,6 +71,8 @@ type entry struct {
 	group *optindex.Group
 	opt   optindex.Option
 	pkg   pkgindex.Pkg
+	chap  string          // My machine: the chapter
+	base  optindex.Option // My machine: the catalogue option behind a concrete setting
 }
 
 type nav struct {
@@ -154,6 +164,15 @@ type Model struct {
 	adopted     string
 	promptKind  string // "source", "adoptname" or "trust" while the edit field asks for one
 
+	// My machine: which chapters are folded open, and (computed per rebuild)
+	// the settings per chapter and the catalogue option behind each setting
+	openChap map[string]bool
+	// the software store: open groups and how many programs each shows
+	pkgOpen           map[string]bool
+	pkgShown          map[string]int
+	mineSet, minePend map[string]int
+	resolved          map[string]resolvedOpt
+
 	// Advanced settings are hidden unless switched on (key a)
 	advanced bool
 	// who wins, per option, for the open group (filled in the background)
@@ -179,7 +198,8 @@ func New(a *app.App, store *configs.Store) (Model, error) {
 	s.Placeholder = "type to search"
 	in := textinput.New()
 	in.Prompt = ""
-	m := Model{a: a, store: store, search: s, input: in, optCh: map[string]app.Change{}, statusSt: stDim}
+	m := Model{a: a, store: store, search: s, input: in, optCh: map[string]app.Change{}, statusSt: stDim, openChap: map[string]bool{}}
+	m.view = vMine
 	m.reloadConfig()
 	if a.SystemConfig == "" {
 		m.view = vStart
@@ -308,6 +328,8 @@ func (m *Model) rebuild() {
 		return
 	}
 	switch m.view {
+	case vMine:
+		m.buildMine()
 	case vCats:
 		m.entries = append(m.entries, entry{kind: eSoftware})
 		for _, c := range m.ox.Categories() {
@@ -324,7 +346,7 @@ func (m *Model) rebuild() {
 			}
 		}
 	case vSearch:
-		for _, o := range m.ox.Search(m.search.Value(), 300) {
+		for _, o := range m.searchOpts() {
 			if m.visible(o) {
 				m.entries = append(m.entries, entry{kind: eOpt, opt: o})
 			}
@@ -335,13 +357,7 @@ func (m *Model) rebuild() {
 				m.entries = append(m.entries, entry{kind: ePkg, pkg: p})
 			}
 		} else {
-			for _, n := range append(slices.Clone(m.installed), m.addPkgs...) {
-				p := pkgindex.Pkg{Attr: n}
-				if m.ix != nil {
-					p, _ = m.ix.Lookup(n)
-				}
-				m.entries = append(m.entries, entry{kind: ePkg, pkg: p})
-			}
+			m.buildStore()
 		}
 	}
 	m.cursor = max(0, min(m.cursor, len(m.entries)-1))
@@ -435,6 +451,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		m.ox, m.ix = msg.ox, msg.ix
+		m.resolved = nil // a new catalogue
 		m.recount()
 		m.rebuild()
 		m.setStatus(stDim, fmt.Sprintf("%d options, %d packages (%s, catalogues %s old) · R refreshes",
@@ -493,6 +510,12 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 	}
 	m.status = ""
 
+	if m.view == vMine && m.ox != nil {
+		if cmd, ok := m.mineKey(key); ok {
+			return cmd
+		}
+	}
+
 	// keys that work everywhere
 	switch key {
 	case "ctrl+c":
@@ -525,7 +548,9 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 	}
 
 	if m.searching() {
-		if key == " " && m.view == vPkgs {
+		// space installs while browsing; once you type, it is a space (a search
+		// for "image editor" must not install the selected package)
+		if key == " " && m.view == vPkgs && m.search.Value() == "" {
 			m.togglePkg()
 			return m.schedulePreview()
 		}
@@ -600,7 +625,7 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.a.SetHome(!m.a.Home)
-		m.stack, m.nav, m.wins = nil, nav{view: vCats}, nil
+		m.stack, m.nav, m.wins = nil, nav{view: vMine}, nil
 		m.ox = nil
 		m.reloadConfig()
 		m.rebuild()
@@ -625,13 +650,15 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 	case "p":
 		m.open(vPkgs, nil, nil)
 	case " ":
-		if e, ok := m.selected(); ok && e.kind == eOpt {
+		if e, ok := m.selected(); ok && (e.kind == eOpt || e.kind == eMine || e.kind == eSuggest) {
 			m.toggleBool(e.opt)
+			m.rebuildKeep()
 			return m.schedulePreview()
 		}
 	case "d":
-		if e, ok := m.selected(); ok && e.kind == eOpt {
+		if e, ok := m.selected(); ok && (e.kind == eOpt || e.kind == eMine) {
 			m.unset(e.opt)
+			m.rebuildKeep()
 			return m.schedulePreview()
 		}
 	case "s":
@@ -729,9 +756,12 @@ func (m *Model) activate() tea.Cmd {
 	case ePkg:
 		m.togglePkg()
 		return m.schedulePreview()
-	case eOpt:
+	case ePkgGroup, ePkgCLI, ePkgMore:
+		m.activateStore(e)
+	case eOpt, eMine, eSuggest:
 		if e.opt.Type == "boolean" || e.opt.Type == "null or boolean" {
 			m.toggleBool(e.opt)
+			m.rebuildKeep()
 			return m.schedulePreview()
 		}
 		m.startEdit(e.opt)
@@ -832,7 +862,8 @@ func (m *Model) switchTo(c configs.Config) {
 	m.a.Select(c)
 	m.result, m.preview, m.previewErr = "", "", ""
 	m.stack = nil
-	m.nav = nav{view: vCats}
+	m.nav = nav{view: vMine}
+	m.openChap = map[string]bool{}
 	m.search.Blur()
 	m.reloadConfig()
 	m.rebuild()

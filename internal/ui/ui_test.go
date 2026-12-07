@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -278,5 +279,243 @@ func TestUntrusted(t *testing.T) {
 	m, _ = m.Update(key("enter"))
 	if v := m.View(); !strings.Contains(v, "Not allowed") || a.Untrusted == "" {
 		t.Fatalf("anything but yes must keep it unreviewed:\n%s", v)
+	}
+}
+
+// TestSnapshotMine writes screenshots of My machine with chapters opened,
+// a suggestion turned on and a chapter search (GENNIX_SNAPSHOT, real config).
+func TestSnapshotMine(t *testing.T) {
+	out := os.Getenv("GENNIX_SNAPSHOT")
+	if out == "" {
+		t.Skip("set GENNIX_SNAPSHOT=<dir> to write screenshots")
+	}
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	lipgloss.SetHasDarkBackground(true)
+	store := configs.Open()
+	c, err := store.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app.App{SystemConfig: c.Main(), ConfigName: c.Name, Channel: pkgindex.DefaultChannel()}
+	ox, err := a.Options(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix, _ := a.Index(context.Background())
+	m0, _ := New(a, store)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	shot := func(name string, keys ...string) {
+		for _, k := range keys {
+			m, _ = m.Update(key(k))
+		}
+		os.WriteFile(filepath.Join(out, name+".ansi"), []byte(m.View()), 0o644)
+	}
+	// Desktop & Graphics is the 6th row (after Software and 4 chapters)
+	shot("m1-desktop-open", "down", "down", "down", "down", "down", "enter", "down")
+	shot("m2-suggestion", "down", "down", "down", "down", "down")
+	shot("m3-turned-on", " ")
+	shot("m4-chapter-search", "end", "enter")
+}
+
+// TestMine: My machine shows only what is in the file, by chapter; a chapter
+// opens and closes; a common setting can be turned on from there and then
+// shows up with your settings as a pending addition.
+func TestMine(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  networking.hostName = \"box\";\n  users.users.alice.isNormalUser = true;\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, err := New(a, configs.Open())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "networking.hostName", Type: "string", Default: `"nixos"`, Desc: "The name of the machine."},
+		{Name: "services.openssh.enable", Type: "boolean", Default: "false", Desc: "Whether to enable the OpenSSH secure shell daemon.", Decl: "services/networking/ssh/sshd.nix"},
+		{Name: "users.users.<name>.isNormalUser", Type: "boolean", Default: "false", Desc: "Whether this is a real user."},
+	})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	model := func() Model { return m.(Model) }
+	if model().view != vMine {
+		t.Fatalf("a configuration opens on My machine, not %v", model().view)
+	}
+	goTo := func(match func(entry) bool) {
+		t.Helper()
+		for i, e := range model().entries {
+			if match(e) {
+				mm := model()
+				mm.cursor = i
+				m = mm
+				return
+			}
+		}
+		t.Fatalf("not in the list:\n%s", model().View())
+	}
+	sshChap := optindex.CategoryOf(ox.Opts[1])
+	userChap := optindex.CategoryOf(ox.Opts[2])
+
+	// closed chapters show only counts
+	if v := m.View(); strings.Contains(v, "networking.hostName") {
+		t.Fatalf("settings are shown while their chapter is closed:\n%s", v)
+	}
+	goTo(func(e entry) bool { return e.kind == eChap && e.chap == "Networking" })
+	m, _ = m.Update(key("enter"))
+	if v := m.View(); !strings.Contains(v, "networking.hostName") || !strings.Contains(v, `"box"`) {
+		t.Fatalf("an open chapter shows your setting:\n%s", v)
+	}
+	// a per-item setting (users.users.alice...) is found through its option
+	goTo(func(e entry) bool { return e.kind == eChap && e.chap == userChap })
+	m, _ = m.Update(key("enter"))
+	goTo(func(e entry) bool { return e.kind == eMine && e.opt.Name == "users.users.alice.isNormalUser" })
+
+	// a common setting that is not in the file is offered in its chapter
+	goTo(func(e entry) bool { return e.kind == eChap && e.chap == sshChap })
+	m, _ = m.Update(key("enter"))
+	goTo(func(e entry) bool { return e.kind == eSuggest && e.opt.Name == "services.openssh.enable" })
+	if v := m.View(); !strings.Contains(v, "not in your file") {
+		t.Fatalf("a suggestion must say it is not in your file:\n%s", v)
+	}
+	m, _ = m.Update(key(" "))
+	mm := model()
+	e, _ := mm.selected()
+	if e.kind != eMine || e.opt.Name != "services.openssh.enable" || mm.pendingCount() != 1 {
+		t.Fatalf("turning a suggestion on makes it a pending setting of yours, got %v %q (%d pending)", e.kind, e.opt.Name, mm.pendingCount())
+	}
+	// ← on a setting folds its chapter and stands on it
+	m, _ = m.Update(key("left"))
+	mm = model()
+	if e, _ := mm.selected(); e.kind != eChap || e.chap != sshChap || mm.openChap[sshChap] {
+		t.Fatalf("← must fold the chapter, got %v %q", e.kind, e.chap)
+	}
+}
+
+// TestRenderSpeed: one key press (move + redraw) must stay far below a key
+// repeat interval (~30 ms). Needs the real catalogue and configuration
+// (GENNIX_SNAPSHOT set, like the screenshot tests).
+func TestRenderSpeed(t *testing.T) {
+	if os.Getenv("GENNIX_SNAPSHOT") == "" {
+		t.Skip("set GENNIX_SNAPSHOT to measure with the real catalogue")
+	}
+	store := configs.Open()
+	c, err := store.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app.App{SystemConfig: c.Main(), ConfigName: c.Name, Channel: pkgindex.DefaultChannel()}
+	ox, err := a.Options(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix, _ := a.Index(context.Background())
+	m0, _ := New(a, store)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	for _, k := range []string{"down", "down", "down", "down", "down", "enter"} { // open a chapter
+		m, _ = m.Update(key(k))
+	}
+	const n = 40
+	start := time.Now()
+	for i := 0; i < n; i++ {
+		m, _ = m.Update(key("down"))
+		_ = m.View()
+	}
+	per := time.Since(start) / n
+	t.Logf("%v per key press", per)
+	if per > 15*time.Millisecond {
+		t.Errorf("a key press takes %v; it must stay under 15ms", per)
+	}
+
+	// typing in the search field searches all options at every letter
+	m, _ = m.Update(key("/"))
+	start = time.Now()
+	for _, k := range []string{"o", "p", "e", "n", "s", "s", "h"} {
+		m, _ = m.Update(key(k))
+		_ = m.View()
+	}
+	per = time.Since(start) / 7
+	t.Logf("%v per typed letter", per)
+	if per > 40*time.Millisecond {
+		t.Errorf("a typed letter takes %v; it must stay under 40ms", per)
+	}
+	// and moving through the results
+	start = time.Now()
+	for i := 0; i < n; i++ {
+		m, _ = m.Update(key("down"))
+		_ = m.View()
+	}
+	per = time.Since(start) / n
+	t.Logf("%v per key press in the results", per)
+	if per > 15*time.Millisecond {
+		t.Errorf("moving through results takes %v per key", per)
+	}
+}
+
+// TestSnapshotStore writes the software store with a group open (real catalogue).
+func TestSnapshotStore(t *testing.T) {
+	out := os.Getenv("GENNIX_SNAPSHOT")
+	if out == "" {
+		t.Skip("set GENNIX_SNAPSHOT=<dir> to write screenshots")
+	}
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	lipgloss.SetHasDarkBackground(true)
+	store := configs.Open()
+	c, err := store.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app.App{SystemConfig: c.Main(), ConfigName: c.Name, Channel: pkgindex.DefaultChannel()}
+	ox, _ := a.Options(context.Background())
+	start := time.Now()
+	ix, err := a.Index(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("package index loaded in %v", time.Since(start))
+	m0, _ := New(a, store)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	shot := func(name string, keys ...string) {
+		for _, k := range keys {
+			m, _ = m.Update(key(k))
+		}
+		os.WriteFile(filepath.Join(out, name+".ansi"), []byte(m.View()), 0o644)
+	}
+	// p opens the store; Graphics & Photos is the 6th group (after Installed)
+	shot("s1-store", "p")
+	shot("s2-graphics", "down", "down", "down", "down", "down", "down", "enter", "down")
+	shot("s3-search", "i", "m", "a", "g", "e", " ", "e", "d", "i", "t", "o", "r")
+}
+
+// TestStoreSpace: typing a search with a space must not install anything.
+func TestStoreSpace(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = with pkgs; [ git ];\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	for _, k := range []string{"p", "h", "t", "o", "p", " ", "v"} {
+		m, _ = m.Update(key(k))
+	}
+	mm := m.(Model)
+	if n := mm.pendingCount(); n != 0 {
+		t.Fatalf("typing a search installed %d package(s)", n)
+	}
+	if got := mm.search.Value(); got != "htop v" {
+		t.Fatalf("the space did not reach the search: %q", got)
 	}
 }

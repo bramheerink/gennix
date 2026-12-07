@@ -511,6 +511,15 @@ Installed:    no
 gennix only removes packages from lists it can edit. If a package comes from
 code it can't edit, it says so and changes nothing.
 
+**In the TUI the software view is a store** (`p`). Groups such as *Graphics &
+Photos* or *Games* fold open with `enter` and show the most used programs
+first, 12 at a time (`＋ 25 more…` shows more); programs with a window and
+terminal programs are listed apart. Each program has a one-line explanation
+and how widely it is used (from public numbers: Debian, Flathub, Homebrew).
+Type to search all 152,000 packages; results are ranked the same way, so
+"image editor" gives GIMP first and an exact name always comes first. While
+browsing, `space` installs; once you type, use `enter`.
+
 ### 6.2 Find a setting
 
 The same 26,000 options that search.nixos.org shows can be searched in

@@ -38,7 +38,8 @@ type Index struct {
 	Opts    []Option
 
 	byName    map[string]int
-	wildcards []int // options with <name>-style segments
+	wildcards []int      // options with <name>-style segments
+	wildSegs  [][]string // their names, split once (lookups are hot: every redraw)
 	cats      []*Category
 	lowerName []string
 	lowerDesc []string
@@ -188,6 +189,7 @@ func renderDefault(raw json.RawMessage) string {
 
 func (ix *Index) build() {
 	ix.byName = make(map[string]int, len(ix.Opts))
+	ix.wildcards, ix.wildSegs = nil, nil
 	ix.lowerName = make([]string, len(ix.Opts))
 	ix.lowerDesc = make([]string, len(ix.Opts))
 	for i, o := range ix.Opts {
@@ -196,6 +198,7 @@ func (ix *Index) build() {
 		ix.lowerDesc[i] = strings.ToLower(o.Desc)
 		if strings.Contains(o.Name, "<") || strings.Contains(o.Name, "*") {
 			ix.wildcards = append(ix.wildcards, i)
+			ix.wildSegs = append(ix.wildSegs, strings.Split(o.Name, "."))
 		}
 	}
 }
@@ -207,8 +210,8 @@ func (ix *Index) Lookup(name string) (Option, bool) {
 		return ix.Opts[i], true
 	}
 	segs := strings.Split(name, ".")
-	for _, i := range ix.wildcards {
-		pat := strings.Split(ix.Opts[i].Name, ".")
+	for k, i := range ix.wildcards {
+		pat := ix.wildSegs[k]
 		if len(pat) != len(segs) {
 			continue
 		}

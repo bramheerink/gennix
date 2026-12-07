@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -30,7 +31,12 @@ type Index struct {
 	Pkgs    []Pkg
 
 	lowerAttr, lowerDesc []string
+	hay                  []string // per package: name, description, keywords and blurb, lower-case
+	stems                []string // the same as stemmed words, " w1 w2 … " (computed once)
 	byAttr               map[string]int
+
+	countOnce sync.Once
+	counts    []GroupCount
 }
 
 // DefaultChannel derives the channel from the running system (e.g. nixos-26.11).
@@ -211,10 +217,19 @@ func (ix *Index) build() {
 	ix.byAttr = make(map[string]int, len(ix.Pkgs))
 	ix.lowerAttr = make([]string, len(ix.Pkgs))
 	ix.lowerDesc = make([]string, len(ix.Pkgs))
+	ix.hay = make([]string, len(ix.Pkgs))
+	ix.stems = make([]string, len(ix.Pkgs))
+	ov := loadOverlay()
 	for i, p := range ix.Pkgs {
 		ix.byAttr[p.Attr] = i
 		ix.lowerAttr[i] = strings.ToLower(p.Attr)
 		ix.lowerDesc[i] = strings.ToLower(p.Desc)
+		ix.hay[i] = ix.lowerAttr[i] + " " + ix.lowerDesc[i]
+		if info, ok := ov[p.Attr]; ok {
+			ix.hay[i] += " " + strings.Join(info.Keywords, " ") + " " + strings.ToLower(info.Blurb)
+		}
+		name := ix.lowerAttr[i][strings.LastIndex(ix.lowerAttr[i], ".")+1:]
+		ix.stems[i] = " " + strings.Join(words(ix.hay[i]+" "+name), " ") + " "
 	}
 }
 
@@ -224,58 +239,6 @@ func (ix *Index) Lookup(attr string) (Pkg, bool) {
 		return Pkg{Attr: attr}, false
 	}
 	return ix.Pkgs[i], true
-}
-
-// Search ranks: exact name, name prefix, name contains, description contains.
-// Every word has to match (in the name or the description).
-func (ix *Index) Search(query string, limit int) []Pkg {
-	words := strings.Fields(strings.ToLower(query))
-	if len(words) == 0 {
-		return nil
-	}
-	type hit struct{ i, score int }
-	var hits []hit
-	for i := range ix.Pkgs {
-		a, d := ix.lowerAttr[i], ix.lowerDesc[i]
-		score, ok := 0, true
-		for _, w := range words {
-			switch {
-			case a == w:
-			case strings.HasPrefix(a, w):
-				score += 1
-			case strings.Contains(a, w):
-				score += 2
-			case strings.Contains(d, w):
-				score += 4
-			default:
-				ok = false
-			}
-			if !ok {
-				break
-			}
-		}
-		if ok {
-			hits = append(hits, hit{i, score})
-		}
-	}
-	sort.Slice(hits, func(x, y int) bool {
-		hx, hy := hits[x], hits[y]
-		if hx.score != hy.score {
-			return hx.score < hy.score
-		}
-		if lx, ly := len(ix.Pkgs[hx.i].Attr), len(ix.Pkgs[hy.i].Attr); lx != ly {
-			return lx < ly
-		}
-		return ix.Pkgs[hx.i].Attr < ix.Pkgs[hy.i].Attr
-	})
-	if limit > 0 && len(hits) > limit {
-		hits = hits[:limit]
-	}
-	out := make([]Pkg, len(hits))
-	for k, h := range hits {
-		out[k] = ix.Pkgs[h.i]
-	}
-	return out
 }
 
 // Age returns a human-readable age, e.g. "3 days".
