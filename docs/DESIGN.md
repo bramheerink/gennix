@@ -851,8 +851,8 @@ runs. gennix answers it (`gennix status [--fresh|--json]`, MCP
 `system_status`, the TUI header) by evaluating, read-only and without root,
 the store path of the system a deploy would build and comparing it with
 `/run/current-system`, the default boot entry and `/run/booted-system`
-(`internal/drift`). States: up to date · restart recommended (booted another
-kernel/initrd) · applied until restart (`test`, or a trial) · starts at next
+(`internal/drift`). States: up to date · restart recommended (another kernel
+runs; only new early boot files is still "up to date") · applied until restart (`test`, or a trial) · starts at next
 restart · built but not applied · rebuild needed · another configuration runs
 · unknown (never "rebuild needed" when the evaluation fails).
 

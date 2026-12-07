@@ -1,0 +1,42 @@
+# nixos-uptodate
+
+Does the running NixOS system match what its configuration builds now? Do I
+need a rebuild, or a restart?
+
+```
+$ nixos-uptodate
+✓ up to date (the next start uses new early boot files)
+  checked   channel configuration /etc/nixos/configuration.nix
+  running   /nix/store/cpfz65…-nixos-system-lamport-26.11.937.dd3cfcafd316
+  booted    /nix/store/vjwnhf…-nixos-system-nixos-26.11.937.dd3cfcafd316
+```
+
+NixOS does not record which files a system was built from. nixos-uptodate
+evaluates the configuration the way `nixos-rebuild` does (a flake in
+`/etc/nixos`, `-flake REF[#host]`, or `<nixpkgs/nixos>` with `NIX_PATH` and
+`-I`), read-only and without root: nothing is built and nothing is written
+(no `.drv` files, no `flake.lock`). The store path it would build is compared
+with `/run/current-system`, the default boot entry and `/run/booted-system`:
+
+| answer | exit |
+|---|---|
+| up to date | 0 |
+| rebuild needed · built but not applied | 1 |
+| restart recommended (another kernel runs) · starts at next restart · applied until restart (`nixos-rebuild test`) | 2 |
+| unknown (the evaluation failed) | 3 |
+
+An answer is reused for an hour while the configuration's files and nixpkgs
+are unchanged (`-fresh` evaluates again): unpinned fetches such as
+`builtins.fetchGit` on a branch move on by themselves.
+
+Output paths are compared, not derivations: different derivations can build
+the same system, and systems from images or other machines have no local
+derivation.
+
+Limits: options given once to `nixos-rebuild` (`--override-input`, `-I`, a
+specialisation) are invisible unless given again; a user channel in your
+`NIX_PATH` differs from root's (it says so); "up to date" is relative to your
+channel or lock file, not to upstream; the same path does not prove that the
+activation succeeded.
+
+Part of [gennix](../../README.md), which uses the same check in its top bar.

@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
+	"gennix/internal/deploy"
 	"gennix/internal/drift"
 	"gennix/internal/workspace"
 )
@@ -15,7 +17,40 @@ func (a *App) Drift(ctx context.Context, force bool) drift.Status {
 	if a.Home {
 		return drift.Status{State: drift.Unknown, Message: "only the system configuration is compared with what runs"}
 	}
-	return drift.Check(ctx, a.Target(ctx), a.ConfigName, workspace.Head(a.Dir()), force)
+	t, name, head := a.Target(ctx), a.ConfigName, workspace.Head(a.Dir())
+	s := drift.Machine()
+	if s.Running == "" {
+		return drift.Unsure(s, "this machine does not run NixOS (no /run/current-system)")
+	}
+	if err := t.Allowed(); err != nil {
+		return drift.Unsure(s, "not checked: this configuration has not been reviewed yet")
+	}
+	runName, runVer := deploy.ParseRevision(deploy.Revision(s.Running))
+	s.RunConfig = runName
+	if runName != "" && runName != name {
+		s.State, s.Message = drift.Other, fmt.Sprintf("the configuration %q runs, not this one", runName)
+		return s
+	}
+	// what a deploy would build now; a system deployed outside gennix (e.g.
+	// by nixos-rebuild from /etc/nixos) is compared with the plain system
+	src := drift.Source{Kind: t.Kind, Expr: t.Expr() + ".config.system.build.toplevel", Args: t.BuildArgs(), Dir: filepath.Dir(t.Config)}
+	if runName != "" {
+		src.Expr = workspace.SystemExpr(t, deploy.RevisionFor(name, head))
+	}
+	out := drift.Compare(ctx, src, force)
+	out.RunConfig = runName
+	// only gennix's version label differs? (saved versions that change nothing)
+	if out.State == drift.Behind && runName != "" && runVer != "" && runVer != head {
+		src.Expr = workspace.SystemExpr(t, deploy.RevisionFor(name, runVer))
+		if same, _, err := drift.EvalCached(ctx, src, force); err == nil && same == out.Running {
+			out.Wanted, out.LabelOnly = same, true
+			drift.Classify(&out)
+			if out.State == drift.Current {
+				out.Message = "up to date (newer saved versions change nothing)"
+			}
+		}
+	}
+	return out
 }
 
 // DriftText is the status for people and agents.

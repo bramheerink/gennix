@@ -3,21 +3,21 @@ package drift
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
-
-	"gennix/internal/nixos"
 )
 
-// TestLive checks the configuration in GENNIX_DRIFT_CONFIG against this
-// machine (manual: it evaluates a whole system).
+// TestLive checks a channel configuration (GENNIX_DRIFT_CONFIG) against this
+// machine the way nixos-rebuild evaluates it (manual: it evaluates a system).
 func TestLive(t *testing.T) {
 	cfg := os.Getenv("GENNIX_DRIFT_CONFIG")
 	if cfg == "" {
 		t.Skip("set GENNIX_DRIFT_CONFIG=<configuration.nix>")
 	}
-	s := Check(context.Background(), nixos.Target{Kind: "channel", Config: cfg}, "t480s", "", true)
+	src := Source{Kind: "channel", Expr: "(import <nixpkgs/nixos> { configuration = " + cfg + "; }).config.system.build.toplevel", Dir: filepath.Dir(cfg)}
+	s := Compare(context.Background(), src, true)
 	t.Logf("%+v", s)
-	s2 := Check(context.Background(), nixos.Target{Kind: "channel", Config: cfg}, "t480s", "", false)
+	s2 := Compare(context.Background(), src, false)
 	if !s2.Cached || s2.State != s.State {
 		t.Fatalf("second check must come from the cache: %+v", s2)
 	}

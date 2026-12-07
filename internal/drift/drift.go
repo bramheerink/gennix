@@ -29,10 +29,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"gennix/internal/deploy"
-	"gennix/internal/nixos"
-	"gennix/internal/workspace"
 )
 
 // States, from good to bad.
@@ -75,58 +71,57 @@ var (
 // on by themselves, like Nix's own tarball-ttl.
 var TTL = time.Hour
 
-// Check answers for configuration name (version head) evaluated as t.
-// force skips the cache.
-func Check(ctx context.Context, t nixos.Target, name, head string, force bool) Status {
-	s := Status{Running: real(RunningLink), Default: real(DefaultLink), Booted: real(BootedLink)}
-	if s.Running == "" {
-		return unknown(s, "this machine does not run NixOS (no /run/current-system)")
-	}
-	if err := t.Allowed(); err != nil {
-		return unknown(s, "not checked: this configuration has not been reviewed yet")
-	}
-	runName, runVer := deploy.ParseRevision(deploy.Revision(s.Running))
-	s.RunConfig = runName
-	if runName != "" && runName != name {
-		s.State, s.Message = Other, fmt.Sprintf("the configuration %q runs, not this one", runName)
-		return s
-	}
+// A Source says how to evaluate the system a configuration builds.
+type Source struct {
+	Kind string // "channel" or "flake"
+	// Expr is a Nix expression for the system (a toplevel derivation),
+	// evaluated with Args (e.g. -I nixpkgs=…). For flakes it may use
+	// builtins.getFlake.
+	Expr string
+	// Installable, for flakes, instead of Expr: ref#attr of the toplevel
+	// (nixos-rebuild's /etc/nixos#nixosConfigurations.<host>…).
+	Installable string
+	Args        []string
+	// Dir is the folder whose files the evaluation reads (the cache key).
+	Dir string
+}
 
-	// what a deploy would build now; a system deployed outside gennix (e.g.
-	// by nixos-rebuild from /etc/nixos) is compared with the plain system
-	expr := t.Expr() + ".config.system.build.toplevel"
-	if runName != "" {
-		expr = workspace.SystemExpr(t, deploy.RevisionFor(name, head))
+// Machine reads what runs, what boots next and what booted.
+func Machine() Status {
+	return Status{Running: real(RunningLink), Default: real(DefaultLink), Booted: real(BootedLink)}
+}
+
+// Compare evaluates src (cached unless force) and says how the machine
+// relates to it.
+func Compare(ctx context.Context, src Source, force bool) Status {
+	s := Machine()
+	if s.Running == "" {
+		return Unsure(s, "this machine does not run NixOS (no /run/current-system)")
 	}
-	wanted, cached, err := evalCached(ctx, t, expr, force)
+	wanted, cached, err := EvalCached(ctx, src, force)
 	if err != nil {
-		return unknown(s, err.Error())
+		return Unsure(s, err.Error())
 	}
 	s.Wanted, s.Cached = wanted, cached
-	classify(&s)
-
-	// only gennix's version label differs? (a version that changes nothing)
-	if s.State == Behind && runName != "" && runVer != "" && runVer != head {
-		if same, _, err := evalCached(ctx, t, workspace.SystemExpr(t, deploy.RevisionFor(name, runVer)), force); err == nil && same == s.Running {
-			s.LabelOnly = true
-			s.State, s.Message = Current, "up to date (newer saved versions change nothing)"
-			if s.Default != s.Running {
-				s.State, s.Message = Testing, "running, but not the default: a restart goes back to another system"
-			}
-		}
-	}
+	Classify(&s)
 	return s
 }
 
-// classify compares the evaluated system with what runs, what boots next and
+// Classify compares the evaluated system with what runs, what boots next and
 // what booted.
-func classify(s *Status) {
+func Classify(s *Status) {
 	runs := s.Running == s.Wanted || isSpecialisation(s.Wanted, s.Running)
 	switch {
 	case runs && s.Default != s.Wanted && !isSpecialisation(s.Wanted, s.Default):
 		s.State, s.Message = Testing, "running, but not the default: a restart goes back to another system"
+	case runs && s.Booted != "" && kernelDiffers(s.Booted, s.Running):
+		// the running kernel is not the one this system has: newly needed
+		// kernel modules cannot load until a restart
+		s.State, s.Message = Restart, "up to date; restart to use the new kernel"
 	case runs && s.Booted != "" && len(bootDiffers(s.Booted, s.Running)) > 0:
-		s.State, s.Message = Restart, "up to date; a restart loads the new "+strings.Join(bootDiffers(s.Booted, s.Running), " and ")
+		// only the early boot files differ: nothing waits now, the next start
+		// simply uses them
+		s.State, s.Message = Current, "up to date (the next start uses new early boot files)"
 	case runs:
 		s.State, s.Message = Current, "up to date"
 	case s.Default == s.Wanted:
@@ -173,7 +168,8 @@ func bootDiffers(booted, running string) []string {
 	return out
 }
 
-func unknown(s Status, why string) Status {
+// Unsure: the answer when the evaluation failed (never "behind").
+func Unsure(s Status, why string) Status {
 	s.State, s.Message, s.Error = Unknown, "could not tell whether a rebuild is needed", why
 	return s
 }
@@ -198,18 +194,18 @@ var Timeout = 2 * time.Minute
 
 var mu sync.Mutex // one evaluation at a time
 
-// evalCached evaluates expr's store path, reusing an earlier answer when
+// EvalCached evaluates the store path of src, reusing an earlier answer when
 // nothing it depends on changed (the configuration's files, nixpkgs, the
 // expression) and it is younger than TTL.
-func evalCached(ctx context.Context, t nixos.Target, expr string, force bool) (string, bool, error) {
+func EvalCached(ctx context.Context, src Source, force bool) (string, bool, error) {
 	mu.Lock()
 	defer mu.Unlock()
-	key := cacheKey(ctx, t, expr)
+	key := cacheKey(ctx, src)
 	cache := loadCache()
 	if e, ok := cache[key]; ok && !force && time.Since(e.At) < TTL && e.Path != "" {
 		return e.Path, true, nil
 	}
-	path, err := Eval(ctx, t, expr)
+	path, err := Eval(ctx, src)
 	if err != nil {
 		return "", false, err
 	}
@@ -221,14 +217,21 @@ func evalCached(ctx context.Context, t nixos.Target, expr string, force bool) (s
 // Eval evaluates the store path of a system expression, read-only: nothing
 // is built or written to the store (configurations that need a build during
 // evaluation fail instead), and at low priority.
-func Eval(ctx context.Context, t nixos.Target, expr string) (string, error) {
+func Eval(ctx context.Context, src Source) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	// nix-instantiate --eval is read-only by default; for flakes (getFlake)
 	// nix eval needs --read-only to stay so
-	args := append([]string{"-n", "19", "nix-instantiate", "--eval", "-E", "(" + expr + ").outPath"}, t.BuildArgs()...)
-	if t.Kind == "flake" {
-		args = append([]string{"-n", "19", "nix", "--extra-experimental-features", "nix-command flakes", "eval", "--read-only", "--impure", "--raw", "--expr", "(" + expr + ").outPath"}, t.BuildArgs()...)
+	nixEval := []string{"-n", "19", "nix", "--extra-experimental-features", "nix-command flakes", "eval", "--read-only", "--raw"}
+	var args []string
+	switch {
+	case src.Installable != "":
+		// like nixos-rebuild: a pure flake evaluation; the lock file is never written
+		args = append(append(nixEval, "--no-write-lock-file", src.Installable+".outPath"), src.Args...)
+	case src.Kind == "flake":
+		args = append(append(nixEval, "--impure", "--expr", "("+src.Expr+").outPath"), src.Args...)
+	default:
+		args = append([]string{"-n", "19", "nix-instantiate", "--eval", "-E", "(" + src.Expr + ").outPath"}, src.Args...)
 	}
 	cmd := exec.CommandContext(ctx, "nice", args...)
 	var out, errb bytes.Buffer
@@ -260,17 +263,19 @@ func lastLine(s string) string {
 // cacheKey covers what the evaluation depends on that gennix can see: the
 // expression and arguments, nixpkgs (the channel's store path), and the
 // content of the configuration's folder.
-func cacheKey(ctx context.Context, t nixos.Target, expr string) string {
+func cacheKey(ctx context.Context, src Source) string {
 	h := sha256.New()
-	fmt.Fprintln(h, expr, strings.Join(t.BuildArgs(), " "))
-	if t.Kind != "flake" {
-		args := append([]string{"--find-file", "nixpkgs"}, t.BuildArgs()...)
+	fmt.Fprintln(h, src.Kind, src.Expr, src.Installable, strings.Join(src.Args, " "))
+	if src.Kind != "flake" {
+		args := append([]string{"--find-file", "nixpkgs"}, src.Args...)
 		if out, err := exec.CommandContext(ctx, "nix-instantiate", args...).Output(); err == nil {
 			fmt.Fprintln(h, real(strings.TrimSpace(string(out))))
 		}
 	}
-	dir := filepath.Dir(t.Config)
-	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	if src.Dir == "" {
+		return hex.EncodeToString(h.Sum(nil))
+	}
+	filepath.WalkDir(src.Dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
@@ -320,4 +325,15 @@ func saveCache(m map[string]entry) {
 	if os.WriteFile(tmp, b, 0o644) == nil {
 		os.Rename(tmp, f)
 	}
+}
+
+// kernelDiffers: the machine runs another kernel (or kernel modules) than
+// the running system has.
+func kernelDiffers(booted, running string) bool {
+	for _, f := range []string{"kernel", "kernel-modules"} {
+		if real(filepath.Join(booted, f)) != real(filepath.Join(running, f)) {
+			return true
+		}
+	}
+	return false
 }

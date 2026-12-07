@@ -24,6 +24,7 @@ func TestClassify(t *testing.T) {
 	a := sys("a", "k1", "i1")
 	b := sys("b", "k1", "i1")
 	oldKernel := sys("old", "k0", "i0")
+	newInitrd := sys("initrd", "k1", "i0")
 	// a has a specialisation "gaming"
 	gaming := sys("a-gaming", "k1", "i1")
 	os.MkdirAll(filepath.Join(a, "specialisation"), 0o755)
@@ -37,6 +38,7 @@ func TestClassify(t *testing.T) {
 		{"up to date", a, a, a, a, Current},
 		{"up to date, booted another generation with the same kernel", a, a, b, a, Current},
 		{"restart for a new kernel", a, a, oldKernel, a, Restart},
+		{"only a new initrd: nothing waits", a, a, newInitrd, a, Current},
 		{"applied with test", a, b, a, a, Testing},
 		{"default, not running yet", b, a, b, a, NextBoot},
 		{"built, not applied", b, b, b, a, Built},
@@ -44,7 +46,7 @@ func TestClassify(t *testing.T) {
 		{"a specialisation runs", gaming, a, gaming, a, Current},
 	} {
 		s := Status{Running: tc.running, Default: tc.def, Booted: tc.booted, Wanted: tc.wanted}
-		classify(&s)
+		Classify(&s)
 		if s.State != tc.want {
 			t.Errorf("%s: got %s (%s), want %s", tc.name, s.State, s.Message, tc.want)
 		}
