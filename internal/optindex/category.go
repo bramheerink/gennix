@@ -33,7 +33,7 @@ var categoryOrder = []struct{ name, desc string }{
 	{"Sound & Media", "PipeWire, PulseAudio, video, streaming, torrents"},
 	{"Language, Time & Keyboard", "Time zone, language and region, keyboard layout, console"},
 	{"Users & Security", "Users, groups, sudo, polkit, security services"},
-	{"Programs", "Programs with system integration: Firefox, Steam, zsh, git, …"},
+	{"Program settings", "Extra setup for some programs: Steam, Firefox, zsh, git, … (installing is in Software)"},
 	{"Environment & Shell", "Environment variables, shells, system-wide settings"},
 	{"Virtualization & Containers", "Docker, Podman, libvirt, VMs, containers"},
 	{"Nix & Package Management", "Nix settings, garbage collection, unfree software"},
@@ -71,7 +71,7 @@ var prefixCategory = map[string]string{
 	"fonts":    "Desktop & Graphics", "xdg": "Desktop & Graphics", "qt": "Desktop & Graphics", "gtk": "Desktop & Graphics",
 	"environment":    "Environment & Shell",
 	"virtualisation": "Virtualization & Containers", "containers": "Virtualization & Containers",
-	"programs": "Programs",
+	"programs": "Program settings",
 	"sound":    "Sound & Media",
 }
 
@@ -143,7 +143,7 @@ func CategoryOf(o Option) string {
 	case "i18n":
 		return "Language, Time & Keyboard"
 	case "programs":
-		return "Programs"
+		return "Program settings"
 	case "virtualisation":
 		return "Virtualization & Containers"
 	case "system", "tasks", "config":

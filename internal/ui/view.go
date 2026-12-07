@@ -224,6 +224,10 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if n := pend[e.chap]; n > 0 {
 			badge += " " + pill(fmt.Sprintf("● %d", n), cYellow)
 		}
+	case eRegion:
+		icon, iconSt, labelSt = "◆", sAccent, sAccent.Bold(true)
+		label = "  Language and formats"
+		detail = m.regionNow() + " · enter to choose a combination"
 	case eAddIn:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
 		label = "  search all settings of " + e.chap + "…"
@@ -373,7 +377,10 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 	if e.kind == eMine || e.kind == eSuggest {
 		share = 68 // the setting's name matters more than its value here
 	}
-	labelW := min(lipgloss.Width(label), max(12, w*share/100))
+	if detail == "" && badge == "" {
+		share = 100 // nothing else on the row: the label may use it all
+	}
+	labelW := min(lipgloss.Width(label), max(12, w*share/100), max(12, w-4))
 	label = fit(label, labelW)
 	badgeW := lipgloss.Width(badge)
 	detailW := max(0, w-3-labelW-2-badgeW-1)
@@ -491,6 +498,14 @@ func (m Model) detailLines(w int) []string {
 		}
 		gap()
 		out = append(out, keyHint("enter", "open or close")+"  "+keyHint("←", "close"))
+	case eRegion:
+		add(sBold, "Language and formats")
+		gap()
+		row("now", m.regionNow(), sGreen)
+		gap()
+		add(sText, "The language of programs (i18n.defaultLocale) and the formats for dates, times, money, paper and units (the nine i18n.extraLocaleSettings) belong together. Enter opens ready-made combinations, such as English with European formats, that set all of them at once; the separate values are below them.")
+		gap()
+		out = append(out, keyHint("enter", "choose a combination"))
 	case eAddIn:
 		add(sBold, "Add a setting to "+e.chap)
 		gap()
@@ -627,6 +642,14 @@ func (m Model) detailLines(w int) []string {
 			state, st = state+" (pending)", sYellow
 		}
 		row("status", state, st)
+		if o, ok := m.programSetup(p.Attr); ok {
+			gap()
+			add(sAccent, "NixOS can also set it up")
+			add(sText, firstSentence(o.Desc))
+			v, _ := m.effective(o)
+			row(o.Name, map[bool]string{true: "on", false: "off"}[strings.TrimSpace(v) == "true"], sText)
+			add(sSubtle, "Turn it on in "+programsChap+", right below Software in My machine.")
+		}
 		gap()
 		out = append(out, keyHint("space", "install/remove"))
 	}

@@ -90,10 +90,20 @@ func (m *Model) buildMine() {
 	if len(mine[otherChap]) > 0 && byName[otherChap] == nil {
 		names = append(names, otherChap)
 	}
+	// program settings belong with the software: right below it
+	for i, n := range names {
+		if n == programsChap && i > 0 {
+			names = append([]string{n}, append(names[:i:i], names[i+1:]...)...)
+			break
+		}
+	}
 	for _, name := range names {
 		m.entries = append(m.entries, entry{kind: eChap, chap: name, cat: byName[name]})
 		if !m.openChap[name] {
 			continue
+		}
+		if name == regionChap && !m.a.Home {
+			m.entries = append(m.entries, entry{kind: eRegion, chap: name})
 		}
 		list := mine[name]
 		sort.Slice(list, func(i, j int) bool { return list[i].opt.Name < list[j].opt.Name })
@@ -168,6 +178,9 @@ func (m *Model) mineKey(key string) (tea.Cmd, bool) {
 				m.openChap[e.chap] = true
 			}
 			m.rebuild()
+			return nil, true
+		case eRegion:
+			m.startEdit(m.langOption())
 			return nil, true
 		case eAddIn:
 			m.open(vSearch, e.cat, nil)

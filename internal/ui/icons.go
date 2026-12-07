@@ -21,7 +21,7 @@ var icons = map[string]string{
 	"Sound & Media":               "🔊",
 	"Language, Time & Keyboard":   "🌍",
 	"Users & Security":            "🔐",
-	"Programs":                    "🧰",
+	"Program settings":            "🧰",
 	"Environment & Shell":         "🐚",
 	"Virtualization & Containers": "🐳",
 	"Nix & Package Management":    "🧊",

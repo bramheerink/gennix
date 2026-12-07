@@ -2,7 +2,9 @@ package ui
 
 import (
 	"slices"
+	"strings"
 
+	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
 )
 
@@ -128,4 +130,27 @@ func popularity(score int) string {
 		return "★     niche"
 	}
 	return "no numbers known"
+}
+
+// programSetup: the programs.<name>.enable option of a package, when NixOS
+// has one (Steam, Firefox, zsh, …): it installs and sets up the program.
+func (m *Model) programSetup(attr string) (optindex.Option, bool) {
+	if m.ox == nil || strings.Contains(attr, ".") {
+		return optindex.Option{}, false
+	}
+	for _, n := range []string{attr, pkgindex.Family(attr)} {
+		if o, ok := m.ox.Lookup("programs." + n + ".enable"); ok {
+			return o, true
+		}
+	}
+	return optindex.Option{}, false
+}
+
+// firstSentence of an option description, for a one-line hint.
+func firstSentence(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if i := strings.Index(s, ". "); i > 0 {
+		return s[:i+1]
+	}
+	return s
 }

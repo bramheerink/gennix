@@ -314,7 +314,7 @@ func TestSnapshotMine(t *testing.T) {
 		os.WriteFile(filepath.Join(out, name+".ansi"), []byte(m.View()), 0o644)
 	}
 	// Desktop & Graphics is the 6th row (after Software and 4 chapters)
-	shot("m1-desktop-open", "down", "down", "down", "down", "down", "enter", "down")
+	shot("m1-desktop-open", "down", "down", "down", "down", "down", "down", "enter", "down") // Desktop & Graphics: after Software, Program settings and 4 chapters
 	shot("m2-suggestion", "down", "down", "down", "down", "down")
 	shot("m3-turned-on", " ")
 	shot("m4-chapter-search", "end", "enter")
@@ -326,6 +326,7 @@ func TestSnapshotMine(t *testing.T) {
 		m = mm
 		shot("m5-language")
 	}
+	_ = mm
 }
 
 // TestMine: My machine shows only what is in the file, by chapter; a chapter
@@ -776,4 +777,64 @@ func TestRegionProfiles(t *testing.T) {
 			t.Fatalf("language: %+v", c)
 		}
 	})
+}
+
+// TestRegionRow: the Language chapter starts with a row for language and
+// formats together, which opens the combinations.
+func TestRegionRow(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n  time.timeZone = \"Asia/Bangkok\";\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "time.timeZone", Type: "null or string", Default: "null", Desc: "Time zone."},
+		{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`, Desc: "Locale."}})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.openChap[regionChap] = true
+	mm.rebuild()
+	for i, e := range mm.entries {
+		if e.kind == eRegion {
+			mm.cursor = i
+			if !strings.Contains(mm.View(), "English (US) everywhere") {
+				t.Fatalf("the row must say which combination applies:\n%s", mm.View())
+			}
+			var m2 tea.Model = mm
+			m2, _ = m2.Update(key("enter"))
+			if p := m2.(Model); p.view != vPick || p.entries[1].choice.Label != "English (US) everywhere" {
+				t.Fatalf("enter must open the combinations")
+			}
+			return
+		}
+	}
+	t.Fatal("no language-and-formats row in the chapter")
+}
+
+// TestStoreSetupHint: a package that NixOS can also set up (programs.X.enable)
+// says so in the Store.
+func TestStoreSetupHint(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = [ ];\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{{Name: "programs.steam.enable", Type: "boolean", Default: "false", Desc: "Whether to enable Steam. It also opens what Steam needs."}})
+	ix := pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "steam", Version: "1.0", Desc: "Digital distribution platform"}})
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.entries = []entry{{kind: ePkg, pkg: ix.Pkgs[0]}}
+	mm.cursor = 0
+	if got := strings.Join(mm.detailLines(70), "\n"); !strings.Contains(got, "NixOS can also set it up") || !strings.Contains(got, "programs.steam.enable") {
+		t.Fatalf("no setup hint:\n%s", got)
+	}
 }
