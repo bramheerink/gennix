@@ -398,3 +398,60 @@ func editDistance(a, b string) int {
 	}
 	return prev[len(rb)]
 }
+
+// commonValues are the values most people pick, per option (or kind), in
+// order. Pickers show them first.
+var commonValues = map[string][]string{
+	"locale": {"en_US.UTF-8", "en_GB.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8", "es_ES.UTF-8", "nl_NL.UTF-8",
+		"it_IT.UTF-8", "pt_BR.UTF-8", "ru_RU.UTF-8", "pl_PL.UTF-8", "ja_JP.UTF-8", "zh_CN.UTF-8", "C.UTF-8"},
+	"time.timeZone": {"UTC", "Europe/London", "Europe/Amsterdam", "Europe/Berlin", "Europe/Paris", "America/New_York",
+		"America/Chicago", "America/Los_Angeles", "Asia/Tokyo", "Asia/Shanghai", "Asia/Kolkata", "Australia/Sydney"},
+	"services.xserver.xkb.layout":  {"us", "gb", "de", "fr", "es", "it", "nl", "be", "ch", "se", "no", "dk", "pt", "br", "ru", "jp"},
+	"services.xserver.xkb.variant": {"", "intl", "altgr-intl", "dvorak", "colemak", "nodeadkeys"},
+	"services.xserver.xkb.options": {"caps:escape", "ctrl:nocaps", "caps:swapescape", "compose:ralt", "grp:alt_shift_toggle", "grp:win_space_toggle", "terminate:ctrl_alt_bksp"},
+	"console.keyMap":               {"us", "uk", "de", "de-latin1", "fr", "es", "it", "nl", "be-latin1", "sv-latin1", "no", "dk"},
+}
+
+// Common lists the values most people choose for this option, in order,
+// with what this machine uses now first. Pickers show them on top (and
+// again in the full list).
+func (o Option) Common() []string {
+	key, now := o.Name, ""
+	switch {
+	case o.Name == "i18n.defaultLocale" || strings.HasPrefix(o.Name, "i18n.extraLocaleSettings."):
+		key, now = "locale", machineLocale()
+	case o.Name == "time.timeZone":
+		now = machineTimeZone()
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range append([]string{now}, commonValues[key]...) {
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// machineTimeZone is the zone this machine uses now (from /etc/localtime).
+func machineTimeZone() string {
+	t, err := os.Readlink("/etc/localtime")
+	if err != nil {
+		return ""
+	}
+	if i := strings.Index(t, "zoneinfo/"); i >= 0 {
+		return t[i+len("zoneinfo/"):]
+	}
+	return ""
+}
+
+// machineLocale is the locale this session uses now.
+func machineLocale() string {
+	for _, k := range []string{"LC_ALL", "LANG"} {
+		if v := os.Getenv(k); v != "" && v != "C" {
+			return strings.Replace(v, ".utf8", ".UTF-8", 1)
+		}
+	}
+	return ""
+}

@@ -45,6 +45,10 @@ func (m *Model) startPick(o optindex.Option, set app.ChoiceSet) {
 	default:
 		m.search.Placeholder = fmt.Sprintf("type to filter %d choices", n)
 	}
+	m.cursor = 0
+	for m.cursor < len(m.entries)-1 && m.entries[m.cursor].kind == eHead {
+		m.cursor++
+	}
 	cur := m.pickCurrent()
 	for i, e := range m.entries {
 		if len(cur) > 0 && valueText(e.choice.Value) == cur[0] {
@@ -129,6 +133,9 @@ func (m *Model) buildPick() {
 	q := strings.TrimSpace(m.search.Value())
 	ql := strings.ToLower(q)
 	list := m.pickSet.Choices
+	if q == "" {
+		m.buildPickTop(list)
+	}
 	if m.pickSet.Search != nil && q != "" {
 		list = m.pickSet.Search(q)
 	}
@@ -150,6 +157,12 @@ func (m *Model) buildPick() {
 // choose applies the picked value (or toggles it in a list) as a pending change.
 func (m *Model) choose(c optindex.Choice) {
 	o := m.pickOpt
+	if p, ok := c.Value.(regionProfile); ok {
+		m.applyRegion(p)
+		m.back()
+		m.rebuildKeep()
+		return
+	}
 	if c.Value == nil {
 		m.unset(o)
 		m.back()
@@ -209,10 +222,44 @@ func (m *Model) choose(c optindex.Choice) {
 
 // picked reports whether a choice is (part of) the current value.
 func (m *Model) picked(c optindex.Choice) bool {
+	if p, ok := c.Value.(regionProfile); ok {
+		return m.regionIs(p)
+	}
 	for _, p := range m.pickCurrent() {
 		if p == valueText(c.Value) {
 			return true
 		}
 	}
 	return false
+}
+
+// buildPickTop: before the full list, ready-made combinations (language and
+// regional formats) and the values most people choose. Those stay in the
+// full list too, so nothing seems to be missing there.
+func (m *Model) buildPickTop(list []optindex.Choice) {
+	if isLocaleOption(m.pickOpt.Name) {
+		m.entries = append(m.entries, entry{kind: eHead, chap: "Language and formats together"})
+		for _, r := range regionProfiles {
+			m.entries = append(m.entries, entry{kind: eChoice, opt: m.pickOpt,
+				choice: optindex.Choice{Value: r.P, Label: r.Label, Note: r.P.Note}})
+		}
+	}
+	byValue := map[string]optindex.Choice{}
+	for _, c := range list {
+		byValue[valueText(c.Value)] = c
+	}
+	var common []entry
+	for _, v := range m.pickOpt.Common() {
+		if c, ok := byValue[v]; ok {
+			common = append(common, entry{kind: eChoice, choice: c, opt: m.pickOpt})
+		}
+	}
+	if len(common) == 0 && !isLocaleOption(m.pickOpt.Name) {
+		return
+	}
+	if len(common) > 0 {
+		m.entries = append(m.entries, entry{kind: eHead, chap: "Often chosen"})
+		m.entries = append(m.entries, common...)
+	}
+	m.entries = append(m.entries, entry{kind: eHead, chap: "All values"})
 }

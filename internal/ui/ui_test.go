@@ -318,6 +318,14 @@ func TestSnapshotMine(t *testing.T) {
 	shot("m2-suggestion", "down", "down", "down", "down", "down")
 	shot("m3-turned-on", " ")
 	shot("m4-chapter-search", "end", "enter")
+	// the language picker, from a fresh model
+	m, _ = m.Update(key("esc"))
+	mm := m.(Model)
+	if o, ok := ox.Lookup("i18n.defaultLocale"); ok {
+		mm.startEdit(o)
+		m = mm
+		shot("m5-language")
+	}
 }
 
 // TestMine: My machine shows only what is in the file, by chapter; a chapter
@@ -649,4 +657,123 @@ func TestPickerList(t *testing.T) {
 	if got := mm.optCh[o.Name].Value; fmt.Sprint(got) != "[networkmanager audio mygrp]" {
 		t.Fatalf("adding your own group: %v", got)
 	}
+}
+
+// TestIcons: every category and store group has an emoji, and each is one
+// colour-picture emoji of two columns (no variation selector or joiner, which
+// terminals measure differently and which would shift the frames).
+func TestIcons(t *testing.T) {
+	for name, e := range icons {
+		if w := lipgloss.Width(e); w != 2 {
+			t.Errorf("%s: %q is %d columns wide", name, e, w)
+		}
+		if strings.ContainsAny(e, "️‍") || len([]rune(e)) != 1 {
+			t.Errorf("%s: %q is not a single emoji code point", name, e)
+		}
+	}
+	for _, g := range pkgindex.Groups {
+		if icons[g] == "" {
+			t.Errorf("store group %q has no icon", g)
+		}
+	}
+	ox, _ := testIndexes()
+	for _, c := range ox.Categories() {
+		if icons[c.Name] == "" {
+			t.Errorf("category %q has no icon", c.Name)
+		}
+	}
+}
+
+// TestRegionProfiles: the locale picker starts with ready-made combinations
+// and the often chosen values (which stay in the full list); a profile sets
+// the language and all regional formats together.
+func TestRegionProfiles(t *testing.T) {
+	open := func(t *testing.T, cfg string) Model {
+		dir := t.TempDir()
+		t.Setenv("GENNIX_HOME", dir)
+		cfgDir := filepath.Join(dir, "test")
+		os.MkdirAll(cfgDir, 0o755)
+		os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte(cfg), 0o644)
+		a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+		m0, _ := New(a, configs.Open())
+		ox := optindex.FromOptions("test", []optindex.Option{{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`, Desc: "Locale."},
+			{Name: "i18n.extraLocaleSettings", Type: "attribute set of string", Default: "{ }", Desc: "Formats."}})
+		_, ix := testIndexes()
+		var m tea.Model = m0
+		m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+		m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+		mm := m.(Model)
+		mm.startEdit(optindex.Option{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`})
+		if mm.view != vPick {
+			t.Fatalf("no picker")
+		}
+		return mm
+	}
+	pick := func(t *testing.T, mm Model, label string) Model {
+		t.Helper()
+		for i, e := range mm.entries {
+			if e.kind == eChoice && e.choice.Label == label {
+				mm.cursor = i
+				var m2 tea.Model = mm
+				m2, _ = m2.Update(key("enter"))
+				return m2.(Model)
+			}
+		}
+		t.Fatalf("%q not offered", label)
+		return mm
+	}
+	thai := "{ ... }: {\n  i18n.defaultLocale = \"en_US.UTF-8\";\n  i18n.extraLocaleSettings = {\n"
+	for _, k := range lcKeys {
+		thai += "    " + k + " = \"th_TH.UTF-8\";\n"
+	}
+	thai += "  };\n}\n"
+
+	t.Run("layout", func(t *testing.T) {
+		mm := open(t, thai)
+		if mm.entries[0].kind != eHead || mm.entries[mm.cursor].kind == eHead {
+			t.Fatalf("must start with a heading, cursor on a value: %+v", mm.entries[:2])
+		}
+		n := 0
+		for _, e := range mm.entries {
+			if e.kind == eChoice && e.choice.Label == "en_US.UTF-8" {
+				n++
+			}
+		}
+		if n != 2 {
+			t.Fatalf("en_US.UTF-8 must be among the often chosen and in the full list, found %d times", n)
+		}
+		if !mm.regionIs(regionProfiles[6].P) || mm.regionIs(regionProfiles[0].P) {
+			t.Fatal("the Thai-formats profile must be marked as current")
+		}
+	})
+	t.Run("same everywhere removes the block", func(t *testing.T) {
+		mm := pick(t, open(t, thai), "English (US) everywhere")
+		if c := mm.optCh[optFormats]; !c.Unset {
+			t.Fatalf("formats must go: %+v", mm.optCh)
+		}
+		if _, ok := mm.optCh[optLang]; ok {
+			t.Fatal("the language did not change")
+		}
+	})
+	t.Run("other formats change the block", func(t *testing.T) {
+		mm := pick(t, open(t, thai), "English (US), European formats")
+		for _, k := range lcKeys {
+			if c := mm.optCh[optFormats+"."+k]; c.Value != "en_IE.UTF-8" {
+				t.Fatalf("%s: %+v", k, c)
+			}
+		}
+		if !mm.regionIs(regionProfiles[1].P) {
+			t.Fatal("the chosen profile must be marked")
+		}
+	})
+	t.Run("no block yet: one new block", func(t *testing.T) {
+		mm := pick(t, open(t, "{ ... }: {\n  networking.hostName = \"x\";\n}\n"), "English (US), Dutch formats")
+		all, ok := mm.optCh[optFormats].Value.(map[string]any)
+		if !ok || len(all) != 9 || all["LC_TIME"] != "nl_NL.UTF-8" {
+			t.Fatalf("formats: %+v", mm.optCh[optFormats])
+		}
+		if c := mm.optCh[optLang]; c.Value != "en_US.UTF-8" {
+			t.Fatalf("language: %+v", c)
+		}
+	})
 }

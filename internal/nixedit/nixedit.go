@@ -8,6 +8,7 @@
 package nixedit
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"regexp"
@@ -218,7 +219,8 @@ func Set(root, option string, v any) (*Plan, error) {
 	if !f.HasBody {
 		return nil, fmt.Errorf("could not find a place in %s to insert %s", f.Path, option)
 	}
-	newSrc := insert(f, segs, nixexpr.Value(v))
+	newSrc := insert(f, segs, newValue(v))
+	newSrc = fillIndent(newSrc)
 	if err := validate(f.Path, newSrc); err != nil {
 		return nil, err
 	}
@@ -752,3 +754,45 @@ var pkgRefOnly = regexp.MustCompile(`^pkgs\.[A-Za-z0-9_'.-]+$`)
 
 // PkgRef reports whether a value is exactly one package reference.
 func PkgRef(value string) bool { return pkgRefOnly.MatchString(strings.TrimSpace(value)) }
+
+// indentMark stands for the indentation of the line a new binding lands on;
+// fillIndent replaces it once that is known.
+const indentMark = "\x01"
+
+// newValue renders a new value; an attribute set of more than two entries is
+// written one entry per line, as people write it:
+//
+//	i18n.extraLocaleSettings = {
+//	  LC_ADDRESS = "en_IE.UTF-8";
+//	  …
+//	};
+func newValue(v any) string {
+	m, ok := v.(map[string]any)
+	if !ok || len(m) <= 2 {
+		return nixexpr.Value(v)
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString("{\n")
+	for _, k := range keys {
+		one := nixexpr.Value(map[string]any{k: m[k]}) // "{ k = v; }"
+		b.WriteString(indentMark + "  " + strings.TrimSuffix(strings.TrimPrefix(one, "{ "), " }") + "\n")
+	}
+	b.WriteString(indentMark + "}")
+	return b.String()
+}
+
+func fillIndent(src []byte) []byte {
+	i := bytes.Index(src, []byte(indentMark))
+	if i < 0 {
+		return src
+	}
+	// the line holding the opening brace, just before the first mark
+	open := bytes.LastIndexByte(src[:i-1], '\n') + 1
+	ind := nixsrc.LineIndent(src, uint(open))
+	return bytes.ReplaceAll(src, []byte(indentMark), []byte(ind))
+}

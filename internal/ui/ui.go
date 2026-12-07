@@ -66,6 +66,7 @@ const (
 	ePkgCLI   // the terminal programs of a store group, fold open
 	ePkgMore  // show more programs of a store group
 	eChoice   // a value in the picker
+	eHead     // a heading in the picker (often chosen, all values)
 )
 
 type entry struct {

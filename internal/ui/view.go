@@ -181,7 +181,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		detail = "experiment safely"
 	case eSoftware:
 		icon, iconSt = dot, sPeach
-		label, labelSt = "Software", sText.Bold(true)
+		label, labelSt = withIcon("Software"), sText.Bold(true)
 		detail = fmt.Sprintf("%d installed", len(m.installed))
 		if len(m.addPkgs)+len(m.rmPkgs) > 0 {
 			badge = pill(fmt.Sprintf("● %d", len(m.addPkgs)+len(m.rmPkgs)), cYellow)
@@ -189,7 +189,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 	case eCat:
 		icon = dot
 		iconSt = lipgloss.NewStyle().Foreground(catColor[idx%len(catColor)])
-		label, labelSt = e.cat.Name, sText.Bold(true)
+		label, labelSt = withIcon(e.cat.Name), sText.Bold(true)
 		detail = fmt.Sprintf("%d", e.cat.Count)
 		if n := m.catSet[e.cat]; n > 0 {
 			badge = softPill(fmt.Sprintf("✓ %d", n), cGreen)
@@ -214,7 +214,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if m.openChap[e.chap] {
 			icon = "▾"
 		}
-		label, labelSt = e.chap, sSubtle
+		label, labelSt = withIcon(e.chap), sSubtle
 		if set[e.chap] > 0 || pend[e.chap] > 0 {
 			iconSt, labelSt = sAccent, sText.Bold(true)
 		}
@@ -331,6 +331,8 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			label = "  " + label
 		}
 		detail = sPeach.Render(e.pkg.Version) + "  " + desc
+	case eHead:
+		label, labelSt = e.chap, sAccent.Bold(true)
 	case eChoice:
 		icon, iconSt = "○", sSubtle
 		if m.picked(e.choice) {
@@ -343,7 +345,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if m.pkgOpen[e.chap] {
 			icon = "▾"
 		}
-		label, labelSt = e.chap, sText.Bold(true)
+		label, labelSt = withIcon(e.chap), sText.Bold(true)
 		if e.chap == storeInstalled {
 			detail = fmt.Sprintf("%d programs", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
 			iconSt = sGreen
