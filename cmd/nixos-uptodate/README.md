@@ -40,3 +40,26 @@ channel or lock file, not to upstream; the same path does not prove that the
 activation succeeded.
 
 Part of [gennix](../../README.md), which uses the same check in its top bar.
+
+## In the shell prompt
+
+`nix/nixos-uptodate.nix` is a NixOS module. A background service runs the
+check after boot, after every rebuild, when `/etc/nixos` changes and every
+hour, and writes the answer to `/run/nixos-uptodate`; the bash and zsh
+prompts only read that file:
+
+```
+⟳ rebuild [aph@lamport:~]$     your configuration differs from what runs
+↻ restart [aph@lamport:~]$     another kernel runs than the system has
+⬆ update  [aph@lamport:~]$     a newer NixOS release is out
+```
+
+```nix
+imports = [ /path/to/gennix/nix/nixos-uptodate.nix ];
+programs.nixos-uptodate.enable = true;
+# with gennix, whose configurations live in your home folder:
+# programs.nixos-uptodate = { command = "gennix status --json"; user = "alice"; };
+```
+
+Elsewhere (fish, starship): read `/run/nixos-uptodate/prompt` (one word:
+rebuild, restart, update, or nothing). Tested in a VM: `nix-build tests/uptodate.nix`.

@@ -28,6 +28,7 @@ func main() {
 	fresh := flag.Bool("fresh", false, "evaluate again instead of using the last answer (kept up to an hour)")
 	asJSON := flag.Bool("json", false, "print the answer as JSON")
 	quiet := flag.Bool("q", false, "print nothing; only the exit code")
+	offline := flag.Bool("offline", false, "do not ask channels.nixos.org whether a newer NixOS release exists")
 	var include multi
 	flag.Var(&include, "I", "add a path to the Nix search path, as for nixos-rebuild (repeatable)")
 	flag.Usage = func() {
@@ -43,6 +44,19 @@ func main() {
 	s := drift.Compare(context.Background(), src, *fresh)
 	if strings.Contains(s.Error, "does not provide attribute") {
 		s.Error = "the flake has no nixosConfigurations for this name; pass -flake REF#<name>"
+	}
+	if !*offline && s.Running != "" {
+		var u *drift.Update
+		var err error
+		if src.Kind == "flake" {
+			u, err = drift.FlakeUpdate(context.Background(), src.Dir)
+		} else if p := find("nixpkgs", src.Args); p != "" {
+			u, err = drift.ChannelUpdate(context.Background(), realpath(p))
+		}
+		s.Updates = u
+		if err != nil {
+			s.UpdateError = err.Error()
+		}
 	}
 	switch {
 	case *quiet:
@@ -83,6 +97,9 @@ func source(flake string, include []string) (drift.Source, string) {
 		}, "flake " + ref + "#" + host
 	}
 	cfg := find("nixos-config", args)
+	if cfg == "" {
+		return drift.Source{Kind: "channel", Expr: "(import <nixpkgs/nixos> { }).config.system.build.toplevel", Args: args}, "no configuration found (nixos-config in NIX_PATH)"
+	}
 	note := "channel configuration " + cfg
 	if user := find("nixpkgs", args); strings.Contains(user, "/.nix-defexpr/") || strings.Contains(user, "/per-user/") && !strings.Contains(user, "/per-user/root/") {
 		note += "\n  note: your NIX_PATH uses your own nixpkgs channel (" + user + "); sudo nixos-rebuild uses root's"
@@ -133,6 +150,13 @@ func text(s drift.Status, src drift.Source, note string) string {
 	if s.Wanted != "" && s.Wanted != s.Running {
 		row("builds", s.Wanted)
 	}
+	if u := s.Updates; u != nil {
+		if u.Available {
+			fmt.Fprintf(&b, "⬆ a newer %s release is out: %s\n", u.Channel, u.How)
+		} else {
+			fmt.Fprintf(&b, "✓ the newest %s release\n", u.Channel)
+		}
+	}
 	switch s.State {
 	case drift.Behind, drift.Built:
 		b.WriteString("\nApply: sudo nixos-rebuild switch\n")
@@ -163,3 +187,10 @@ type multi []string
 
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
+
+func realpath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
+}

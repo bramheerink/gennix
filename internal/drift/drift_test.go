@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestClassify: every state from the running, default, booted and wanted
@@ -49,6 +50,20 @@ func TestClassify(t *testing.T) {
 		Classify(&s)
 		if s.State != tc.want {
 			t.Errorf("%s: got %s (%s), want %s", tc.name, s.State, s.Message, tc.want)
+		}
+	}
+}
+
+// TestCacheKeyNeverWalksRoot: without a configuration folder the key must
+// not read the whole disk.
+func TestCacheKeyNeverWalksRoot(t *testing.T) {
+	for _, dir := range []string{"", ".", "/", "/nix/store/x"} {
+		done := make(chan string)
+		go func() { done <- cacheKey(t.Context(), Source{Kind: "flake", Expr: "x", Dir: dir}) }()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("cacheKey(%q) walks too much", dir)
 		}
 	}
 }

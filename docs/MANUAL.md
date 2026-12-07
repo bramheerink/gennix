@@ -517,6 +517,12 @@ what your configuration builds: "system up to date", "restart recommended",
 "rebuild needed · A deploys", … gennix works it out in the background without
 building anything. On the command line: `gennix status`.
 
+**In your shell prompt.** `nix/nixos-uptodate.nix` (a NixOS module) shows
+"⟳ rebuild", "↻ restart" or "⬆ update" before your bash or zsh prompt when
+needed; set it to `command = "gennix status --json"; user = "<you>";` when
+you deploy with gennix. The same check works without gennix:
+`nixos-uptodate`.
+
 **Choosing values.** Settings with a known set of values open a list instead
 of a text field: locales, time zones, keyboard layouts, groups, kernel
 modules, network interfaces, disks, video drivers, packages, kernels and more.

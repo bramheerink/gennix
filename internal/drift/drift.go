@@ -57,6 +57,9 @@ type Status struct {
 	RunConfig string `json:"running_config,omitempty"` // gennix configuration that runs, if any
 	Error     string `json:"error,omitempty"`
 	Cached    bool   `json:"cached,omitempty"`
+	// Updates: is a newer NixOS release out than the nixpkgs in use (nil: not asked)
+	Updates     *Update `json:"updates,omitempty"`
+	UpdateError string  `json:"update_error,omitempty"`
 }
 
 // Paths of the machine; variables for tests.
@@ -272,12 +275,18 @@ func cacheKey(ctx context.Context, src Source) string {
 			fmt.Fprintln(h, real(strings.TrimSpace(string(out))))
 		}
 	}
-	if src.Dir == "" {
+	// only a real configuration folder: never / or the current folder, and
+	// never more than a configuration plausibly has
+	if !filepath.IsAbs(src.Dir) || filepath.Clean(src.Dir) == "/" || strings.HasPrefix(src.Dir, "/nix/store") {
 		return hex.EncodeToString(h.Sum(nil))
 	}
+	files := 0
 	filepath.WalkDir(src.Dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
+		}
+		if files++; files > 5000 {
+			return filepath.SkipAll
 		}
 		if d.IsDir() && (d.Name() == ".git" || d.Name() == "result") {
 			return filepath.SkipDir
