@@ -861,9 +861,26 @@ Findings from the research (scratchpad report, 2026-12-07):
 - Output paths are compared, not `.drv` files: different derivations can give
   the same system, images register no deriver, copied systems lack the `.drv`.
 - `nix-instantiate --eval` is read-only (no `.drv`, no builds; a config that
-  needs a build during evaluation fails instead). ~7 s here, then cached on
-  the configuration's files, nixpkgs' store path and the expression, for at
-  most an hour (unpinned fetches move on by themselves).
+  needs a build during evaluation fails instead). ~7 s here: the output path
+  is a hash over the whole build graph (10,427 derivations for this laptop),
+  which Nix rebuilds from scratch on every evaluation (profile, 2026-12-08:
+  make-derivation 43% inclusive, the module system 25% self, the manual 11%,
+  the configuration itself ~0%).
+- So the answer is cached on a **fingerprint** of what the evaluation reads
+  (`fingerprintOf`): the expression and arguments, every `<name>` on the
+  search path by its store path, the configuration's Nix files by meaning
+  (tree-sitter tokens without comments, spaces and indentation; strings and
+  `''…''` blocks as written), every other file byte for byte, and the
+  files and folders outside the configuration that its code names. Equal
+  fingerprint, equal answer: 0.08 s instead of ~7 s, also after reformatting
+  or a comment. Reused for a day (a safety net); for an hour when the
+  configuration reads what the fingerprint cannot see (unpinned
+  `builtins.fetchGit`, `getEnv`, `currentTime`, a path built while
+  evaluating). A deploy records what it built, so the check after it needs no
+  evaluation at all. This is the missing "verifying trace" / early cutoff
+  for evaluation in the terms of *Build Systems à la Carte* (Mokhov,
+  Mitchell, Peyton Jones).
+
 - eval-config gives a *different system from the same files* unless it is
   told where it was called from (`modulesLocation`, as `<nixpkgs/nixos>`
   does): the module list is wrapped differently and e.g. systemPackages are

@@ -25,9 +25,14 @@ with `/run/current-system`, the default boot entry and `/run/booted-system`:
 | restart recommended (another kernel runs) · starts at next restart · applied until restart (`nixos-rebuild test`) | 2 |
 | unknown (the evaluation failed) | 3 |
 
-An answer is reused for an hour while the configuration's files and nixpkgs
-are unchanged (`-fresh` evaluates again): unpinned fetches such as
-`builtins.fetchGit` on a branch move on by themselves.
+The evaluation takes seconds (Nix recomputes the whole build graph of the
+system every time), so the answer is reused while nothing it depends on
+changed: the configuration's Nix files by meaning (comments, spaces and
+indentation do not count), its other files byte for byte, files it names
+outside its folder, and nixpkgs by its store path. Then it answers in about
+a tenth of a second. A reused answer is checked again after a day; after an
+hour when the configuration reads things that can change by themselves
+(`builtins.fetchGit` on a branch, `getEnv`). `-fresh` evaluates again.
 
 Output paths are compared, not derivations: different derivations can build
 the same system, and systems from images or other machines have no local

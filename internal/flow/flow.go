@@ -92,6 +92,8 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 		return fail("Building the system failed.")
 	}
 	ui.say("      ✓ %s", sys)
+	// the rebuild check knows this now: no evaluation needed after the deploy
+	a.RememberBuilt(ctx, rev, sys)
 
 	if o.BootTest {
 		ui.say("\n[2b]  Booting it in a headless VM…")

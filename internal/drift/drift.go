@@ -21,14 +21,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"gennix/internal/nixsrc"
 )
 
 // States, from good to bad.
@@ -198,24 +200,51 @@ var Timeout = 2 * time.Minute
 var mu sync.Mutex // one evaluation at a time
 
 // EvalCached evaluates the store path of src, reusing an earlier answer when
-// nothing it depends on changed (the configuration's files, nixpkgs, the
-// expression) and it is younger than TTL.
+// its fingerprint (see fingerprintOf) is the same: for PureTTL, or TTL when
+// the configuration reads things gennix cannot see.
 func EvalCached(ctx context.Context, src Source, force bool) (string, bool, error) {
 	mu.Lock()
 	defer mu.Unlock()
-	key := cacheKey(ctx, src)
+	fp := fingerprintOf(ctx, src)
 	cache := loadCache()
-	if e, ok := cache[key]; ok && !force && time.Since(e.At) < TTL && e.Path != "" {
+	if e, ok := cache[fp.key]; ok && !force && e.Path != "" && time.Since(e.At) < e.ttl() {
 		return e.Path, true, nil
 	}
 	path, err := Eval(ctx, src)
 	if err != nil {
 		return "", false, err
 	}
-	cache[key] = entry{Path: path, At: time.Now()}
+	cache[fp.key] = entry{Path: path, At: time.Now(), Files: fp.files, Impure: len(fp.impure) > 0}
 	saveCache(cache)
 	return path, false, nil
 }
+
+// Remember records the system src evaluates to when it is known otherwise
+// (a deploy just built it), so the next check needs no evaluation.
+func Remember(ctx context.Context, src Source, path string) {
+	mu.Lock()
+	defer mu.Unlock()
+	fp := fingerprintOf(ctx, src)
+	cache := loadCache()
+	cache[fp.key] = entry{Path: path, At: time.Now(), Files: fp.files, Impure: len(fp.impure) > 0}
+	saveCache(cache)
+}
+
+// Known: the remembered system of src, if its inputs did not change (no
+// evaluation).
+func Known(ctx context.Context, src Source) (string, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	fp := fingerprintOf(ctx, src)
+	if e, ok := loadCache()[fp.key]; ok && e.Path != "" && time.Since(e.At) < e.ttl() {
+		return e.Path, true
+	}
+	return "", false
+}
+
+// Impurities says why src's answer can change without a visible change
+// (for gennix status --why).
+func Impurities(ctx context.Context, src Source) []string { return fingerprintOf(ctx, src).impure }
 
 // Eval evaluates the store path of a system expression, read-only: nothing
 // is built or written to the store (configurations that need a build during
@@ -263,49 +292,176 @@ func lastLine(s string) string {
 	return "evaluation failed"
 }
 
-// cacheKey covers what the evaluation depends on that gennix can see: the
-// expression and arguments, nixpkgs (the channel's store path), and the
-// content of the configuration's folder.
-func cacheKey(ctx context.Context, src Source) string {
-	h := sha256.New()
-	fmt.Fprintln(h, src.Kind, src.Expr, src.Installable, strings.Join(src.Args, " "))
-	if src.Kind != "flake" {
-		args := append([]string{"--find-file", "nixpkgs"}, src.Args...)
-		if out, err := exec.CommandContext(ctx, "nix-instantiate", args...).Output(); err == nil {
-			fmt.Fprintln(h, real(strings.TrimSpace(string(out))))
-		}
-	}
-	// only a real configuration folder: never / or the current folder, and
-	// never more than a configuration plausibly has
-	if !filepath.IsAbs(src.Dir) || filepath.Clean(src.Dir) == "/" || strings.HasPrefix(src.Dir, "/nix/store") {
-		return hex.EncodeToString(h.Sum(nil))
-	}
+// A fingerprint covers everything the evaluation reads that gennix can see,
+// so that equal fingerprints mean an equal result and the evaluation (about
+// seven seconds: Nix rebuilds the whole graph of ten thousand derivations
+// every time) can be skipped:
+//
+//   - the expression and its arguments;
+//   - nixpkgs and every other <name> on the search path (NIX_PATH, -I), by
+//     their store paths, which never change;
+//   - the configuration's files: Nix files by their meaning (tree-sitter
+//     tokens without comments, spaces and indentation, so reformatting or a
+//     comment changes nothing), every other file byte for byte;
+//   - files and folders outside the configuration that its code names.
+//
+// What it cannot see makes it impure: an unpinned fetchGit, getEnv,
+// currentTime, a path built while evaluating. Impure answers are reused for
+// TTL only; pure ones for PureTTL (a safety net, not a guess).
+type fingerprint struct {
+	key    string   // the whole evaluation
+	files  string   // only the inputs (without the expression)
+	impure []string // why it may change without a visible change
+}
+
+// PureTTL bounds reuse of a pure answer anyway (a day): a background check
+// re-evaluates then, the shown answer stays instant.
+var PureTTL = 24 * time.Hour
+
+// maxFiles bounds how much is hashed: never more than a configuration
+// plausibly has.
+const maxFiles = 5000
+
+func fingerprintOf(ctx context.Context, src Source) fingerprint {
+	in := sha256.New()
+	var impure []string
+	fmt.Fprintln(in, "fingerprint v2")
+	fmt.Fprintln(in, "NIX_PATH", os.Getenv("NIX_PATH"))
+	search := map[string]bool{"nixpkgs": src.Kind != "flake"}
 	files := 0
-	filepath.WalkDir(src.Dir, func(p string, d fs.DirEntry, err error) error {
+	seen := map[string]bool{}
+	var queue []string
+	// hashFile adds one file: Nix by meaning, the rest as bytes
+	hashFile := func(p string) {
+		if files++; files > maxFiles || seen[p] {
+			return
+		}
+		seen[p] = true
+		b, err := os.ReadFile(p)
 		if err != nil {
-			return nil
+			fmt.Fprintln(in, "unreadable", p)
+			return
 		}
-		if files++; files > 5000 {
-			return filepath.SkipAll
-		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "result") {
-			return filepath.SkipDir
-		}
-		if d.Type().IsRegular() {
-			if f, err := os.Open(p); err == nil {
-				fmt.Fprintln(h, p)
-				io.Copy(h, io.LimitReader(f, 16<<20))
-				f.Close()
+		fmt.Fprintln(in, "file", p)
+		if strings.HasSuffix(p, ".nix") {
+			if fp, err := nixsrc.FingerprintOf(p, b); err == nil {
+				in.Write(fp.Tokens)
+				queue = append(queue, fp.Paths...)
+				for _, s := range fp.Search {
+					search[s] = true
+				}
+				for _, why := range fp.Impure {
+					impure = append(impure, filepath.Base(p)+": "+why)
+				}
+				return
 			}
 		}
-		return nil
-	})
-	return hex.EncodeToString(h.Sum(nil))
+		in.Write(b)
+	}
+	// hashTree adds a folder (configuration, or one its code names)
+	hashTree := func(dir string) {
+		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || files > maxFiles {
+				return filepath.SkipAll
+			}
+			if d.IsDir() && p != dir && (d.Name() == ".git" || d.Name() == "result" || strings.HasPrefix(d.Name(), "result-")) {
+				return filepath.SkipDir
+			}
+			if d.Type().IsRegular() {
+				hashFile(p)
+			}
+			return nil
+		})
+	}
+	// only a real configuration folder: never /, never the store
+	inDir := func(p string) bool { return false }
+	if filepath.IsAbs(src.Dir) && filepath.Clean(src.Dir) != "/" && !strings.HasPrefix(src.Dir, "/nix/store") {
+		dir := filepath.Clean(src.Dir)
+		inDir = func(p string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
+		hashTree(dir)
+	} else if src.Dir != "" {
+		impure = append(impure, "the configuration folder "+src.Dir+" is not hashed")
+	}
+	// what the code names outside it, and what that names in turn
+	for len(queue) > 0 && files <= maxFiles {
+		p := queue[0]
+		queue = queue[1:]
+		if inDir(p) || seen[p] {
+			continue
+		}
+		if strings.HasPrefix(p, "/nix/store/") {
+			fmt.Fprintln(in, "store", p) // never changes
+			seen[p] = true
+			continue
+		}
+		st, err := os.Stat(p)
+		switch {
+		case err != nil:
+			fmt.Fprintln(in, "missing", p)
+			seen[p] = true
+		case st.IsDir():
+			seen[p] = true
+			if filepath.Clean(p) == "/" || p == os.Getenv("HOME") {
+				impure = append(impure, "names the folder "+p)
+				continue
+			}
+			hashTree(p)
+		default:
+			hashFile(p)
+		}
+	}
+	if files > maxFiles {
+		impure = append(impure, fmt.Sprintf("more than %d files", maxFiles))
+	}
+	// the search path, by where it points now
+	var names []string
+	for s, on := range search {
+		if on {
+			names = append(names, s)
+		}
+	}
+	sort.Strings(names)
+	for _, s := range names {
+		args := append([]string{"--find-file", s}, src.Args...)
+		out, err := exec.CommandContext(ctx, "nix-instantiate", args...).Output()
+		p := real(strings.TrimSpace(string(out)))
+		switch {
+		case err != nil || p == "":
+			fmt.Fprintln(in, "search", s, "not found")
+		case strings.HasPrefix(p, "/nix/store/"):
+			fmt.Fprintln(in, "search", s, p)
+		default:
+			// a folder that can change (e.g. a checkout of nixpkgs)
+			fmt.Fprintln(in, "search", s, p)
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				if s == "nixpkgs" {
+					impure = append(impure, "nixpkgs is the folder "+p+", not a fixed version")
+				} else {
+					hashTree(p)
+				}
+			} else if err == nil {
+				hashFile(p)
+			}
+		}
+	}
+	files2 := hex.EncodeToString(in.Sum(nil))
+	all := sha256.New()
+	fmt.Fprintln(all, src.Kind, src.Expr, src.Installable, strings.Join(src.Args, " "), files2)
+	return fingerprint{key: hex.EncodeToString(all.Sum(nil)), files: files2, impure: impure}
 }
 
 type entry struct {
-	Path string    `json:"path"`
-	At   time.Time `json:"at"`
+	Path   string    `json:"path"`
+	At     time.Time `json:"at"`
+	Files  string    `json:"files,omitempty"`  // fingerprint of the inputs only
+	Impure bool      `json:"impure,omitempty"` // reads what the fingerprint cannot see
+}
+
+func (e entry) ttl() time.Duration {
+	if e.Impure || e.Files == "" {
+		return TTL
+	}
+	return PureTTL
 }
 
 func cacheFile() string {
