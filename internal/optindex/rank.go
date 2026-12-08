@@ -288,7 +288,7 @@ func (ix *Index) attachFTS() {
 	}
 	sig := "opts-v1:" + hex.EncodeToString(h.Sum(nil))
 	if x, ok := fts.Open(ix.ftsPath, sig); ok {
-		ix.fts.Store(x)
+		ix.setFTS(x)
 		return
 	}
 	go func() {
@@ -296,7 +296,7 @@ func (ix *Index) attachFTS() {
 			return
 		}
 		if x, ok := fts.Open(ix.ftsPath, sig); ok {
-			ix.fts.Store(x)
+			ix.setFTS(x)
 		}
 	}()
 }

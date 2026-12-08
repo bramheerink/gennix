@@ -98,9 +98,13 @@ func (a *App) HomeOptions(ctx context.Context) (*optindex.Index, error) {
 		}
 	}
 	key := fmt.Sprintf("%x", h.Sum(nil))[:16]
+	a.cacheMu.Lock()
 	if a.homeIdx != nil && a.homeKey == key {
-		return a.homeIdx, nil
+		x := a.homeIdx
+		a.cacheMu.Unlock()
+		return x, nil
 	}
+	a.cacheMu.Unlock()
 	cacheDir, _ := os.UserCacheDir()
 	cache := filepath.Join(cacheDir, "gennix", "home-options-"+key+".json")
 	var raw []nixos.OwnOption
@@ -124,8 +128,11 @@ func (a *App) HomeOptions(ctx context.Context) (*optindex.Index, error) {
 		}
 		opts = append(opts, opt)
 	}
-	a.homeIdx, a.homeKey = optindex.FromOptions(a.Channel, opts), key
-	return a.homeIdx, nil
+	x := optindex.FromOptions(a.Channel, opts)
+	a.cacheMu.Lock()
+	a.homeIdx, a.homeKey = x, key
+	a.cacheMu.Unlock()
+	return x, nil
 }
 
 func evalString(ctx context.Context, t nixos.Target, script string) (string, error) {

@@ -138,7 +138,7 @@ func render(v any, old *nixsrc.Binding, src []byte) string {
 		return nixexpr.Value(v)
 	}
 	ind := nixsrc.LineIndent(src, old.NodeStart)
-	if s, ok := v.(string); ok && old.IndentedString {
+	if s, ok := v.(string); ok && old.IndentedString && blockSafe(s) {
 		r := strings.NewReplacer("''", "'''", "${", "''${")
 		var b strings.Builder
 		b.WriteString("''\n")
@@ -822,4 +822,25 @@ func fillIndent(src []byte) []byte {
 	open := bytes.LastIndexByte(src[:i-1], '\n') + 1
 	ind := nixsrc.LineIndent(src, uint(open))
 	return bytes.ReplaceAll(src, []byte(indentMark), []byte(ind))
+}
+
+// blockSafe: s reads back from a ”…” block exactly as it is. Nix ends the
+// block's text with a newline and strips the indentation all lines share
+// (spaces only), so s must end with a newline, have a line that starts
+// without a space, and have no tabs or carriage returns at line starts.
+func blockSafe(s string) bool {
+	if !strings.HasSuffix(s, "\n") || strings.Contains(s, "\r") {
+		return false
+	}
+	flush := false
+	for _, l := range strings.Split(strings.TrimSuffix(s, "\n"), "\n") {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if strings.HasPrefix(l, "\t") {
+			return false
+		}
+		flush = flush || !strings.HasPrefix(l, " ")
+	}
+	return flush
 }

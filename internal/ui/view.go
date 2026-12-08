@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -115,7 +116,7 @@ func (m Model) breadcrumb() string {
 		}
 		return "Search options"
 	case vPkgs:
-		return fmt.Sprintf("Software · %d installed", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
+		return fmt.Sprintf("Software · %d installed", m.installedCount())
 	case vApp:
 		return "Software › " + m.appTitle()
 	case vItem:
@@ -197,7 +198,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 	case eSoftware:
 		icon, iconSt = dot, sPeach
 		label, labelSt = withIcon("Software"), sText.Bold(true)
-		detail = fmt.Sprintf("%d installed", len(m.installed))
+		detail = fmt.Sprintf("%d installed", m.installedCount())
 		if len(m.addPkgs)+len(m.rmPkgs) > 0 {
 			badge = pill(fmt.Sprintf("● %d", len(m.addPkgs)+len(m.rmPkgs)), cYellow)
 		}
@@ -382,7 +383,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		}
 		label, labelSt = withIcon(e.chap), sText.Bold(true)
 		if e.chap == storeInstalled {
-			detail = fmt.Sprintf("%d programs", len(m.installed)+len(m.addPkgs)-len(m.rmPkgs))
+			detail = fmt.Sprintf("%d programs", m.installedCount())
 			iconSt = sGreen
 		} else if note := curatedNote(e.chap); note != "" {
 			detail = note
@@ -703,6 +704,9 @@ func (m Model) detailLines(w int) []string {
 		state, st := "not installed", sSubtle
 		if m.isInstalled(p.Attr) {
 			state, st = "installed", sGreen
+			if by := m.installedBy(p.Attr); by != "" && !slices.Contains(m.installed, p.Attr) {
+				state = "installed by " + by
+			}
 		}
 		if m.pkgPending(p.Attr) {
 			state, st = state+" (pending)", sYellow

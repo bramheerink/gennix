@@ -356,3 +356,57 @@ func IsDesktop(attr string) bool {
 	}
 	return false
 }
+
+// InstalledBy: the option that installs a package through its NixOS program
+// module, when that is on (programs.firefox.enable installs firefox).
+// value gives an option's value as Nix text ("" when not set). Only program
+// modules count (services do not always put their package on the PATH), and
+// only the package the module uses: its default, or the one in
+// <module>.package.
+func (x *Index) InstalledBy(attr string, value func(option string) string) string {
+	a, ok := x.Of(attr)
+	if !ok {
+		return ""
+	}
+	for _, md := range a.Modules {
+		if md.Enable == "" || md.Kind != "program" {
+			continue
+		}
+		if usedPackage(a, md, value) == attr && strings.TrimSpace(value(md.Enable)) == "true" {
+			return md.Enable
+		}
+	}
+	return ""
+}
+
+// ModuleInstalled: the packages that program modules install, for the
+// options set to true among options (by package, the option that does it).
+func (x *Index) ModuleInstalled(options []string, value func(option string) string) map[string]string {
+	out := map[string]string{}
+	for _, opt := range options {
+		if !strings.HasSuffix(opt, ".enable") || strings.TrimSpace(value(opt)) != "true" {
+			continue
+		}
+		a, ok := x.OfOption(opt)
+		if !ok {
+			continue
+		}
+		for _, md := range a.Modules {
+			if md.Enable == opt && md.Kind == "program" {
+				out[usedPackage(a, md, value)] = opt
+			}
+		}
+	}
+	return out
+}
+
+func usedPackage(a *App, md Module, value func(string) string) string {
+	v := strings.TrimSpace(value(md.Prefix + ".package"))
+	if strings.HasPrefix(v, "pkgs.") && !strings.ContainsAny(v, " ({") {
+		return strings.TrimPrefix(v, "pkgs.")
+	}
+	if v != "" {
+		return "" // an expression: not known without evaluating it
+	}
+	return a.Package
+}

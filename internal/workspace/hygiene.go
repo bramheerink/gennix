@@ -266,6 +266,8 @@ func Clean(dir string) error {
 // Save records every change below dir (for example your own hand edits) as a
 // new version. Secret-looking files are kept out and returned.
 func Save(dir, msg string) (secrets []string, err error) {
+	gitMu.Lock()
+	defer gitMu.Unlock()
 	if secrets, err = ignoreSecrets(dir); err != nil {
 		return secrets, err
 	}
@@ -276,13 +278,15 @@ func Save(dir, msg string) (secrets []string, err error) {
 	if len(d) == 0 {
 		return secrets, fmt.Errorf("nothing to save: every file matches the latest version")
 	}
-	return secrets, Commit(dir, msg)
+	return secrets, commit(dir, msg)
 }
 
 // Discard throws away unsaved changes to files that are in the latest
 // version (they get their saved content back). New files are not deleted;
 // they are returned so the caller can mention them.
 func Discard(dir string) (restored, untracked []string, err error) {
+	gitMu.Lock()
+	defer gitMu.Unlock()
 	r, root, prefix, err := open(dir)
 	if err != nil {
 		return nil, nil, err

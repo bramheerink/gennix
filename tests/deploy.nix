@@ -3,7 +3,8 @@
 # same trial / watchdog / commit code that `gennix apply` uses, and checks:
 #   1. declining the trial switches back to the previous system;
 #   2. if gennix dies during the trial, the root watchdog switches back;
-#   3. an activation in which a service fails is reverted;
+#   3. an activation in which a service fails is reported and, without a
+#      "keep", reverted;
 #   4. "keep" commits the new system to the boot menu and it survives a reboot.
 #
 # Run: nix-build tests/deploy.nix
@@ -84,10 +85,10 @@ pkgs.testers.runNixOSTest {
         assert profile() == base
         print(machine.succeed("cat /tmp/act.log"))
 
-    with subtest("an activation in which a service fails is reverted"):
+    with subtest("an activation in which a service fails is reported, and reverted without a keep"):
         rc, out = as_alice(f"GENNIX_TRIAL_SECONDS=60 gennix activate {broken} < /dev/null")
         print(out)
-        assert rc != 0 and "activation failed" in out, "a failing activation must be reported as such"
+        assert rc != 0 and "some services failed" in out and "gennix-fails" in out, "failed services must be named, and the person asked"
         settled()
         machine.fail("test -e /etc/gennix-marker")
         machine.fail("systemctl cat gennix-fails.service")

@@ -24,7 +24,7 @@ func (m *Model) buildStore() {
 		m.pkgOpen, m.pkgShown = map[string]bool{}, map[string]int{}
 	}
 	// what you have
-	installed := append(slices.Clone(m.installed), m.addPkgs...)
+	installed := append(append(slices.Clone(m.installed), m.addPkgs...), m.moduleInstalled()...)
 	m.entries = append(m.entries, entry{kind: ePkgGroup, chap: storeInstalled})
 	if m.pkgOpen[storeInstalled] {
 		for _, n := range installed {

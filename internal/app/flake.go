@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"strings"
 
 	"gennix/internal/nixedit"
+	"gennix/internal/nixexpr"
 	"gennix/internal/nixos"
 	"gennix/internal/nixsrc"
 	"gennix/internal/workspace"
@@ -114,7 +116,7 @@ const flakeTemplate = `{
         specialArgs = { inherit inputs; };
         modules = [
           ./configuration.nix
-          { nixpkgs.hostPlatform = nixpkgs.lib.mkDefault %[5]q; }
+          { nixpkgs.hostPlatform = nixpkgs.lib.mkDefault %[5]s; }
         ];
       };
     };
@@ -142,6 +144,10 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("the configuration does not evaluate as it is; fix that first:\n%v", a.explainErr(ctx, err))
 	}
 	rev, err := channelRevision(a.Nixpkgs)
+	if err != nil {
+		return "", err
+	}
+	platform, err := hostSystem(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -210,8 +216,7 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 		os.Remove(lockPath)
 		a.Host = ""
 	}
-	platform := map[string]string{"amd64": "x86_64-linux", "arm64": "aarch64-linux"}[runtime.GOARCH]
-	flake := fmt.Sprintf(flakeTemplate, a.ConfigName, rev, strings.Join(inputs, ""), nixsrc.RenderPath([]string{host}), platform)
+	flake := fmt.Sprintf(flakeTemplate, a.ConfigName, rev, strings.Join(inputs, ""), nixsrc.RenderPath([]string{host}), nixexpr.Quote(platform))
 	if err := os.WriteFile(flakePath, []byte(flake), 0o644); err != nil {
 		rollback()
 		return "", err
@@ -362,4 +367,20 @@ func clip(s string) string {
 		return string(r[:119]) + "…"
 	}
 	return s
+}
+
+// hostSystem: the Nix system of this machine (x86_64-linux), as Nix itself
+// names it; without Nix, from the processor gennix runs on.
+func hostSystem(ctx context.Context) (string, error) {
+	out, err := exec.CommandContext(ctx, "nix-instantiate", "--eval", "--json", "-E", "builtins.currentSystem").Output()
+	var s string
+	if err == nil && json.Unmarshal(out, &s) == nil && strings.HasSuffix(s, "-linux") {
+		return s, nil
+	}
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64", "386": "i686", "riscv64": "riscv64",
+		"ppc64le": "powerpc64le", "loong64": "loongarch64", "arm": "armv7l"}[runtime.GOARCH]
+	if arch == "" {
+		return "", fmt.Errorf("cannot tell which Nix system this machine is (%s); nothing was changed", runtime.GOARCH)
+	}
+	return arch + "-linux", nil
 }

@@ -55,8 +55,11 @@ func (a *App) SyncCatalogues(ctx context.Context) (changed bool, note string) {
 		var ox *optindex.Index
 		if ox, err = optindex.UpdateFrom(ctx, a.Channel, base); err == nil {
 			a.catMu.Lock()
+			oldIx, oldOpts := a.ix, a.opts
 			a.ix, a.opts, a.ownFor, a.withOwn = ix, ox, "", nil
 			a.catMu.Unlock()
+			oldIx.Close()
+			oldOpts.Close()
 			return true, "catalogues updated to " + local + ", the release your channel is on"
 		}
 	}

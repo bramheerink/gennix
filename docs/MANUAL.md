@@ -356,6 +356,15 @@ Steps 5 and 6 ask for your sudo password. Useful variants:
   checks that it comes up cleanly (channel configurations only, see
   [section 10](#10-limitations-and-known-gaps)).
 
+If some services fail to start during the trial, gennix lists them and asks
+you anyway: a service can fail on its first start for a good reason (it
+waits for a setting or a login). If you do not keep it, or do not answer,
+your previous system comes back.
+
+If sudo on your machine uses a fingerprint, a security key or a one-time code,
+the TUI lets sudo ask in the terminal itself (it notices this from
+`/etc/pam.d/sudo`; in the password field, `tab` does the same).
+
 If a change can't be tried live, gennix registers it for the next boot and
 tells you to reboot. If the kernel changed, it reminds you to reboot to
 start the new kernel.
@@ -533,6 +542,12 @@ Installed:    no
 
 gennix only removes packages from lists it can edit. If a package comes from
 code it can't edit, it says so and changes nothing.
+
+Some programs are installed by a NixOS module rather than by your package
+list: `programs.firefox.enable = true` installs Firefox. gennix counts those
+as installed too and says why ("installed by programs.firefox.enable"). To
+remove such a program, turn its module off: in the TUI, `space` on it does
+that for you (as a pending change).
 
 **Is my system up to date?** The top bar says whether the running system is
 what your configuration builds: "system up to date", "restart recommended",

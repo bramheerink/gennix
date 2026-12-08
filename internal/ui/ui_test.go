@@ -1306,3 +1306,40 @@ func TestSnapshotHelp(t *testing.T) {
 	}
 	applyTheme(func() themes.Theme { t, _ := themes.Load(themes.Default); return t }())
 }
+
+// TestInstalledByModule: a program a module installs (programs.firefox.enable)
+// counts as installed, with the reason (GENNIX_SNAPSHOT, real config that
+// turns firefox on).
+func TestInstalledByModule(t *testing.T) {
+	if os.Getenv("GENNIX_SNAPSHOT") == "" {
+		t.Skip("set GENNIX_SNAPSHOT=<dir> to use the real configuration")
+	}
+	store := configs.Open()
+	c, err := store.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app.App{SystemConfig: c.Main(), ConfigName: c.Name, Channel: pkgindex.DefaultChannel()}
+	ox, err := a.Options(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix, _ := a.Index(context.Background())
+	m0, _ := New(a, store)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	if v, ok := mm.cur["programs.firefox.enable"]; !ok || strings.TrimSpace(v.Value) != "true" {
+		t.Skip("this configuration does not turn on programs.firefox.enable")
+	}
+	if by := mm.installedBy("firefox"); by != "programs.firefox.enable" || !mm.isInstalled("firefox") {
+		t.Errorf("firefox must be installed by programs.firefox.enable, got %q", by)
+	}
+	if mm.isInstalled("firefox-bin") {
+		t.Error("firefox-bin is not what the module installs")
+	}
+	if !slices.Contains(mm.moduleInstalled(), "firefox") {
+		t.Errorf("the store must list firefox as installed: %v", mm.moduleInstalled())
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"os/user"
 	"strings"
@@ -46,12 +47,14 @@ type (
 	depPassMsg struct {
 		reply chan string
 		wrong bool
+		term  bool // let sudo ask in the terminal itself (fingerprint, security key)
 	}
 	depKeepMsg struct {
 		deadline time.Time
 		reply    chan bool
 	}
 	depDoneMsg    struct{ err error }
+	sudoTermMsg   struct{ err error }
 	depTickMsg    struct{}
 	userPwDoneMsg struct {
 		user string
@@ -101,7 +104,20 @@ var (
 	runDeploy = func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error {
 		return flow.Deploy(ctx, a, store, flow.Options{}, ui)
 	}
-	sudoReady  = func() bool { return exec.Command("sudo", "-n", "true").Run() == nil }
+	sudoReady = func() bool { return exec.Command("sudo", "-n", "true").Run() == nil }
+	// sudoInTerminal: sudo authenticates with something other than one typed
+	// password (fingerprint, security key, one-time code), so it must talk to
+	// the terminal itself
+	sudoInTerminal = func() bool {
+		b, _ := os.ReadFile("/etc/pam.d/sudo")
+		s := string(b)
+		for _, mod := range []string{"pam_fprintd", "pam_u2f", "pam_yubico", "pam_google_authenticator", "pam_oath", "pam_howdy", "pam_duo"} {
+			if strings.Contains(s, mod) {
+				return true
+			}
+		}
+		return false
+	}
 	sudoAccept = func(password string) bool {
 		cmd := exec.Command("sudo", "-S", "-v", "-p", "")
 		cmd.Stdin = strings.NewReader(password + "\n")
@@ -126,10 +142,17 @@ func (m *Model) startDeploy() tea.Cmd {
 			if sudoReady() {
 				return nil // no password needed (yet)
 			}
+			term := sudoInTerminal()
 			for i := 0; i < 3; i++ {
 				reply := make(chan string, 1)
-				ch <- depPassMsg{reply: reply, wrong: i > 0}
+				ch <- depPassMsg{reply: reply, wrong: i > 0, term: term}
 				p := <-reply
+				switch p {
+				case sudoTermOK:
+					return nil
+				case sudoTermFailed:
+					return errors.New("sudo did not accept it. Nothing on your system was changed")
+				}
 				if p == "" {
 					return errors.New("cancelled: no sudo password given. Nothing on your system was changed")
 				}
@@ -168,9 +191,24 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 		return listen(d.ch)
 	case depPassMsg:
 		d.phase, d.pwReply, d.pwWrong = "password", msg.reply, msg.wrong
+		if msg.term {
+			d.phase = "running"
+			d.lines = append(d.lines, "sudo asks in the terminal (fingerprint, security key or code)…")
+			return tea.Batch(listen(d.ch), sudoTerminal())
+		}
 		d.pw.SetValue("")
 		d.pw.Focus()
 		return tea.Batch(listen(d.ch), textinput.Blink)
+	case sudoTermMsg:
+		if d.pwReply != nil {
+			r := sudoTermOK
+			if msg.err != nil {
+				r = sudoTermFailed
+			}
+			d.pwReply <- r
+			d.pwReply = nil
+		}
+		return nil
 	case depKeepMsg:
 		d.phase, d.deadline, d.keep = "keep", msg.deadline, msg.reply
 		return listen(d.ch)
@@ -215,6 +253,12 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 		switch d.phase {
 		case "password":
 			switch k {
+			case "tab":
+				// let sudo ask in its own way (fingerprint, security key, code)
+				d.pw.SetValue("")
+				d.pw.Blur()
+				d.phase = "running"
+				return sudoTerminal()
 			case "enter", "esc":
 				v := d.pw.Value()
 				if k == "esc" {
@@ -224,6 +268,7 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 				d.pw.Blur()
 				d.phase = "running"
 				d.pwReply <- v
+				d.pwReply = nil
 				return nil
 			}
 			var cmd tea.Cmd
@@ -267,7 +312,7 @@ func (m Model) deployView() string {
 		if d.pwWrong {
 			note = "That was not accepted; try again."
 		}
-		bottom = []string{sYellow.Render("  " + note), d.pw.View(), sSubtle.Render("  enter confirm · esc cancel (nothing changes)")}
+		bottom = []string{sYellow.Render("  " + note), d.pw.View(), sSubtle.Render("  enter confirm · tab let sudo ask itself (fingerprint, key) · esc cancel (nothing changes)")}
 	case "keep":
 		left := int(time.Until(d.deadline).Seconds()) - 10
 		bottom = []string{
@@ -364,4 +409,18 @@ func (m *Model) userPasswordKey(msg tea.KeyMsg) tea.Cmd {
 	var cmd tea.Cmd
 	d.pw, cmd = d.pw.Update(msg)
 	return cmd
+}
+
+// replies of the password prompt when sudo asked in the terminal itself
+const (
+	sudoTermOK     = "\x00sudo-terminal-ok"
+	sudoTermFailed = "\x00sudo-terminal-failed"
+)
+
+// sudoTerminal hands the terminal to sudo -v for a moment, so it can ask in
+// its own way (fingerprint, security key, one-time code); the TUI returns
+// afterwards.
+func sudoTerminal() tea.Cmd {
+	c := exec.Command("sudo", "-v")
+	return tea.ExecProcess(c, func(err error) tea.Msg { return sudoTermMsg{err} })
 }

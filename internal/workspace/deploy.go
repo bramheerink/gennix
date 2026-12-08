@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"gennix/internal/nixexpr"
 	"gennix/internal/nixos"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -65,7 +65,7 @@ const buildExpr = `{ rev }:
 // SystemExpr is the expression of the system Build would build, for a
 // read-only evaluation of its store path (no build, no .drv files).
 func SystemExpr(t nixos.Target, rev string) string {
-	return fmt.Sprintf("(%s) { rev = %s; }", fmt.Sprintf(buildExpr, t.Expr()), strconv.Quote(rev))
+	return fmt.Sprintf("(%s) { rev = %s; }", fmt.Sprintf(buildExpr, t.Expr()), nixexpr.Quote(rev))
 }
 
 // cleanLinks removes build links of gennix processes that no longer run.

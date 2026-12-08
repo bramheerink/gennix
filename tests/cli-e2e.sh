@@ -7,7 +7,7 @@
 # Run: tests/cli-e2e.sh [path/to/gennix]   (inside nix-shell, or with a built gennix)
 set -uo pipefail
 G=$(readlink -f "${1:-./gennix}")
-if [ -z "${1:-}" ] && [ -n "$(find . -path ./vendor -prune -o \( -name "*.go" -o -name "*.md" -o -name "*.theme" -o -name "*.nix" \) -newer "$G" -print -quit)" ]; then
+if [ -z "${1:-}" ] && [ -n "$(find . \( -path ./vendor -o -path ./docs -o -path ./tests -o -path ./.git \) -prune -o \( -name "*.go" -o -name "*.md" -o -name "*.theme" -o -name "*.nix" -o -name "*.txt" -o -name "*.tsv" \) -newer "$G" -print -quit)" ]; then
   echo "./gennix is older than the source: rebuild it first (go build -o gennix .)" >&2; exit 2
 fi
 T=$(mktemp -d)

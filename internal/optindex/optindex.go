@@ -50,6 +50,7 @@ type Index struct {
 	ftsPath            string           // where the full-text index of this catalogue lives ("" = none)
 	byPrefix           map[string][]int // first one and two letters of the words in a name → options
 	fts                atomic.Pointer[fts.Index]
+	closed             atomic.Bool
 	hay, nameHay, text []string
 	cats               []*Category
 	lowerName          []string
@@ -76,7 +77,8 @@ func Load(channel string) (*Index, error) {
 	st, _ := os.Stat(path)
 	ix := &Index{Channel: channel, Updated: st.ModTime()}
 	if err := json.Unmarshal(b, &ix.Opts); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		// cut short or damaged: fetch it again
+		return nil, fmt.Errorf("%s is damaged (%v): %w", path, err, os.ErrNotExist)
 	}
 	if len(ix.Opts) > 0 && ix.Opts[len(ix.Opts)/2].Decl == "" {
 		return nil, os.ErrNotExist // cache from an older gennix version: fetch again
@@ -134,7 +136,8 @@ func UpdateFrom(ctx context.Context, channel, base string) (*Index, error) {
 		return nil, err
 	}
 	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid()) // per process: two gennix may download at once
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := writeSynced(tmp, data); err != nil {
+		os.Remove(tmp)
 		return nil, err
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -423,4 +426,22 @@ func (ix *Index) LookupParent(name string) (Option, bool) {
 func Release(channel string) string {
 	p, _ := CachePath(channel)
 	return release.Of(p)
+}
+
+// writeSynced writes a file and waits until it is on the disk, so a crash
+// right after the rename cannot leave a cache that is cut short.
+func writeSynced(path string, data []byte) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }

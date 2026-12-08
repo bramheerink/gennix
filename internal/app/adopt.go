@@ -35,11 +35,8 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 	if err != nil {
 		return "", err
 	}
-	// what to copy: the whole flake, the directory, or the single file
+	// what to copy: the whole flake or directory, or the single file
 	root := dir
-	if st, err := os.Stat(dir); err == nil && !st.IsDir() {
-		root = dir
-	}
 	mainRel := ""
 	if st, err := os.Stat(root); err == nil && st.IsDir() {
 		if mainRel, err = filepath.Rel(root, entries[0]); err != nil || strings.HasPrefix(mainRel, "..") {
@@ -174,10 +171,11 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 func (a *App) Select(c configs.Config) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.SystemConfig, a.ConfigName, a.Root, a.Host, a.Untrusted = c.Main(), c.Name, c.Dir, c.Host, c.Untrusted
+	// under catMu: Options reads SystemConfig to build the own-options layer
 	a.catMu.Lock()
+	defer a.catMu.Unlock()
+	a.SystemConfig, a.ConfigName, a.Root, a.Host, a.Untrusted = c.Main(), c.Name, c.Dir, c.Host, c.Untrusted
 	a.opts, a.withOwn, a.ownFor = nil, nil, ""
-	a.catMu.Unlock()
 }
 
 // Trust records that a person reviewed the adopted configuration and allows
@@ -190,8 +188,8 @@ func (a *App) Trust(ctx context.Context, store *configs.Store) (string, error) {
 		return "", err
 	}
 	from := a.Untrusted
-	a.Untrusted = ""
 	a.catMu.Lock()
+	a.Untrusted = ""
 	a.withOwn, a.ownFor = nil, "" // its own options can be read now
 	a.catMu.Unlock()
 	var b strings.Builder

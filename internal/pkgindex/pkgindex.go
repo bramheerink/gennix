@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,10 +39,11 @@ type Index struct {
 
 	lowerAttr, lowerDesc []string
 	fts                  atomic.Pointer[fts.Index] // full-text index, once built
-	byPrefix             map[string][]int          // first one and two letters of the name → packages
-	name, family         []string                  // per package: last part of the name (lower case), and its family
-	hay                  []string                  // per package: name, description, keywords and blurb, lower-case
-	stems                []string                  // the same as stemmed words, " w1 w2 … " (computed once)
+	closed               atomic.Bool
+	byPrefix             map[string][]int // first one and two letters of the name → packages
+	name, family         []string         // per package: last part of the name (lower case), and its family
+	hay                  []string         // per package: name, description, keywords and blurb, lower-case
+	stems                []string         // the same as stemmed words, " w1 w2 … " (computed once)
 	byAttr               map[string]int
 
 	countOnce sync.Once
@@ -69,6 +71,13 @@ func CachePath(channel string) (string, error) {
 	return filepath.Join(dir, "gennix", "packages-"+channel+".tsv"), nil
 }
 
+// endMark starts the last line of the package cache: the number of packages.
+const endMark = "#gennix-end"
+
+// headMark is the first line of a cache that ends with endMark (older caches
+// have neither and are read as they are, so gennix keeps working offline).
+const headMark = "#gennix-packages v2"
+
 // Load reads the cache; returns os.ErrNotExist if there is none yet.
 func Load(channel string) (*Index, error) {
 	path, err := CachePath(channel)
@@ -84,14 +93,28 @@ func Load(channel string) (*Index, error) {
 	ix := &Index{Channel: channel, Updated: st.ModTime()}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	complete, marked := true, false
 	for sc.Scan() {
-		parts := strings.SplitN(sc.Text(), "\t", 4)
+		line := sc.Text()
+		if line == headMark {
+			complete, marked = false, true
+			continue
+		}
+		if n, ok := strings.CutPrefix(line, endMark+"\t"); ok {
+			complete = marked && n == strconv.Itoa(len(ix.Pkgs))
+			break
+		}
+		parts := strings.SplitN(line, "\t", 4)
 		if len(parts) == 4 {
 			ix.Pkgs = append(ix.Pkgs, Pkg{parts[0], parts[1], parts[2], parts[3]})
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
+	}
+	if !complete {
+		// cut short, or written by an older gennix: fetch it again
+		return nil, fmt.Errorf("%s is incomplete: %w", path, os.ErrNotExist)
 	}
 	ix.build()
 	ix.attachFTS(path)
@@ -148,10 +171,18 @@ func UpdateFrom(ctx context.Context, channel, base string) (*Index, error) {
 	}
 	defer os.Remove(tmp.Name())
 	w := bufio.NewWriter(tmp)
+	fmt.Fprintln(w, headMark)
 	for _, p := range pkgs {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.Attr, p.Version, p.Desc, p.Homepage)
 	}
+	// the last line says how many came before it: a file cut short (a crash
+	// before the data reached the disk) is noticed and fetched again
+	fmt.Fprintf(w, "%s\t%d\n", endMark, len(pkgs))
 	if err := w.Flush(); err != nil {
+		tmp.Close()
+		return nil, err
+	}
+	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return nil, err
 	}
@@ -326,7 +357,7 @@ func (ix *Index) attachFTS(path string) {
 	sig := "pkgs-v1:" + hex.EncodeToString(h.Sum(nil))
 	file := path + ".fts"
 	if x, ok := fts.Open(file, sig); ok {
-		ix.fts.Store(x)
+		ix.setFTS(x)
 		return
 	}
 	hay := ix.hay
@@ -335,7 +366,7 @@ func (ix *Index) attachFTS(path string) {
 			return
 		}
 		if x, ok := fts.Open(file, sig); ok {
-			ix.fts.Store(x)
+			ix.setFTS(x)
 		}
 	}()
 }

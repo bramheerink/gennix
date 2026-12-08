@@ -78,6 +78,10 @@ id=$1 prev=$2 revert=$3; shift 3
 export PATH="$prev/sw/bin" LC_ALL=C
 lockdir=/run/gennix-trial
 gcroot=/nix/var/nix/gcroots/gennix-prev
+# held by a trial or keep script for as long as it runs (not by the revert,
+# which a running trial may wait for): a lock directory without a holder and
+# without gennix units is left over from a crash
+holdlock() { exec 9>/run/gennix-trial.lock && flock -w 60 9; }
 finish() { # end this trial: its own watchdogs always, the lock only if it is ours
   if [ -n "$id" ]; then # one by one: a unit that is already gone fails the whole command
     for t in 1 2; do systemctl stop "gennix-revert-$id-$t.timer" 2>/dev/null; done
@@ -111,16 +115,18 @@ finish
 `
 
 // trialScript: lock, pin, watchdog 1, activation, watchdog 2.
-// Exit codes: 0 active on trial; 11 another deploy is busy; 12 could not arm
+// Exit codes: 0 active on trial; 4 active on trial, but some services failed
+// to start; 11 another deploy is busy; 12 could not arm
 // a watchdog (nothing changed); 13 activation took too long and was reverted;
 // otherwise the activation's exit code (already reverted).
 const trialScript = common + `
 new=$1 budget=$2 trial=$3 faultp=$4
 busy() { systemctl list-units --all --plain --no-legend --state=active,activating 'gennix-revert-*' 'gennix-activate-*' | grep -q .; }
+holdlock || { echo "another deploy is busy right now" >&2; exit 11; }
 if ! mkdir $lockdir 2>/dev/null; then
-  # only a lock that is old and has no gennix units is left over from a crash:
-  # a new trial needs a moment between taking the lock and arming its watchdog
-  if busy || [ -z "$(find $lockdir -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+  # we hold the script lock, so no trial or keep step is running: only active
+  # gennix units mean another trial is waiting for its confirmation
+  if busy; then
     echo "another deploy is in its trial right now" >&2; exit 11
   fi
   rm -rf $lockdir; mkdir $lockdir || exit 11
@@ -145,7 +151,7 @@ if [ "$st" = active ] || [ "$st" = activating ] || [ ! -e $lockdir ]; then
   while [ "$(systemctl show -P ActiveState "gennix-revert-$id-1.service")" = active ]; do sleep 1; done
   exit 13
 fi
-if [ $rc -ne 0 ]; then
+if [ $rc -ne 0 ] && [ $rc -ne 4 ]; then
   echo "activation failed (exit $rc); switching back" >&2
   systemctl stop "gennix-revert-$id-1.timer"
   bash -c "$revert" gennix-revert "$id" "$prev" "$revert"
@@ -156,6 +162,13 @@ if ! watchdog 2 "$trial"; then
   systemctl stop "gennix-revert-$id-1.timer"; bash -c "$revert" gennix-revert "$id" "$prev" "$revert"; exit 12
 fi
 systemctl stop "gennix-revert-$id-1.timer"
+# 4: active, but some services failed to start: the person decides (no
+# answer: watchdog 2 switches back)
+if [ $rc -eq 4 ]; then
+  echo "gennix: failed services:" >&2
+  systemctl --failed --plain --no-legend 2>/dev/null | sed "s/^/  /" >&2
+  exit 4
+fi
 exit 0
 `
 
@@ -165,6 +178,7 @@ exit 0
 // otherwise switch-to-configuration's exit code.
 const keepScript = common + `
 new=$1 mode=$2 faultp=$3
+holdlock || { echo "another deploy is busy right now" >&2; exit 11; }
 if [ -z "$id" ] && [ -e $lockdir ] && systemctl list-units --all --plain --no-legend --state=active,activating "gennix-revert-*" | grep -q .; then
   echo "another deploy is in its trial right now" >&2; exit 11
 fi
@@ -310,6 +324,8 @@ func (r *Runner) Trial(newSystem string, confirm func(deadline time.Time) bool) 
 	}
 	switch code {
 	case 0:
+	case 4:
+		fmt.Fprintln(r.Out, "\n⚠ The new system is active, but some services failed to start (listed above).\n  A service can fail on its first start for a good reason (it waits for a\n  setting or a login); if you need them now, do not keep it.")
 	case 11:
 		return fmt.Errorf("another deploy is in its trial right now; it switches back by itself if nobody keeps it. Try again in a few minutes")
 	case 12:
@@ -359,6 +375,8 @@ func keepError(code int) error {
 	switch code {
 	case 0:
 		return nil
+	case 1:
+		return fmt.Errorf("could not keep it: sudo asked for your password again (its time ran out, or the new system changed sudo), and it cannot ask here. Nothing was added to the boot menu; the watchdog switches back to your previous system by itself within the trial time. Deploy again")
 	case 14:
 		return fmt.Errorf("not kept: with the new system you could no longer use sudo after logging in again (see above), so your previous system is active again. Fix the users or sudo settings")
 	case 11:

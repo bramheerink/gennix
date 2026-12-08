@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"gennix/internal/apps"
 	"gennix/internal/diff"
 	"gennix/internal/nixedit"
 	"gennix/internal/nixerr"
@@ -68,6 +70,9 @@ type App struct {
 	deps    map[string]optindex.Deprecated
 	homeIdx *optindex.Index
 	homeKey string
+	// lazy caches filled from background work: deps, homeIdx, hostFor
+	cacheMu sync.Mutex
+	hostFor map[string]string // flake reference -> the machine it builds for this host
 }
 
 // Dir is the configuration directory ("" when no configuration is selected).
@@ -174,6 +179,8 @@ func (a *App) ownOptions(ctx context.Context) []optindex.Option {
 
 // deprecated looks up an option name NixOS no longer offers.
 func (a *App) deprecated(ctx context.Context, name string) (optindex.Deprecated, bool) {
+	a.cacheMu.Lock()
+	defer a.cacheMu.Unlock()
 	if a.deps == nil {
 		d, err := optindex.Deprecations(ctx, a.Channel, a.Nixpkgs)
 		if err != nil {
@@ -206,8 +213,11 @@ func (a *App) Refresh(ctx context.Context) (string, error) {
 		return "", err
 	}
 	a.catMu.Lock()
+	oldIx, oldOpts := a.ix, a.opts
 	a.ix, a.opts, a.ownFor, a.withOwn = ix, ox, "", nil
 	a.catMu.Unlock()
+	oldIx.Close()
+	oldOpts.Close()
 	return fmt.Sprintf("Refreshed from %s: %d packages, %d options", strings.TrimPrefix(base, "https://"), len(ix.Pkgs), len(ox.Opts)), nil
 }
 
@@ -774,10 +784,10 @@ func (a *App) ListPackages(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(pkgs) == 0 {
+	ix, _ := a.Index(ctx)
+	if len(pkgs) == 0 && len(a.InstalledByModule(ctx)) == 0 {
 		return "No packages in environment.systemPackages.\n", nil
 	}
-	ix, _ := a.Index(ctx)
 	var b strings.Builder
 	for _, n := range pkgs {
 		p := pkgindex.Pkg{Attr: n}
@@ -785,6 +795,16 @@ func (a *App) ListPackages(ctx context.Context) (string, error) {
 			p, _ = ix.Lookup(n)
 		}
 		b.WriteString(Describe(p, true) + "\n")
+	}
+	if by := a.InstalledByModule(ctx); len(by) > 0 {
+		b.WriteString("\nAlso installed, by a NixOS module that is on (turn the module off to remove it):\n")
+		for _, n := range slices.Sorted(maps.Keys(by)) {
+			p := pkgindex.Pkg{Attr: n}
+			if ix != nil {
+				p, _ = ix.Lookup(n)
+			}
+			b.WriteString(Describe(p, true) + "  (by " + by[n] + ")\n")
+		}
 	}
 	return b.String(), nil
 }
@@ -795,6 +815,9 @@ func (a *App) SearchPackages(ctx context.Context, query string, limit int) (stri
 		return "", err
 	}
 	inst := a.Installed()
+	for p := range a.InstalledByModule(ctx) {
+		inst = append(inst, p)
+	}
 	hits := ix.Search(query, limit)
 	if len(hits) == 0 {
 		return fmt.Sprintf("Nothing found for %q in %s.\n", query, a.Channel), nil
@@ -819,6 +842,8 @@ func (a *App) PackageInfo(ctx context.Context, attr string) (string, error) {
 	state := "no"
 	if slices.Contains(a.Installed(), attr) {
 		state = "yes"
+	} else if by, ok := a.InstalledByModule(ctx)[attr]; ok {
+		state = "yes, by " + by + " (turn that off to remove it)"
 	}
 	return fmt.Sprintf("Package:      %s\nVersion:      %s\nDescription:  %s\nHomepage:     %s\nInstalled:    %s\n",
 		p.Attr, p.Version, p.Desc, p.Homepage, state), nil
@@ -1418,6 +1443,14 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 		return t // not even its machine list is evaluated
 	}
 	if t.Host == "" {
+		a.cacheMu.Lock()
+		h, known := a.hostFor[t.Flake]
+		a.cacheMu.Unlock()
+		if known {
+			t.Host = h
+		}
+	}
+	if t.Host == "" {
 		// like nixos-rebuild: the machine named like this one; a flake with
 		// a single machine is that machine. Otherwise gennix does not guess
 		// (it would build another machine's system); Allowed explains.
@@ -1433,8 +1466,16 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 			}
 			if t.Host == "" {
 				t.Machines = hosts
+			} else {
+				// remembered, not written to a.Host: a getter must not change
+				// the App (and it runs from background work)
+				a.cacheMu.Lock()
+				if a.hostFor == nil {
+					a.hostFor = map[string]string{}
+				}
+				a.hostFor[t.Flake] = t.Host
+				a.cacheMu.Unlock()
 			}
-			a.Host = t.Host
 		}
 	}
 	return t
@@ -1489,4 +1530,24 @@ func (a *App) advancedHow() string {
 		return "An agent cannot make Advanced changes. Tell the user what you would change and why; they can make it themselves with `gennix set <option> <value> --advanced`, or in the TUI after pressing a (Advanced), and try it with `gennix vm` before deploying"
 	}
 	return "Change it with --advanced (and try the result with gennix vm before deploying)"
+}
+
+// InstalledByModule: packages that a program module installs because it is
+// on in the configuration (programs.firefox.enable installs firefox), by
+// package, with the option that does it. Not for Home Manager.
+func (a *App) InstalledByModule(ctx context.Context) map[string]string {
+	if a.SystemConfig == "" || a.Home {
+		return nil
+	}
+	ox, err := a.Options(ctx)
+	if err != nil {
+		return nil
+	}
+	ix, err := a.Index(ctx)
+	if err != nil {
+		return nil
+	}
+	vals := a.ConfigValues()
+	value := func(o string) string { return vals[o].Value }
+	return apps.Build(ox, ix).ModuleInstalled(slices.Collect(maps.Keys(vals)), value)
 }

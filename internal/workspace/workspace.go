@@ -21,6 +21,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-git/go-git/v5"
@@ -109,7 +110,17 @@ func author() *object.Signature {
 
 // Commit records the changes below dir as a new version. The message is
 // prefixed with the configuration name.
+// gitMu serialises what writes the git index (commits, restores, staging
+// for flakes): the TUI stages files from background work while you edit.
+var gitMu sync.Mutex
+
 func Commit(dir, msg string) error {
+	gitMu.Lock()
+	defer gitMu.Unlock()
+	return commit(dir, msg)
+}
+
+func commit(dir, msg string) error {
 	r, _, prefix, err := open(dir)
 	if err != nil {
 		return err
@@ -205,6 +216,8 @@ func resolve(r *git.Repository, id string) (*object.Commit, error) {
 // ones that contain its main file (mainRel, relative to dir): a restore can
 // never wipe a configuration.
 func Restore(dir, id, mainRel string) (string, error) {
+	gitMu.Lock()
+	defer gitMu.Unlock()
 	r, root, prefix, err := open(dir)
 	if err != nil {
 		return "", err
@@ -234,7 +247,7 @@ func Restore(dir, id, mainRel string) (string, error) {
 		return "", err
 	}
 	msg := strings.TrimPrefix(strings.TrimSpace(target.Message), "["+prefix+"] ")
-	return msg, Commit(dir, fmt.Sprintf("Restore version %s (%s)", target.Hash.String()[:8], msg))
+	return msg, commit(dir, fmt.Sprintf("Restore version %s (%s)", target.Hash.String()[:8], msg))
 }
 
 // Undo returns the configuration to its state before its latest version.
@@ -243,6 +256,8 @@ func Restore(dir, id, mainRel string) (string, error) {
 // next one the change before it, and so on (an undo is itself a version, so
 // it can be restored like any other).
 func Undo(dir, mainRel string) (string, error) {
+	gitMu.Lock()
+	defer gitMu.Unlock()
 	r, root, prefix, err := open(dir)
 	if err != nil {
 		return "", err
@@ -274,7 +289,7 @@ func Undo(dir, mainRel string) (string, error) {
 	if err := restoreTree(r, root, prefix, before); err != nil {
 		return "", err
 	}
-	return vs[undo].Message, Commit(dir, "Undo: "+vs[undo].Message)
+	return vs[undo].Message, commit(dir, "Undo: "+vs[undo].Message)
 }
 
 // restoreTree makes the files below prefix match target's tree.
@@ -425,6 +440,8 @@ func RunVM(script string, reset bool) error {
 // its files visible to Nix: flakes only see files git tracks, so new files are
 // staged first. Outside a git repository it falls back to a path: reference.
 func FlakeRef(dir string) string {
+	gitMu.Lock()
+	defer gitMu.Unlock()
 	r, root, rel, err := open(dir)
 	if err != nil {
 		return "path:" + dir

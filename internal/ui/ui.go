@@ -309,7 +309,10 @@ func (m *Model) setPending(name string, c *app.Change) {
 }
 
 func (m *Model) isInstalled(attr string) bool {
-	return (slices.Contains(m.installed, attr) || slices.Contains(m.addPkgs, attr)) && !slices.Contains(m.rmPkgs, attr)
+	if slices.Contains(m.rmPkgs, attr) {
+		return false
+	}
+	return slices.Contains(m.installed, attr) || slices.Contains(m.addPkgs, attr) || m.installedBy(attr) != ""
 }
 
 func (m *Model) pkgPending(attr string) bool {
@@ -921,6 +924,20 @@ func (m *Model) togglePkg() {
 		return
 	}
 	n := e.pkg.Attr
+	// installed by its program module (programs.firefox.enable), not by your
+	// list: removing it means turning the module off, and back
+	if by := m.installedBy(n); by != "" && !slices.Contains(m.installed, n) && !slices.Contains(m.addPkgs, n) {
+		m.setPending(by, &app.Change{Option: by, Value: false})
+		m.setStatus(stWarn, n+" was installed by "+by+": that is turned off now (pending; s applies, space again undoes it)")
+		return
+	}
+	if en := m.programEnable(n); en != "" {
+		if c, ok := m.optCh[en]; ok && c.Value == false {
+			m.setPending(en, nil)
+			m.setStatus(stOK, n+" stays installed by "+en)
+			return
+		}
+	}
 	switch {
 	case slices.Contains(m.addPkgs, n):
 		m.addPkgs = slices.DeleteFunc(m.addPkgs, func(s string) bool { return s == n })

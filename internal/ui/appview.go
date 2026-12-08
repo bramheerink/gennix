@@ -2,9 +2,12 @@ package ui
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"gennix/internal/apps"
+	"gennix/internal/nixexpr"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
 )
@@ -156,4 +159,67 @@ func (m *Model) appState(a *apps.App, attr string) string {
 		return "not installed"
 	}
 	return strings.Join(parts, " · ")
+}
+
+// installedBy: the option that installs a package through its NixOS program
+// module, when that is on (programs.firefox.enable installs firefox), after
+// the pending changes. See apps.Index.InstalledBy.
+func (m *Model) installedBy(attr string) string {
+	x := m.appIndex()
+	if x == nil {
+		return ""
+	}
+	return x.InstalledBy(attr, m.valueAfter)
+}
+
+// valueAfter: an option's value as Nix text after the pending changes.
+func (m *Model) valueAfter(opt string) string {
+	if c, ok := m.optCh[opt]; ok {
+		if c.Unset {
+			return ""
+		}
+		return nixexpr.Value(c.Value)
+	}
+	if b, ok := m.cur[opt]; ok {
+		return b.Value
+	}
+	return ""
+}
+
+// programEnable: the enable option of a package's program module (on or off).
+func (m *Model) programEnable(attr string) string {
+	a, ok := m.appOf(attr)
+	if !ok || a.Package != attr {
+		return ""
+	}
+	for _, md := range a.Modules {
+		if md.Enable != "" && md.Kind == "program" {
+			return md.Enable
+		}
+	}
+	return ""
+}
+
+// moduleInstalled: packages installed by program modules that are on,
+// not already in your package list.
+func (m *Model) moduleInstalled() []string {
+	x := m.appIndex()
+	if x == nil {
+		return nil
+	}
+	opts := slices.Collect(maps.Keys(m.cur))
+	opts = append(opts, m.optOrder...)
+	var out []string
+	for pkg := range x.ModuleInstalled(opts, m.valueAfter) {
+		if !slices.Contains(m.installed, pkg) && !slices.Contains(m.addPkgs, pkg) {
+			out = append(out, pkg)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// installedCount: everything installed after the pending changes.
+func (m *Model) installedCount() int {
+	return len(m.installed) + len(m.addPkgs) - len(m.rmPkgs) + len(m.moduleInstalled())
 }

@@ -185,6 +185,9 @@ func Activate(sys string, pv deploy.Preview, dry, trialOnly bool, ui UI, done fu
 		return err
 	}
 	if trialOnly {
+		if err := ui.sudo(dry); err != nil {
+			return fmt.Errorf("not kept: %v. The watchdog switches back to your previous system by itself", err)
+		}
 		if err := r.Keep(sys, "none"); err != nil {
 			return err
 		}
@@ -195,6 +198,9 @@ func Activate(sys string, pv deploy.Preview, dry, trialOnly bool, ui UI, done fu
 	}
 
 	ui.say("\n[6/6] Keeping it: adding it to the boot menu…")
+	if err := ui.sudo(dry); err != nil {
+		return fmt.Errorf("not kept: %v. The watchdog switches back to your previous system by itself", err)
+	}
 	if err := r.Keep(sys, "switch"); err != nil {
 		return err
 	}
