@@ -50,10 +50,25 @@ func Record(cache, rel string) {
 	}
 }
 
-// Local is the release a channel folder (the realpath of <nixpkgs>) is.
+// Local is the release a channel folder (the realpath of <nixpkgs>) is: from
+// its name, or else from the version files inside it (a channel added by name,
+// nix-channel --add https://channels.nixos.org/nixos-26.11, is a folder
+// called just nixos-26.11).
 func Local(nixpkgs string) string {
 	if r, err := filepath.EvalSymlinks(nixpkgs); err == nil {
 		nixpkgs = r
 	}
-	return Find(nixpkgs)
+	if rel := Find(nixpkgs); rel != "" {
+		return rel
+	}
+	read := func(f string) string {
+		b, _ := os.ReadFile(filepath.Join(nixpkgs, f))
+		return strings.TrimSpace(string(b))
+	}
+	if ver, suffix := read(".version"), read(".version-suffix"); ver != "" && suffix != "" {
+		if rel := "nixos-" + ver + suffix; Find(rel) == rel {
+			return rel
+		}
+	}
+	return ""
 }

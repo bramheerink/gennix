@@ -85,14 +85,22 @@ func FlakeUpdate(ctx context.Context, dir string) (*Update, error) {
 }
 
 func compareRelease(ctx context.Context, ch, rev, how string) (*Update, error) {
-	latest, err := latestRelease(ctx, ch)
+	latest, err := latestRelease(ctx, ch, false)
 	if err != nil {
 		return nil, err
+	}
+	// a remembered answer that differs from what is in use may only be older
+	// (after an update, or nix-channel --update): ask again before claiming
+	// that something newer is out. Offline the remembered answer stands.
+	if latest != rev {
+		if now, err := latestRelease(ctx, ch, true); err == nil {
+			latest = now
+		}
 	}
 	// nixos-26.11 and nixos-26.11-small look the same from here; the -small
 	// channel releases more often. Being on the newest of either is current.
 	if latest != rev && !strings.HasSuffix(ch, "-small") {
-		if small, err := latestRelease(ctx, ch+"-small"); err == nil && small == rev {
+		if small, err := latestRelease(ctx, ch+"-small", true); err == nil && small == rev {
 			return &Update{Channel: ch + "-small", Have: rev, Latest: small, How: how}, nil
 		}
 	}
@@ -111,7 +119,7 @@ func nextRelease(ctx context.Context, u *Update) *Update {
 		u.EOL = e.Format("2006-01-02")
 	}
 	if n := release.Next(m[2]); n != "" {
-		if _, err := latestRelease(ctx, m[1]+n+m[3]); err == nil {
+		if _, err := latestRelease(ctx, m[1]+n+m[3], false); err == nil {
 			u.Next = n
 		}
 	}
@@ -120,12 +128,12 @@ func nextRelease(ctx context.Context, u *Update) *Update {
 
 // latestRelease asks channels.nixos.org for the revision of the newest
 // release of a channel (one small request, cached).
-func latestRelease(ctx context.Context, ch string) (string, error) {
+func latestRelease(ctx context.Context, ch string, fresh bool) (string, error) {
 	key := "release:" + ch
 	mu.Lock()
 	cache := loadCache()
 	mu.Unlock()
-	if e, ok := cache[key]; ok && time.Since(e.At) < UpdateTTL {
+	if e, ok := cache[key]; ok && !fresh && time.Since(e.At) < UpdateTTL {
 		if e.Path == "-" {
 			return "", fmt.Errorf("channels.nixos.org does not know the channel %s", ch)
 		}

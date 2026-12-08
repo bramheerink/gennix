@@ -1,6 +1,10 @@
 package release
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestRelease(t *testing.T) {
 	for in, want := range map[string]string{
@@ -38,5 +42,23 @@ func TestCycle(t *testing.T) {
 	}
 	if d := Due("27.05"); d != "May 2027" {
 		t.Error(d)
+	}
+}
+
+func TestLocalFromVersionFiles(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "x-nixos-26.11", "nixos")
+	os.MkdirAll(dir, 0o755)
+	if got := Local(dir); got != "" {
+		t.Errorf("no version files: %q", got)
+	}
+	os.WriteFile(filepath.Join(dir, ".version"), []byte("26.11\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".version-suffix"), []byte(".1344.c8885d2a398f"), 0o644)
+	if got := Local(dir); got != "nixos-26.11.1344.c8885d2a398f" {
+		t.Errorf("got %q", got)
+	}
+	os.WriteFile(filepath.Join(dir, ".version"), []byte("27.05"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".version-suffix"), []byte("pre912345.abcdef123456"), 0o644)
+	if got := Local(dir); got != "nixos-27.05pre912345.abcdef123456" {
+		t.Errorf("unstable: %q", got)
 	}
 }

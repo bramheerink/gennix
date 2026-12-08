@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChannelUpdate(t *testing.T) {
@@ -47,5 +48,33 @@ func TestChannelUpdate(t *testing.T) {
 	  "nixpkgs":{"locked":{"rev":"`+newest+`"},"original":{"owner":"NixOS","repo":"nixpkgs","ref":"nixos-26.11","type":"github"}}},"version":7}`), 0o644)
 	if u, err := FlakeUpdate(context.Background(), d); err != nil || u.Available {
 		t.Fatalf("flake on the newest release: %+v %v", u, err)
+	}
+}
+
+// TestStaleAnswer: after an update the remembered "newest" is older than
+// what runs; that must not be reported as an update (lamport, 2026-12-08).
+func TestStaleAnswer(t *testing.T) {
+	old, newest := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/nixos-26.11/git-revision" {
+			w.Write([]byte(newest + "\n"))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	defer func(b string) { ChannelBase = b }(ChannelBase)
+	ChannelBase = srv.URL
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	saveCache(map[string]entry{"release:nixos-26.11": {Path: old, At: time.Now()}})
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, ".version"), []byte("26.11"), 0o644)
+	os.WriteFile(filepath.Join(d, ".git-revision"), []byte(newest), 0o644)
+	u, err := ChannelUpdate(context.Background(), d)
+	if err != nil || u.Available || u.Latest != newest {
+		t.Fatalf("stale answer reported: %+v %v", u, err)
+	}
+	if loadCache()["release:nixos-26.11"].Path != newest {
+		t.Error("the fresh answer is remembered")
 	}
 }
