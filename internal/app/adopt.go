@@ -117,7 +117,7 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 		}
 		if !has {
 			write("add you ("+u.Username+") as an administrator, so you can still log in", func() (*nixedit.Plan, error) {
-				return nixedit.SetExpr(a.SystemConfig, "users.users."+u.Username, `{ isNormalUser = true; extraGroups = [ "wheel" "networkmanager" ]; }`)
+				return nixedit.SetExpr(a.SystemConfig, nixsrc.RenderPath([]string{"users", "users", u.Username}), `{ isNormalUser = true; extraGroups = [ "wheel" "networkmanager" ]; }`)
 			})
 		}
 		if v, ok := a.ConfigValues()["users.mutableUsers"]; ok && strings.TrimSpace(v.Value) == "false" {
@@ -146,6 +146,7 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 		b.WriteString("  ! " + n + "\n")
 	}
 	b.WriteString(SecretsNote(c.Secrets))
+	b.WriteString(PlainSecretsNote(c.Main(), c.Dir))
 	if c.Untrusted != "" {
 		b.WriteString("\nIts Nix code has NOT been run: nothing checks or builds it until you allow that.\n")
 		fmt.Fprintf(&b, "Review it with: gennix inspect %s\nthen allow it with: gennix -c %s trust (or key T in the TUI)\n", c.Dir, c.Name)

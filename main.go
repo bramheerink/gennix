@@ -313,6 +313,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		}
 		fmt.Printf("Created configuration %q (%s) in %s and selected it.\n", c.Name, c.From, c.Dir)
 		fmt.Print(app.SecretsNote(c.Secrets))
+		fmt.Print(app.PlainSecretsNote(c.Main(), c.Dir))
 		fmt.Println("Nothing on your system has changed. Build it with set / pkg add / the TUI, try it with")
 		fmt.Println("gennix vm, and deploy it with gennix apply.")
 		if *clean {

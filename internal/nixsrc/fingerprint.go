@@ -3,20 +3,18 @@ package nixsrc
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	nix "gennix/internal/tsnix"
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// Fingerprint is what a Nix file means for an evaluation, without what
-// cannot change the result: comments, spaces, line breaks and indentation.
-// Two files with the same Tokens evaluate the same, given the same files
-// they refer to (Paths) and nothing from outside (Impure).
-type Fingerprint struct {
-	// Tokens: every token outside comments, separated; strings and ''…''
-	// blocks as written (their spaces and indentation are part of the value)
-	Tokens []byte
+// Refs is what a Nix file reads besides its own bytes. The rebuild check
+// hashes the file byte for byte (a comment can matter: copySystemConfiguration
+// and "${./.}" put the source itself into the system) and uses Refs to know
+// what else to hash, and what it cannot hash at all.
+type Refs struct {
 	// Paths: the files and folders the code names (./x.nix, ../y, /etc/z,
 	// ~/w, "/abs" given to readFile and friends), resolved to absolute paths
 	Paths []string
@@ -24,9 +22,9 @@ type Fingerprint struct {
 	Search []string
 	// Impure: why the result may change without any file changing
 	// (builtins.fetchGit without a rev, getEnv, currentTime, a path built
-	// at evaluation time, …)
+	// at evaluation time, a fetcher passed around under another name, …)
 	Impure []string
-	// HasError: the file does not parse; its bytes count as they are
+	// HasError: the file does not parse; its references are unknown
 	HasError bool
 }
 
@@ -34,97 +32,85 @@ type Fingerprint struct {
 var fetchers = map[string]bool{"fetchGit": true, "fetchTarball": true, "fetchurl": true, "fetchTree": true,
 	"fetchMercurial": true, "getFlake": true, "fetchClosure": true}
 
+// the attributes that pin a fetch to one exact content
+var pins = map[string]bool{"rev": true, "sha256": true, "hash": true, "narHash": true}
+
 // eval-time functions that read a file or folder named by their argument
 var readers = map[string]bool{"readFile": true, "readDir": true, "pathExists": true, "import": true,
 	"hashFile": true, "path": true, "filterSource": true, "readFileType": true}
 
-// FingerprintOf computes the fingerprint of a Nix file (path resolves its
-// relative paths).
-func FingerprintOf(path string, src []byte) (Fingerprint, error) {
+// RefsOf finds what the Nix file at path (which resolves its relative
+// paths) reads besides itself.
+func RefsOf(path string, src []byte) (Refs, error) {
 	p := sitter.NewParser()
 	defer p.Close()
 	if err := p.SetLanguage(sitter.NewLanguage(nix.GetLanguage())); err != nil {
-		return Fingerprint{}, err
+		return Refs{}, err
 	}
 	tree := p.Parse(src, nil)
 	if tree == nil {
-		return Fingerprint{Tokens: src, HasError: true}, nil
+		return Refs{HasError: true}, nil
 	}
 	defer tree.Close()
 	root := tree.RootNode()
 	if root.HasError() {
-		// a file Nix cannot read either: its bytes decide
-		return Fingerprint{Tokens: src, HasError: true}, nil
+		// Nix cannot read it either: evaluating it fails, whatever it names
+		return Refs{HasError: true}, nil
 	}
 	fw := &fpWalker{src: src, dir: filepath.Dir(path)}
-	fw.walk(root, true)
-	return fw.fp, nil
+	fw.walk(root)
+	return fw.r, nil
 }
 
 type fpWalker struct {
 	src []byte
 	dir string
-	fp  Fingerprint
+	r   Refs
 }
 
 func (fw *fpWalker) text(n *sitter.Node) string { return string(fw.src[n.StartByte():n.EndByte()]) }
 
-func (fw *fpWalker) tok(kind, text string) {
-	fw.fp.Tokens = append(fw.fp.Tokens, kind...)
-	fw.fp.Tokens = append(fw.fp.Tokens, 0)
-	fw.fp.Tokens = append(fw.fp.Tokens, text...)
-	fw.fp.Tokens = append(fw.fp.Tokens, 0)
-}
-
-// walk adds n's tokens (when tokens) and records paths and impurities.
-func (fw *fpWalker) walk(n *sitter.Node, tokens bool) {
+// walk records the paths, search paths and impurities below n.
+func (fw *fpWalker) walk(n *sitter.Node) {
 	switch n.Kind() {
 	case "comment":
 		return
-	case "string_expression", "indented_string_expression":
-		if tokens {
-			fw.tok(n.Kind(), fw.text(n))
-		}
-		fw.children(n, false) // interpolations can still name paths
-		return
 	case "path_expression", "hpath_expression":
-		if tokens {
-			fw.tok(n.Kind(), fw.text(n))
-		}
 		fw.pathNode(n)
 		return
 	case "spath_expression":
-		if tokens {
-			fw.tok(n.Kind(), fw.text(n))
-		}
-		fw.fp.Search = append(fw.fp.Search, strings.Trim(fw.text(n), "<>"))
+		fw.r.Search = append(fw.r.Search, strings.Trim(fw.text(n), "<>"))
 		return
 	case "apply_expression":
 		fw.apply(n)
 	case "select_expression", "variable_expression":
-		switch strings.TrimPrefix(fw.text(n), "builtins.") {
-		case "currentTime", "getEnv":
+		name := strings.TrimPrefix(fw.text(n), "builtins.")
+		switch {
+		case name == "currentTime" || name == "getEnv":
 			fw.impure(n, "uses "+fw.text(n))
+		case fetchers[name] && !fw.calledDirectly(n):
+			// f = builtins.fetchGit; f { … } cannot be checked for a pin
+			fw.impure(n, "passes "+fw.text(n)+" around; gennix cannot see what it fetches")
 		}
 	}
-	if n.ChildCount() == 0 {
-		if tokens {
-			fw.tok(n.Kind(), fw.text(n))
-		}
-		return
+	for i := uint(0); i < n.ChildCount(); i++ {
+		fw.walk(n.Child(i))
 	}
-	fw.children(n, tokens)
 }
 
-func (fw *fpWalker) children(n *sitter.Node, tokens bool) {
-	for i := uint(0); i < n.ChildCount(); i++ {
-		fw.walk(n.Child(i), tokens)
+// calledDirectly: n is the function of an application (fetchGit { … }).
+func (fw *fpWalker) calledDirectly(n *sitter.Node) bool {
+	p := n.Parent()
+	if p == nil || p.Kind() != "apply_expression" {
+		return false
 	}
+	fn := p.ChildByFieldName("function")
+	return fn != nil && fn.StartByte() == n.StartByte() && fn.EndByte() == n.EndByte()
 }
 
 func (fw *fpWalker) impure(n *sitter.Node, why string) {
 	line := strings.Count(string(fw.src[:n.StartByte()]), "\n") + 1
-	fw.fp.Impure = append(fw.fp.Impure, why+" (line "+itoa(line)+")")
+	fw.r.Impure = append(fw.r.Impure, why+" (line "+strconv.Itoa(line)+")")
 }
 
 // pathNode records a path literal; one with ${…} in it is only known when
@@ -141,17 +127,18 @@ func (fw *fpWalker) pathNode(n *sitter.Node) {
 	}
 	if strings.HasPrefix(t, "~/") {
 		home, _ := os.UserHomeDir()
-		fw.fp.Paths = append(fw.fp.Paths, filepath.Join(home, t[2:]))
+		fw.r.Paths = append(fw.r.Paths, filepath.Join(home, t[2:]))
 		return
 	}
 	if !filepath.IsAbs(t) {
 		t = filepath.Join(fw.dir, t)
 	}
-	fw.fp.Paths = append(fw.fp.Paths, filepath.Clean(t))
+	fw.r.Paths = append(fw.r.Paths, filepath.Clean(t))
 }
 
-// apply checks calls of eval-time functions: an unpinned fetch is impure, a
-// reader given an absolute path in a string names that path.
+// apply checks calls of eval-time functions: a fetch that is not pinned to
+// one content is impure, a reader given an absolute path in a string names
+// that path.
 func (fw *fpWalker) apply(n *sitter.Node) {
 	fn := n.ChildByFieldName("function")
 	arg := n.ChildByFieldName("argument")
@@ -165,18 +152,15 @@ func (fw *fpWalker) apply(n *sitter.Node) {
 		}
 		name = name[i+1:]
 	}
-	a := fw.text(arg)
 	switch {
 	case fetchers[name]:
-		pinned := strings.Contains(a, "rev") || strings.Contains(a, "sha256") || strings.Contains(a, "hash") ||
-			strings.Contains(a, "narHash") || strings.Contains(a, "?ref=") && strings.Contains(a, "rev=")
-		if !pinned {
+		if !fw.pinned(arg) {
 			fw.impure(n, name+" without a fixed version")
 		}
 	case readers[name]:
-		if arg.Kind() == "string_expression" && !strings.Contains(a, "${") {
-			if p := strings.Trim(a, `"`); filepath.IsAbs(p) {
-				fw.fp.Paths = append(fw.fp.Paths, filepath.Clean(p))
+		if arg.Kind() == "string_expression" && !hasKind(arg, "interpolation") {
+			if p := fw.text(arg); len(p) > 2 && filepath.IsAbs(p[1:len(p)-1]) {
+				fw.r.Paths = append(fw.r.Paths, filepath.Clean(p[1:len(p)-1]))
 			}
 		}
 	case name == "getEnv" || name == "currentTime":
@@ -184,13 +168,45 @@ func (fw *fpWalker) apply(n *sitter.Node) {
 	}
 }
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
+// pinned: the fetch names one exact content. An attribute set needs a
+// rev, hash, sha256 or narHash attribute of its own (not merely the word
+// somewhere in a URL); a URL string needs rev= or narHash= in its query.
+func (fw *fpWalker) pinned(arg *sitter.Node) bool {
+	switch arg.Kind() {
+	case "attrset_expression", "rec_attrset_expression":
+		set := firstNonComment(arg)
+		if set == nil {
+			return false
+		}
+		for j := uint(0); j < set.NamedChildCount(); j++ {
+			kv := set.NamedChild(j)
+			if kv.Kind() != "binding" {
+				continue
+			}
+			if ap := kv.ChildByFieldName("attrpath"); ap != nil && pins[fw.text(ap)] {
+				return true
+			}
+		}
+		return false
+	case "string_expression":
+		if hasKind(arg, "interpolation") {
+			return false
+		}
+		s := fw.text(arg)
+		q := s[strings.Index(s, "?")+1:]
+		if !strings.Contains(s, "?") {
+			return false
+		}
+		for _, kv := range strings.Split(strings.Trim(q, `"`), "&") {
+			if k, _, _ := strings.Cut(kv, "="); k == "rev" || k == "narHash" {
+				return true
+			}
+		}
+		return false
+	case "parenthesized_expression":
+		if c := arg.NamedChild(0); c != nil {
+			return fw.pinned(c)
+		}
 	}
-	var b []byte
-	for ; n > 0; n /= 10 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-	}
-	return string(b)
+	return false
 }

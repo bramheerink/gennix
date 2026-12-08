@@ -140,7 +140,7 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 				return "", err
 			}
 			a.Select(c)
-			return fmt.Sprintf("Created configuration %q (%s) and selected it for this session.%s", c.Name, c.From, app.SecretsNote(c.Secrets)), nil
+			return fmt.Sprintf("Created configuration %q (%s) and selected it for this session.%s", c.Name, c.From, app.SecretsNote(c.Secrets)+app.PlainSecretsNote(c.Main(), c.Dir)), nil
 		})
 	tool(srv, "adopt_config", "Create a new named configuration from another configuration (directory, file, github:owner/repo or git URL), made to fit this machine: this machine's hardware settings, host name and stateVersion, and the user's account. Inspect it first with inspect_config. Nothing on the system changes.",
 		func(ctx context.Context, in adoptArgs) (string, error) {

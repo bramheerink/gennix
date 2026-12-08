@@ -49,7 +49,9 @@ func TestReplaceIndented(t *testing.T) {
 		t.Errorf("a block that reads back exactly must stay a block:\n%s", p.New)
 	}
 	// every case reads back the same in Nix
-	for _, v := range []string{"short", "a\nb", "  indented\n  all\n", "tab\n\tx\n", "'' and ${x}\n", "one\n  two\n"} {
+	for _, v := range []string{"short", "a\nb", "  indented\n  all\n", "tab\n\tx\n", "'' and ${x}\n", "one\n  two\n",
+		// the review's injection: a ' right before ${ used to become '''${, which Nix runs
+		"x '${builtins.currentTime}\n", "'${x}\n'''${y}\n", "a'\n''\n", "end with '\n", "$${x}\n"} {
 		p, err := Set(f, "services.foo.text", v)
 		if err != nil {
 			t.Fatal(err)

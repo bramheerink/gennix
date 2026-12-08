@@ -209,3 +209,8 @@ func (a *App) lockEdits() func() {
 		a.mu.Unlock()
 	}
 }
+
+// HoldEdits keeps every other change out (this process, the TUI, an agent
+// through MCP) until the returned function is called: a deploy holds it
+// from checking to building, so what it builds is what it checked.
+func (a *App) HoldEdits() func() { return a.lockEdits() }

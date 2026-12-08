@@ -706,8 +706,29 @@ written atomically under a cross-process lock.
 keeps its own selection. Adopted configurations are not evaluated until a person
 runs `trust` (`nixos.Target.Untrusted` blocks every evaluation and build).
 Security-relevant options (SSH keys, passwords, sudo/security, firewall, /etc,
-cron, autologin) are Advanced, with a specific reason. Option names are always
-rendered as inert strings (no `${…}`).
+cron, autologin) are Advanced, with a specific reason. Lists cannot cover every
+module, so names and types decide too: an option whose last name part says it
+holds code (…Commands, …Script, …Init, …Hook, extra…Config, pre/postStart,
+exec…) or a secret as text (psk, token, privateKey, …; not when its type is a
+path or on/off) is Advanced (`optindex.Option.Advanced`). Agents have a further
+limit, `optindex.AgentRestricted`: remote access (SSH, Tailscale, xrdp, …),
+firewall ports and `openFirewall`, name resolution (`networking.hosts`,
+`nameservers`, resolved), SSH trust, and environment variables or aliases for
+every shell. Those are ordinary choices for a person, but not something a
+prompt-injected agent may do unseen.
+
+**Values are data, never code.** Option names and values are rendered by
+`nixexpr` (`Quote`, `Value`, `Pkg` as an attribute path), and every value is
+parsed back before it is written (`nixsrc.Inert`): a string with `${…}`, a
+variable, a function call or a path is refused as an internal error. That net
+exists because the escaping of `''…''` blocks once had a hole (2026-12-08
+review: a `'` before `${` became `'''${`, which Nix runs); blocks are now only
+kept for text without `${` and `''`. Nix strings are read back with
+`nixexpr.Unquote` (Nix's rules, not Go's). All configuration writes go through
+`nixedit.WriteFile`, which follows symlinks and refuses `/etc`, `/nix/store`,
+`/run` and `/boot`; `writable()` also refuses the `system` configuration and
+running as root, so "/etc/nixos is never changed" no longer depends on file
+permissions. A deploy holds the edit lock from checking to building.
 
 **Tests.**
 - `tests/chaos.nix`: 17 rounds in an EFI VM — decline, broken activation script,
@@ -868,12 +889,17 @@ Findings from the research (scratchpad report, 2026-12-07):
   the configuration itself ~0%).
 - So the answer is cached on a **fingerprint** of what the evaluation reads
   (`fingerprintOf`): the expression and arguments, every `<name>` on the
-  search path by its store path, the configuration's Nix files by meaning
-  (tree-sitter tokens without comments, spaces and indentation; strings and
-  `''…''` blocks as written), every other file byte for byte, and the
-  files and folders outside the configuration that its code names. Equal
-  fingerprint, equal answer: 0.08 s instead of ~7 s, also after reformatting
-  or a comment. Reused for a day (a safety net); for an hour when the
+  search path by its store path, the configuration's files byte for byte
+  (symlinks followed; unreadable files by size and ctime), and the files and
+  folders outside the configuration that its code names. Equal fingerprint,
+  equal answer: 0.08 s instead of ~7 s. Nix files are hashed as bytes too,
+  not by meaning: their own text can reach the system
+  (`system.copySystemConfiguration`, `"${./.}"`, a flake's `self`), so even
+  a comment can change the result (an earlier version ignored comments; the
+  review of 2026-12-08 showed that is unsound). Answers are not stored when a
+  file changed during the evaluation or when not everything could be hashed;
+  a fetch counts as pinned only with its own `rev`/`hash`/`narHash`
+  attribute, and a fetcher passed around under another name is impure. Reused for a day (a safety net); for an hour when the
   configuration reads what the fingerprint cannot see (unpinned
   `builtins.fetchGit`, `getEnv`, `currentTime`, a path built while
   evaluating). A deploy records what it built, so the check after it needs no

@@ -90,17 +90,13 @@ func TestFingerprintKey(t *testing.T) {
 	if len(k0.impure) != 0 {
 		t.Fatalf("a plain configuration is pure: %v", k0.impure)
 	}
-	// a comment and other layout: same answer
-	w(main, "# laptop\n{ ... }:\n{\n  imports = [ ../shared/common.nix ]; # shared\n  environment.etc.x.source = ./x.conf;\n}\n")
-	if key().key != k0.key {
-		t.Error("a comment or new layout must not change the key")
-	}
-	w(filepath.Join(shared, "common.nix"), "{ ... }:\n{\n  # name\n  networking.hostName = \"box\";\n}\n")
-	if key().key != k0.key {
-		t.Error("… nor in a file outside the folder")
-	}
-	// a value, a file it reads, a file outside the folder: another answer
+	// a value, a file it reads, a file outside the folder, and also a comment
+	// (the text of a Nix file can end up in the system): another answer
 	for _, change := range []func(){
+		func() { w(main, "# laptop\n"+string(must(os.ReadFile(main)))) },
+		func() {
+			w(filepath.Join(shared, "common.nix"), "# shared\n{ ... }: { networking.hostName = \"box\"; }\n")
+		},
 		func() { w(filepath.Join(dir, "x.conf"), "a = 2\n") },
 		func() { w(filepath.Join(shared, "common.nix"), "{ ... }: { networking.hostName = \"box2\"; }\n") },
 		func() {
@@ -123,5 +119,88 @@ func TestFingerprintKey(t *testing.T) {
 	w(main, "{ ... }: let s = builtins.fetchGit { url = \"https://example.org/x\"; }; in { }\n")
 	if len(key().impure) == 0 {
 		t.Error("an unpinned fetchGit must make it impure")
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// TestFingerprintSymlinks: a configuration reached through links (a linked
+// folder, a linked file, a linked subfolder) is hashed by what the links
+// point to. The review's case: /etc/nixos as a link into dotfiles.
+func TestFingerprintSymlinks(t *testing.T) {
+	root := t.TempDir()
+	dots := filepath.Join(root, "dotfiles")
+	os.MkdirAll(filepath.Join(dots, "modules"), 0o755)
+	w := func(p, s string) {
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w(filepath.Join(dots, "configuration.nix"), "{ ... }: { imports = [ ./modules/ssh.nix ]; }\n")
+	w(filepath.Join(dots, "modules", "ssh.nix"), "{ ... }: { services.openssh.enable = false; }\n")
+
+	// 1. the whole folder is a link
+	linkedDir := filepath.Join(root, "etc-nixos")
+	os.Symlink(dots, linkedDir)
+	// 2. a folder whose files are links
+	linkedFiles := filepath.Join(root, "etc2")
+	os.MkdirAll(linkedFiles, 0o755)
+	os.Symlink(filepath.Join(dots, "configuration.nix"), filepath.Join(linkedFiles, "configuration.nix"))
+	os.Symlink(filepath.Join(dots, "modules"), filepath.Join(linkedFiles, "modules"))
+
+	for _, dir := range []string{linkedDir, linkedFiles} {
+		src := Source{Kind: "channel", Expr: "x", Dir: dir}
+		before := fingerprintOf(t.Context(), src)
+		if before.partial {
+			t.Fatalf("%s: partial", dir)
+		}
+		w(filepath.Join(dots, "modules", "ssh.nix"), "{ ... }: { services.openssh.enable = true; }\n")
+		if fingerprintOf(t.Context(), src).key == before.key {
+			t.Errorf("%s: a change behind a link must change the key", dir)
+		}
+		w(filepath.Join(dots, "modules", "ssh.nix"), "{ ... }: { services.openssh.enable = false; }\n")
+	}
+
+	// a build result link changes with every build and must not count
+	src := Source{Kind: "channel", Expr: "x", Dir: dots}
+	k := fingerprintOf(t.Context(), src).key
+	os.Symlink("/nix/store/aaaa-nixos-system", filepath.Join(dots, "result"))
+	if fingerprintOf(t.Context(), src).key != k {
+		t.Error("a result link must not change the key")
+	}
+	// a link loop ends
+	os.Symlink(dots, filepath.Join(dots, "modules", "loop"))
+	done := make(chan bool)
+	go func() { fingerprintOf(t.Context(), src); done <- true }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a link loop never ends")
+	}
+}
+
+// TestUnreadableFileCounts: a file gennix may not read (root only) still
+// changes the key when it changes.
+func TestUnreadableFileCounts(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "configuration.nix"), []byte("{ ... }: { imports = [ ./wifi.nix ]; }\n"), 0o644)
+	wifi := filepath.Join(dir, "wifi.nix")
+	os.WriteFile(wifi, []byte("{ ... }: { }\n"), 0o600)
+	os.Chmod(wifi, 0)
+	src := Source{Kind: "channel", Expr: "x", Dir: dir}
+	k := fingerprintOf(t.Context(), src).key
+	os.Chmod(wifi, 0o600)
+	os.WriteFile(wifi, []byte("{ ... }: { networking.wireless.enable = true; }\n"), 0o600)
+	os.Chmod(wifi, 0)
+	if fingerprintOf(t.Context(), src).key == k {
+		t.Error("a change in an unreadable file must change the key")
 	}
 }

@@ -140,12 +140,17 @@ out=$(mcp \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_option","arguments":{"name":"boot.loader.timeout","value":7,"advanced":true,"dry_run":true}}}' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_option","arguments":{"name":"boot.loader.timeout","value":8}}}' \
   '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"select_config","arguments":{"name":"other"}}}' \
+  '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"set_option","arguments":{"name":"services.openssh.enable","value":true}}}' \
+  '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"set_option","arguments":{"name":"networking.firewall.allowedTCPPorts","value":[22]}}}' \
   '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"adopt_config","arguments":{"source":"'$src'","name":"agentadopt"}}}')
 check "concurrent dry runs write nothing" "! grep -q Asia/Tokyo $c/configuration.nix && ! grep -q 'timeout = 7' $c/configuration.nix"
 r3=$(grep '"id":3' <<<"$out"); r5=$(grep '"id":5' <<<"$out")
 r2=$(grep '"id":2' <<<"$out")
 check "an agent cannot make an Advanced change, even when it asks for it" "! grep -q 'timeout = 7' $c/configuration.nix && grep -Eq '\"isError\":true|\"error\":' <<<\"\$r2\""
 check "… and is told to ask the user" "! grep -q 'timeout = 8' $c/configuration.nix && grep -q 'An agent cannot make Advanced changes' <<<\"\$r3\""
+r6=$(grep '"id":6' <<<"$out"); r7=$(grep '"id":7' <<<"$out")
+check "an agent cannot open the machine to the network (SSH, firewall ports)" "grep -q 'an agent cannot change this on its own' <<<\"\$r6\" && grep -q 'an agent cannot change this on its own' <<<\"\$r7\""
+expect "the running system's own configuration is never changed" 1 "never changed" -- "$G" -c system set time.timeZone Europe/Amsterdam
 check "the agent's selection does not change the user's" "'$G' configs 2>&1 | grep -q '▸ shared'"
 check "an agent's adoption is not evaluated" "grep -q 'NOT been run' <<<\"\$r5\" && { '$G' -c agentadopt verify 2>&1 || true; } | grep -q 'not been reviewed'"
 check "… nor by the rebuild check" "'$G' -c agentadopt status --json 2>&1 | grep -q '\"state\": \"unknown\"'"

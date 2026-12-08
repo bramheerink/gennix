@@ -166,7 +166,9 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 		}
 		for _, b := range f.Bindings {
 			if b.Path == "networking.hostName" && b.Kind == nixsrc.Literal {
-				host = strings.Trim(strings.TrimSpace(b.Value), `"`)
+				if h, ok := nixexpr.Unquote(b.Value); ok {
+					host = h
+				}
 			}
 		}
 		if len(f.Fetches) == 0 {
@@ -183,10 +185,13 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 		var eds []ed
 		for _, fe := range f.Fetches {
 			url := flakeInput(fe)
+			if !nixexpr.Ident(fe.Name) {
+				return "", fmt.Errorf("%s:%d: the download is named %s; only plain names can become flake inputs", f.Path, fe.Line, fe.Name)
+			}
 			if url == "" {
 				return "", fmt.Errorf("%s:%d: cannot convert this download to a flake input", f.Path, fe.Line)
 			}
-			inputs = append(inputs, fmt.Sprintf("    %s = {\n      url = %q;\n      flake = false;\n    };\n", fe.Name, url))
+			inputs = append(inputs, fmt.Sprintf("    %s = {\n      url = %s;\n      flake = false;\n    };\n", fe.Name, nixexpr.Quote(url)))
 			converted = append(converted, fmt.Sprintf("%s (%s:%d) → flake input %s", fe.Name, filepath.Base(f.Path), fe.Line, url))
 			eds = append(eds, ed{fe.Start, fe.End, "inputs." + fe.Name})
 		}
@@ -200,8 +205,13 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 		if nf, err := nixsrc.ParseBytes(f.Path, src); err != nil || nf.HasError {
 			return "", fmt.Errorf("internal error: converting %s would produce invalid Nix; nothing was changed", f.Path)
 		}
+		if err := nixedit.WriteFile(f.Path, src); err != nil {
+			for p, b := range orig {
+				nixedit.WriteFile(p, b)
+			}
+			return "", err
+		}
 		orig[f.Path] = f.Src
-		nixedit.WriteFile(f.Path, src)
 	}
 	if host == "" {
 		host, _ = os.Hostname()
@@ -217,7 +227,7 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 		a.Host = ""
 	}
 	flake := fmt.Sprintf(flakeTemplate, a.ConfigName, rev, strings.Join(inputs, ""), nixsrc.RenderPath([]string{host}), nixexpr.Quote(platform))
-	if err := os.WriteFile(flakePath, []byte(flake), 0o644); err != nil {
+	if err := nixedit.WriteFile(flakePath, []byte(flake)); err != nil {
 		rollback()
 		return "", err
 	}
@@ -318,7 +328,7 @@ func (a *App) FlakeUpdate(ctx context.Context) (string, error) {
 		if old == nil {
 			os.Remove(lockPath)
 		} else {
-			os.WriteFile(lockPath, old, 0o644)
+			nixedit.WriteFile(lockPath, old)
 		}
 		return "", fmt.Errorf("with the updated inputs the configuration does not evaluate, so the update was undone:\n%v", e)
 	}

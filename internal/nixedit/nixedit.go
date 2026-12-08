@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -33,8 +34,19 @@ func (p *Plan) Diff() string {
 
 func (p *Plan) Write() error { return WriteFile(p.File, p.New) }
 
-// WriteFile replaces path atomically, keeping its permissions.
+// WriteFile replaces path atomically, keeping its permissions. A symlink is
+// followed (your dotfiles link stays a link; the file it points to changes).
+// It never writes below /etc or /nix/store, whatever the permissions say:
+// gennix changes its own copies, never the running system's configuration.
 func WriteFile(path string, data []byte) error {
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		path = r
+	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(dir, filepath.Base(path)) // a new file
+	}
+	if err := Writable(path); err != nil {
+		return err
+	}
 	mode := os.FileMode(0o644)
 	if st, err := os.Stat(path); err == nil {
 		mode = st.Mode().Perm()
@@ -44,6 +56,21 @@ func WriteFile(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// Writable refuses the places gennix must never change: the system's own
+// configuration (/etc) and the Nix store.
+func Writable(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	for _, p := range []string{"/etc", "/nix/store", "/run", "/boot"} {
+		if abs == p || strings.HasPrefix(abs, p+"/") {
+			return fmt.Errorf("gennix does not change %s: it is part of the running system. Make your own copy with: gennix new <name>", abs)
+		}
+	}
+	return nil
 }
 
 type hit struct {
@@ -139,12 +166,11 @@ func render(v any, old *nixsrc.Binding, src []byte) string {
 	}
 	ind := nixsrc.LineIndent(src, old.NodeStart)
 	if s, ok := v.(string); ok && old.IndentedString && blockSafe(s) {
-		r := strings.NewReplacer("''", "'''", "${", "''${")
 		var b strings.Builder
 		b.WriteString("''\n")
 		for _, l := range strings.Split(strings.TrimSuffix(s, "\n"), "\n") {
 			if l != "" {
-				b.WriteString(ind + "  " + r.Replace(l))
+				b.WriteString(ind + "  " + l)
 			}
 			b.WriteString("\n")
 		}
@@ -204,6 +230,9 @@ func Set(root, option string, v any) (*Plan, error) {
 			}
 		}
 		val := render(v, &h.b, h.f.Src)
+		if err := nixsrc.Inert(val); err != nil {
+			return nil, err
+		}
 		if strings.TrimSpace(h.b.Value) == val || strings.TrimSpace(h.b.Value) == nixexpr.Value(v) {
 			return nil, nil // already set to this value
 		}
@@ -218,6 +247,9 @@ func Set(root, option string, v any) (*Plan, error) {
 	f := files[0]
 	if !f.HasBody {
 		return nil, fmt.Errorf("could not find a place in %s to insert %s", f.Path, option)
+	}
+	if err := nixsrc.Inert(nixexpr.Value(v)); err != nil {
+		return nil, err
 	}
 	newSrc := insert(f, segs, newValue(v))
 	newSrc = fillIndent(newSrc)
@@ -485,6 +517,14 @@ func EditPackages(root string, add, remove []string) ([]*Plan, []string, error) 
 
 // EditPackagesAt is EditPackages for the package lists at path.
 func EditPackagesAt(root string, path, add, remove []string) ([]*Plan, []string, error) {
+	for _, n := range add {
+		// a name goes into the list as written: it must be a plain attribute path
+		for _, s := range strings.Split(n, ".") {
+			if !nixexpr.Ident(s) {
+				return nil, nil, fmt.Errorf("%q is not a package name", n)
+			}
+		}
+	}
 	files, fd, err := scan(root, path)
 	if err != nil {
 		return nil, nil, err
@@ -827,9 +867,11 @@ func fillIndent(src []byte) []byte {
 // blockSafe: s reads back from a ”…” block exactly as it is. Nix ends the
 // block's text with a newline and strips the indentation all lines share
 // (spaces only), so s must end with a newline, have a line that starts
-// without a space, and have no tabs or carriage returns at line starts.
+// without a space, and have no tabs or carriage returns at line starts. Text
+// with ${ or ” in it is written as "…" instead: escapes in a block are easy
+// to get wrong, and a wrong one turns text into code.
 func blockSafe(s string) bool {
-	if !strings.HasSuffix(s, "\n") || strings.Contains(s, "\r") {
+	if !strings.HasSuffix(s, "\n") || strings.Contains(s, "\r") || strings.Contains(s, "${") || strings.Contains(s, "''") {
 		return false
 	}
 	flush := false

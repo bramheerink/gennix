@@ -27,9 +27,11 @@ with `/run/current-system`, the default boot entry and `/run/booted-system`:
 
 The evaluation takes seconds (Nix recomputes the whole build graph of the
 system every time), so the answer is reused while nothing it depends on
-changed: the configuration's Nix files by meaning (comments, spaces and
-indentation do not count), its other files byte for byte, files it names
-outside its folder, and nixpkgs by its store path. Then it answers in about
+changed: the configuration's files byte for byte (through symlinks: a
+configuration in a dotfiles folder linked from /etc/nixos counts as that
+folder; a file only root can read by its size and change time), files it
+names outside its folder, and nixpkgs by its store path. An answer is only
+stored when no file changed while evaluating. Then it answers in about
 a tenth of a second. A reused answer is checked again after a day; after an
 hour when the configuration reads things that can change by themselves
 (`builtins.fetchGit` on a branch, `getEnv`). `-fresh` evaluates again.

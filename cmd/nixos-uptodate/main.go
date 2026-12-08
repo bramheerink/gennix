@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"gennix/internal/drift"
+	"gennix/internal/nixexpr"
 )
 
 func main() {
@@ -91,7 +92,7 @@ func source(flake string, include []string) (drift.Source, string) {
 		}
 		return drift.Source{
 			Kind:        "flake",
-			Installable: fmt.Sprintf("%s#nixosConfigurations.%q.config.system.build.toplevel", ref, host),
+			Installable: fmt.Sprintf("%s#nixosConfigurations.%s.config.system.build.toplevel", ref, nixexpr.Quote(host)),
 			Args:        args,
 			Dir:         dir,
 		}, "flake " + ref + "#" + host

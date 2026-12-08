@@ -511,10 +511,8 @@ func (w *walker) attrpath(ap *sitter.Node) []string {
 		c := ap.NamedChild(i)
 		t := w.text(c)
 		if c.Kind() == "string_expression" && !hasKind(c, "interpolation") {
-			if u, err := strconv.Unquote(t); err == nil {
+			if u, ok := nixexpr.Unquote(t); ok {
 				t = u
-			} else {
-				t = strings.Trim(t, `"`)
 			}
 		}
 		segs = append(segs, t)
@@ -685,7 +683,7 @@ func (w *walker) fetches(bs *sitter.Node) {
 			if n == nil || n.Kind() != "string_expression" || hasKind(n, "interpolation") {
 				return ""
 			}
-			s, _ := strconv.Unquote(w.text(n))
+			s, _ := nixexpr.Unquote(w.text(n))
 			return s
 		}
 		switch arg.Kind() {

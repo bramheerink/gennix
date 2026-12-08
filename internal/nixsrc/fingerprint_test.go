@@ -1,51 +1,22 @@
 package nixsrc
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 )
 
-func fpOf(t *testing.T, src string) Fingerprint {
+func refsOf(t *testing.T, src string) Refs {
 	t.Helper()
-	fp, err := FingerprintOf("/cfg/configuration.nix", []byte(src))
+	r, err := RefsOf("/cfg/configuration.nix", []byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fp
+	return r
 }
 
-// TestFingerprint: comments and layout do not count; values, strings and
-// the indentation inside ”…” blocks do.
-func TestFingerprint(t *testing.T) {
-	base := "{ config, pkgs, ... }:\n{\n  networking.hostName = \"box\";\n  services.foo.text = ''\n    a\n  '';\n}\n"
-	same := []string{
-		"# my laptop\n{ config, pkgs, ... }:\n{\n  # the name\n  networking.hostName = \"box\"; # here\n  services.foo.text = ''\n    a\n  '';\n}\n",
-		"{config,pkgs,...}:{networking.hostName=\"box\";services.foo.text=''\n    a\n  '';}",
-		"{ config, pkgs, ... }:\n{\n    networking.hostName   =   \"box\";\n\n\n  services.foo.text = ''\n    a\n  '';\n}\n/* the end */\n",
-	}
-	differ := []string{
-		strings.Replace(base, `"box"`, `"box2"`, 1),
-		strings.Replace(base, `"box"`, `"box "`, 1),
-		strings.Replace(base, "    a\n", "      a\n", 1), // indentation inside the block is text
-		strings.Replace(base, "hostName", "domain", 1),
-	}
-	b := fpOf(t, base).Tokens
-	for _, s := range same {
-		if !bytes.Equal(fpOf(t, s).Tokens, b) {
-			t.Errorf("same meaning, other fingerprint:\n%s", s)
-		}
-	}
-	for _, s := range differ {
-		if bytes.Equal(fpOf(t, s).Tokens, b) {
-			t.Errorf("other meaning, same fingerprint:\n%s", s)
-		}
-	}
-}
-
-// TestFingerprintRefs: named files, search paths and impure reads are found.
-func TestFingerprintRefs(t *testing.T) {
-	fp := fpOf(t, `{ pkgs, ... }:
+// TestRefs: named files, search paths and impure reads are found.
+func TestRefs(t *testing.T) {
+	r := refsOf(t, `{ pkgs, ... }:
 let
   a = builtins.fetchGit { url = "https://x/y"; };
   b = builtins.fetchGit { url = "https://x/y"; rev = "abc"; };
@@ -60,17 +31,17 @@ let
 in { }`)
 	for _, want := range []string{"/cfg/hw.nix", "/etc/machine-info", "/shared/common.nix"} {
 		found := false
-		for _, p := range fp.Paths {
+		for _, p := range r.Paths {
 			found = found || p == want
 		}
 		if !found {
-			t.Errorf("path %s not found in %v", want, fp.Paths)
+			t.Errorf("path %s not found in %v", want, r.Paths)
 		}
 	}
-	if len(fp.Search) != 1 || fp.Search[0] != "secrets" {
-		t.Errorf("search: %v", fp.Search)
+	if len(r.Search) != 1 || r.Search[0] != "secrets" {
+		t.Errorf("search: %v", r.Search)
 	}
-	imp := strings.Join(fp.Impure, "\n")
+	imp := strings.Join(r.Impure, "\n")
 	for _, want := range []string{"fetchGit without a fixed version (line 3)", "getEnv", "/data/${pkgs.system}.nix"} {
 		if !strings.Contains(imp, want) {
 			t.Errorf("impure: %q missing in\n%s", want, imp)
@@ -78,5 +49,25 @@ in { }`)
 	}
 	if strings.Contains(imp, "line 4") || strings.Contains(imp, "line 5") || strings.Contains(imp, "modules/") {
 		t.Errorf("pinned fetches and paths inside the folder are pure:\n%s", imp)
+	}
+}
+
+// TestPins: only a real pin counts, and a fetcher under another name is
+// never trusted (the review's cases).
+func TestPins(t *testing.T) {
+	for src, want := range map[string]bool{
+		`builtins.fetchGit { url = "https://x/revolution.git"; }`:             false, // "rev" in the URL
+		`builtins.fetchTarball { url = "https://x/hash-tools.tar.gz"; }`:      false,
+		`builtins.fetchTarball "https://x/archive/main.tar.gz"`:               false,
+		`builtins.fetchTree "github:x/y?rev=abc"`:                             true,
+		`builtins.fetchGit { url = "https://x/y"; rev = "abc"; }`:             true,
+		`builtins.fetchTarball { url = "u"; sha256 = "0abc"; }`:               true,
+		`let f = builtins.fetchGit; in f { url = "https://x/y"; rev = "a"; }`: false, // aliased
+		`let inherit (builtins) fetchGit; in fetchGit { url = "https://x"; }`: false,
+		`with builtins; fetchTarball { url = "u"; sha256 = "0abc"; }`:         true,
+	} {
+		if pure := len(refsOf(t, src).Impure) == 0; pure != want {
+			t.Errorf("%s: pure = %v, want %v (%v)", src, pure, want, refsOf(t, src).Impure)
+		}
 	}
 }

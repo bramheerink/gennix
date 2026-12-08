@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"gennix/internal/nixedit"
+	"gennix/internal/nixexpr"
 	"gennix/internal/nixos"
 	"gennix/internal/nixsrc"
 	"gennix/internal/optindex"
@@ -153,7 +154,7 @@ const homeTemplate = `# Home Manager settings for %[1]s: your own programs, dotf
 
   # The Home Manager release these settings started with. Like
   # system.stateVersion, do not change it.
-  home.stateVersion = %[2]q;
+  home.stateVersion = %[2]s;
 }
 `
 
@@ -224,14 +225,17 @@ func (a *App) HomeInit(ctx context.Context, userName string) (string, error) {
 		save(flake)
 		save(filepath.Join(a.Dir(), "flake.lock"))
 		if err := apply(nixedit.InsertInto(flake, []string{"inputs"}, fmt.Sprintf(
-			"home-manager = {\n      url = \"github:nix-community/home-manager/%s\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };", branch))); err != nil {
+			"home-manager = {\n      url = %s;\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };", nixexpr.Quote("github:nix-community/home-manager/"+branch)))); err != nil {
 			return "", fmt.Errorf("could not add Home Manager to flake.nix: %w", err)
 		}
 		importExpr = "inputs.home-manager.nixosModules.home-manager"
 		if f, err := nixsrc.Parse(a.SystemConfig); err == nil && f.HasFormals && !slices.Contains(f.Formals, "inputs") {
 			save(a.SystemConfig)
 			src := append(append(append([]byte(nil), f.Src[:f.FormalsOpen+1]...), " inputs,"...), f.Src[f.FormalsOpen+1:]...)
-			nixedit.WriteFile(a.SystemConfig, src)
+			if err := nixedit.WriteFile(a.SystemConfig, src); err != nil {
+				rollback()
+				return "", err
+			}
 		}
 	} else {
 		url := "https://github.com/nix-community/home-manager/archive/" + branch + ".tar.gz"
@@ -239,10 +243,10 @@ func (a *App) HomeInit(ctx context.Context, userName string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("downloading Home Manager %s failed: %w", branch, err)
 		}
-		importExpr = fmt.Sprintf("\"${builtins.fetchTarball { url = %q; sha256 = %q; }}/nixos\"", url, strings.TrimSpace(string(out)))
+		importExpr = fmt.Sprintf("\"${builtins.fetchTarball { url = %s; sha256 = %s; }}/nixos\"", nixexpr.Quote(url), nixexpr.Quote(strings.TrimSpace(string(out))))
 	}
 
-	if err := os.WriteFile(a.homeFile(), []byte(fmt.Sprintf(homeTemplate, userName, release)), 0o644); err != nil {
+	if err := nixedit.WriteFile(a.homeFile(), []byte(fmt.Sprintf(homeTemplate, userName, nixexpr.Quote(release)))); err != nil {
 		rollback()
 		return "", err
 	}
@@ -255,7 +259,7 @@ func (a *App) HomeInit(ctx context.Context, userName string) (string, error) {
 			return nixedit.SetExpr(a.SystemConfig, "home-manager.useUserPackages", "true")
 		},
 		func() (*nixedit.Plan, error) {
-			return nixedit.SetExpr(a.SystemConfig, "home-manager.users."+userName, "import ./home.nix")
+			return nixedit.SetExpr(a.SystemConfig, nixsrc.RenderPath([]string{"home-manager", "users", userName}), "import ./home.nix")
 		},
 	}
 	for _, s := range steps {

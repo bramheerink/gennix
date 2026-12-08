@@ -268,6 +268,11 @@ func (a *App) Check(ctx context.Context, c Change) error {
 	if c.Option == "" {
 		return nil
 	}
+	if a.Agent && c.Option != "" {
+		if why := optindex.AgentRestricted(c.Option); why != "" {
+			return fmt.Errorf("%s: an agent cannot change this on its own: %s. Tell the user what you would change and why; they can make the change themselves with gennix set or in the TUI", c.Option, why)
+		}
+	}
 	if c.Unset {
 		return a.checkUnset(ctx, c.Option)
 	}
@@ -316,6 +321,11 @@ func (a *App) Check(ctx context.Context, c Change) error {
 	// only adding such a group needs Advanced; keeping one you have does not
 	if g := adminGroups(c); g != "" && !a.Advanced && !strings.Contains(a.ConfigValues()[c.Option].Value, strconv.Quote(g)) {
 		return fmt.Errorf("%s: the group %s gives root rights. %s", c.Option, g, a.advancedHow())
+	}
+	if o.Advanced() && !a.Advanced && optindex.SecretName(c.Option) && !strings.Contains(o.Type, "path") {
+		if f, ok := ox.Lookup(c.Option + "File"); ok {
+			return fmt.Errorf("%s would put a secret in plain text in the configuration, its version history and the world-readable Nix store. Use %s instead: the path of a file outside the configuration that holds it (readable by root only). %s", c.Option, f.Name, a.advancedHow())
+		}
 	}
 	if o.Advanced() && !a.Advanced {
 		return fmt.Errorf("%s is an Advanced setting: %s. %s", c.Option, o.AdvancedWhy(), a.advancedHow())
@@ -569,6 +579,19 @@ func (a *App) writable() error {
 	if a.SystemConfig == "" {
 		return errNoConfig
 	}
+	if os.Geteuid() == 0 {
+		return fmt.Errorf("gennix does not change configurations as root: run it as yourself (it asks for sudo when deploying)")
+	}
+	if a.ConfigName == "system" {
+		// the running system's own configuration (/etc/nixos) is never
+		// changed, whatever its permissions: work on a copy
+		return fmt.Errorf("configuration system (%s) is the running system's own and is never changed; make your own copy with: gennix new <name>", a.SystemConfig)
+	}
+	if real, err := filepath.EvalSymlinks(a.editRoot()); err == nil {
+		if err := nixedit.Writable(real); err != nil {
+			return err
+		}
+	}
 	if err := (nixos.Target{Untrusted: a.Untrusted}).Allowed(); err != nil {
 		return err
 	}
@@ -580,9 +603,6 @@ func (a *App) writable() error {
 		return fmt.Errorf("configuration %s (%s) cannot be changed here; create your own with: gennix new <name>", a.ConfigName, a.SystemConfig)
 	}
 	f.Close()
-	if a.ConfigName == "system" {
-		return nil
-	}
 	// every change starts from a saved version, so a version holds exactly
 	// one change and undo never takes your own edits with it
 	return workspace.Clean(a.Dir())
@@ -628,6 +648,7 @@ func (a *App) Save(ctx context.Context, msg string) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "✓ verified and saved as version %s: %s\n", workspace.Head(a.Dir()), strings.Join(dirty, ", "))
 	b.WriteString(SecretsNote(secrets))
+	b.WriteString(PlainSecretsNote(a.SystemConfig, a.Dir()))
 	return b.String(), nil
 }
 
@@ -1550,4 +1571,38 @@ func (a *App) InstalledByModule(ctx context.Context) map[string]string {
 	vals := a.ConfigValues()
 	value := func(o string) string { return vals[o].Value }
 	return apps.Build(ox, ix).ModuleInstalled(slices.Collect(maps.Keys(vals)), value)
+}
+
+// PlainSecretsNote warns about secrets written as text in the configuration's
+// Nix files (a Wi-Fi psk, a token, a private key): they are in the version
+// history, would go along to GitHub, and are copied into the world-readable
+// Nix store. Empty when there are none.
+func PlainSecretsNote(main, dir string) string {
+	files, err := nixsrc.Tree(main)
+	if err != nil {
+		return ""
+	}
+	var found []string
+	for _, f := range files {
+		rel, err := filepath.Rel(dir, f.Path)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		for _, b := range f.Bindings {
+			if b.Kind != nixsrc.Literal || !optindex.SecretName(b.Path) {
+				continue
+			}
+			if s, ok := nixexpr.Unquote(b.Value); ok && s != "" {
+				found = append(found, fmt.Sprintf("%s:%d %s", rel, b.Line, b.Path))
+			}
+		}
+	}
+	if len(found) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("! Secrets written as text in the configuration: %s\n"+
+		"  They are in the version history (and on GitHub if you ever push it) and in the world-readable\n"+
+		"  Nix store. Move each to a file outside the configuration, readable by root only, and use the\n"+
+		"  option's File variant instead (pskFile, passwordFile, tokenFile, …). Then change the secret:\n"+
+		"  the old one stays in the history.\n", strings.Join(found, ", "))
 }

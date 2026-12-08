@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,6 +24,10 @@ type Preview struct {
 	Added          []string // systemd units
 	Removed        []string
 	Changed        []string
+	// DataUpgrades: services that keep data and get another version
+	// ("postgresql 15.4 → 16.2"); switching back does not undo what they
+	// convert on start
+	DataUpgrades []string
 }
 
 func realpath(p string) string {
@@ -80,6 +86,7 @@ func MakePreview(newSystem string) Preview {
 			p.Added = append(p.Added, n)
 		case o != t:
 			p.Changed = append(p.Changed, n)
+			p.DataUpgrades = append(p.DataUpgrades, dataUpgrades(o, t)...)
 		}
 	}
 	for n := range oldU {
@@ -90,6 +97,8 @@ func MakePreview(newSystem string) Preview {
 	sort.Strings(p.Added)
 	sort.Strings(p.Removed)
 	sort.Strings(p.Changed)
+	sort.Strings(p.DataUpgrades)
+	p.DataUpgrades = slices.Compact(p.DataUpgrades)
 	return p
 }
 
@@ -118,6 +127,9 @@ func (p Preview) String() string {
 	list("changed", p.Changed)
 	if len(p.Added)+len(p.Removed)+len(p.Changed) == 0 {
 		b.WriteString("  no services change\n")
+	}
+	for _, u := range p.DataUpgrades {
+		fmt.Fprintf(&b, "  ! %s: it may convert its data on start, and switching back does not undo that; back up its data first\n", u)
 	}
 	if p.RebootKernel {
 		b.WriteString("  the kernel or initrd changes: a reboot is needed for that part\n")
@@ -156,4 +168,36 @@ func AskKeep(in *bufio.Reader, out io.Writer) func(time.Time) bool {
 			return false
 		}
 	}
+}
+
+// services that keep data and may convert it when their version changes
+var stateful = map[string]bool{"postgresql": true, "postgresql-and-plugins": true, "mariadb-server": true, "mariadb": true, "mysql": true,
+	"nextcloud": true, "gitea": true, "forgejo": true, "mastodon": true, "matrix-synapse": true, "immich": true,
+	"homeassistant": true, "home-assistant": true, "paperless-ngx": true, "vaultwarden": true, "influxdb": true,
+	"mongodb": true, "keycloak": true, "grafana": true, "jellyfin": true, "plex": true, "zigbee2mqtt": true}
+
+var storeName = regexp.MustCompile(`/nix/store/[0-9a-z]{32}-([A-Za-z][A-Za-z0-9+_-]*?)-(\d[0-9A-Za-z.+_-]*)`)
+
+// dataUpgrades compares the package versions two unit files name, for the
+// services in stateful.
+func dataUpgrades(oldUnit, newUnit string) []string {
+	versions := func(unit string) map[string]string {
+		b, _ := os.ReadFile(unit)
+		m := map[string]string{}
+		for _, s := range storeName.FindAllStringSubmatch(string(b), -1) {
+			if stateful[s[1]] {
+				m[s[1]] = strings.TrimRight(s[2], "/")
+			}
+		}
+		return m
+	}
+	o, n := versions(oldUnit), versions(newUnit)
+	var out []string
+	for name, nv := range n {
+		if ov, ok := o[name]; ok && ov != nv {
+			out = append(out, name+" "+ov+" → "+nv)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

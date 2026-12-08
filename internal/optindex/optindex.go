@@ -366,6 +366,8 @@ var advancedParts = []string{".openssh.authorizedKeys", ".password", ".initialPa
 // AdvancedWhy explains, for some Advanced options, more than the general risk.
 func (o Option) AdvancedWhy() string {
 	switch {
+	case o.holdsSecret() && !strings.HasSuffix(o.Name, ".password") && !strings.HasSuffix(o.Name, ".initialPassword"):
+		return "a secret written here is stored in plain text, in the version history and in the world-readable Nix store; use the option's File variant (e.g. pskFile, passwordFile) pointing to a file outside the configuration"
 	case strings.HasSuffix(o.Name, ".password") || strings.HasSuffix(o.Name, ".initialPassword"):
 		return "a password written here is stored in plain text, in the version history and in the world-readable Nix store; use hashedPassword (make one with: mkpasswd) or passwd"
 	case strings.Contains(o.Name, ".openssh.authorizedKeys"):
@@ -399,7 +401,66 @@ func (o Option) Advanced() bool {
 			return true
 		}
 	}
+	return o.codeLike() || o.holdsSecret()
+}
+
+// plainValue: a type that cannot hold code or a secret (on, off, a number).
+func (o Option) plainValue() bool {
+	switch strings.TrimPrefix(o.Type, "null or ") {
+	case "boolean", "signed integer", "unsigned integer, meaning >=0", "16 bit unsigned integer; between 0 and 65535 (both inclusive)", "positive integer, meaning >0":
+		return true
+	}
 	return false
+}
+
+// codeLike: the name says the value is code (and the type does not say otherwise).
+func (o Option) codeLike() bool { return codeName(o.Name) != "" && !o.plainValue() }
+
+// holdsSecret: the name says the value is a secret itself, and the type is
+// text (a path, a file, an on/off or a list of settings is not; an unknown
+// type counts).
+func (o Option) holdsSecret() bool {
+	if !SecretName(o.Name) || o.plainValue() {
+		return false
+	}
+	t := o.Type
+	return t == "" || !strings.Contains(t, "path") && !strings.Contains(t, "submodule") && !strings.HasPrefix(t, "list of") && t != "anything"
+}
+
+// Lists cannot cover every option of every module, so names say it too: an
+// option whose name says it holds code, or settings that change what code
+// runs, is Advanced wherever it is (services.x.preStart, programs.zsh.
+// promptInit, networking.networkmanager.dispatcherScripts, ….extraConfig).
+var (
+	codeLast = regexp.MustCompile(`(?i)(commands?|scripts?|init|hooks?|^extra\w*(config|rules|options|setup)|^(pre|post)\w*(start|stop)|^exec\w*|^action)$`)
+	// root code and unsafe software without code in its name
+	codePrefixes = []string{"environment.extraInit", "services.acpid.", "nixpkgs.config.permittedInsecurePackages",
+		"nixpkgs.config.allowInsecurePredicate", "nixpkgs.config.allowBroken", "system.userActivationScripts",
+		"system.extraSystemBuilderCmds"}
+	// a secret in the configuration ends up in git and the world-readable
+	// Nix store; the option's …File variant keeps it out
+	secretLast = regexp.MustCompile(`(?i)^(psk|pskraw|password|passphrase|secret|\w*secret|\w*token|api_?key|private_?key|auth_?key|credentials?)$`)
+)
+
+// codeName says why the option's name marks it as code, or "".
+func codeName(name string) string {
+	for _, p := range codePrefixes {
+		if name == p || strings.HasPrefix(name, p+".") || strings.HasSuffix(p, ".") && strings.HasPrefix(name, p) {
+			return "it runs code as root or allows software with known security holes"
+		}
+	}
+	segs := strings.Split(name, ".")
+	if codeLast.MatchString(segs[len(segs)-1]) {
+		return "it holds code or settings that run as root or as every user"
+	}
+	return ""
+}
+
+// SecretName: the option's name says it holds a secret itself (not a file
+// with one: passwordFile, pskFile, tokenPath are fine).
+func SecretName(name string) bool {
+	segs := strings.Split(name, ".")
+	return secretLast.MatchString(segs[len(segs)-1])
 }
 
 // LookupParent finds the nearest enclosing option of name whose value is an
@@ -444,4 +505,37 @@ func writeSynced(path string, data []byte) error {
 		return err
 	}
 	return f.Close()
+}
+
+// Some settings are an ordinary choice for you but not something an agent
+// should make on its own: a prompt-injected agent could open the machine to
+// the network, send its name lookups elsewhere, or change what runs in every
+// shell. An agent proposes these; you make them.
+var (
+	agentPrefixes = []string{
+		// remote access and exposure
+		"services.openssh.", "services.tailscale.", "services.zerotierone.", "services.xrdp.", "services.teamviewer.",
+		"services.rustdesk-server.", "services.sunshine.", "services.x2goserver.", "services.netbird.",
+		"networking.firewall.", "networking.nftables.", "networking.wireguard.", "networking.wg-quick.",
+		// where names resolve, whom to trust
+		"networking.hosts", "networking.extraHosts", "networking.nameservers", "networking.resolvconf.",
+		"services.resolved.", "programs.ssh.", "security.pki.",
+		// what runs in every shell, which libraries load
+		"environment.variables", "environment.sessionVariables", "environment.shellAliases",
+	}
+	agentLast = regexp.MustCompile(`(?i)^(openfirewall|shellaliases|listenaddresses?|bind|host|port|ports)$`)
+)
+
+// AgentRestricted says why an agent may not set the option on its own, or "".
+func AgentRestricted(name string) string {
+	for _, p := range agentPrefixes {
+		if name == strings.TrimSuffix(p, ".") || strings.HasPrefix(name, p) || !strings.HasSuffix(p, ".") && strings.HasPrefix(name, p+".") {
+			return "it changes who can reach this machine, where it looks up names, or what runs in every shell"
+		}
+	}
+	segs := strings.Split(name, ".")
+	if agentLast.MatchString(segs[len(segs)-1]) {
+		return "it opens or moves a network port"
+	}
+	return ""
 }

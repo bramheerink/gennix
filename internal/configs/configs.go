@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"gennix/internal/deploy"
+	"gennix/internal/nixexpr"
 	"gennix/internal/nixos"
 	"gennix/internal/nixsrc"
 	"gennix/internal/workspace"
@@ -333,15 +334,17 @@ func currentValue(option string) string {
 func cleanTemplate() string {
 	host, _ := os.Hostname()
 	if v := currentValue("networking.hostName"); v != "" {
-		host = strings.Trim(v, `"`)
+		if h, ok := nixexpr.Unquote(v); ok {
+			host = h
+		}
 	}
 	userName := "user"
 	if u, err := user.Current(); err == nil {
 		userName = u.Username
 	}
-	state := currentValue("system.stateVersion")
-	if state == "" {
-		state = `"` + releaseFromOSRelease() + `"`
+	state := releaseFromOSRelease()
+	if s, ok := nixexpr.Unquote(currentValue("system.stateVersion")); ok {
+		state = s
 	}
 	boot := "  boot.loader.grub.enable = true;\n  boot.loader.grub.device = \"nodev\"; # CHECK: set the disk to install GRUB on\n"
 	if _, err := os.Stat("/sys/firmware/efi"); err == nil {
@@ -355,10 +358,10 @@ func cleanTemplate() string {
   imports = [ ./hardware-configuration.nix ];
 
 %s
-  networking.hostName = %q;
+  networking.hostName = %s;
   networking.networkmanager.enable = true;
 
-  users.users.%s = {
+  %s = {
     isNormalUser = true;
     extraGroups = [ "wheel" "networkmanager" ];
   };
@@ -367,7 +370,7 @@ func cleanTemplate() string {
 
   system.stateVersion = %s;
 }
-`, time.Now().Format("2006-01-02"), boot, host, userName, state)
+`, time.Now().Format("2006-01-02"), boot, nixexpr.Quote(host), nixsrc.RenderPath([]string{"users", "users", userName}), nixexpr.Quote(state))
 }
 
 func releaseFromOSRelease() string {

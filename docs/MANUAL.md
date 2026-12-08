@@ -112,6 +112,18 @@ or don't answer in time, the machine switches back. If gennix is killed, a
 timer that runs as root switches back on its own. What gets activated is
 exactly the system that was built and checked in steps 1 and 2.
 
+Switching back restores the programs, settings and services of the old
+system. It cannot undo what the new system *did* in the meantime:
+
+- a database or app that upgraded its data on start (PostgreSQL, Nextcloud,
+  Gitea after a major version change) keeps the new format, which the old
+  version may not read;
+- with `users.mutableUsers = false`, passwords and accounts are rewritten from
+  the configuration;
+- files that a cleanup rule removed stay removed.
+
+So before a change like that, make a backup of that service's data.
+
 **System and Home.** NixOS settings apply to the whole machine (the
 **System** layer). Home Manager is an add-on that manages *your own*
 programs and settings files ("dotfiles"), such as your git name and your
@@ -121,7 +133,11 @@ same commands then work on your home with `gennix home …`.
 **Basic and Advanced settings.** Some settings can stop a machine from
 booting or lock you out if they're wrong: the boot loader, the kernel, disks
 (`fileSystems`), sudo and login rules, low-level `systemd` and `nix`
-settings, and `system.stateVersion`. They're hidden behind **Advanced**. You
+settings, and `system.stateVersion`. So are settings whose value is code that
+runs as root or in every shell (anything called …Commands, …Script, …Init,
+…Hook, extraConfig, preStart) and secrets written as text (a Wi-Fi `psk`, a
+`token`, a `privateKey`; use the option's `…File` variant). They're hidden
+behind **Advanced**. You
 can still change them, but only on purpose: with `-advanced` on the command
 line, or with `a` in the TUI.
 
@@ -403,7 +419,10 @@ There are two kinds of "going back":
   version; `gennix discard` (it asks first) gives the files their saved
   content back. Files that look like secrets (private keys and the like) stay
   in the folder but are never saved in the history.
-
+  Secrets written *inside* a Nix file (a Wi-Fi `psk = "…"`, a `token`) can't be
+  left out that way: `new`, `adopt` and `save` warn about each one, with the
+  `…File` option to use instead. Change such a secret after moving it: the old
+  one stays in the history.
 - **Switch the running system back** to the previous deploy:
   `gennix rollback`, or to any generation: `gennix rollback 12`. It lists the
   system generations (newest first, with the configuration and version each
@@ -865,7 +884,13 @@ there never changes the one *you* work on and deploy. A configuration the
 agent adopts is not evaluated until you review it and run `gennix trust`;
 the agent cannot do that. Settings that decide who can log in or become
 root (SSH keys, passwords, sudo, the firewall, `/etc` files, cron) are
-Advanced, so an agent cannot touch them at all.
+Advanced, so an agent cannot touch them at all. Some settings are an
+ordinary choice for you but not for an agent on its own: turning on SSH,
+Tailscale or remote desktop, opening firewall ports, changing DNS servers or
+`/etc/hosts`, trusted SSH host keys, and environment variables or aliases for
+every shell. An agent that wants one of those explains it to you instead.
+That protects you when an agent is misled by text it reads (a README, a web
+page) into doing something you did not ask for.
 
 **What an agent can't do:** deploy. There's no tool for `apply`, `vm`,
 `rollback` or anything that needs sudo. The agent is told to ask you to run

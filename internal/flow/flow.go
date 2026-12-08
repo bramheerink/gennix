@@ -64,8 +64,13 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 
 	// What gets deployed must be a saved version: then the version recorded in
 	// the system (and shown by gennix configs / rollback) is exactly what runs.
+	// no edits from now until the build is done and checked: an agent or
+	// another window changing a file in between would get built unchecked
+	unlock := func() {}
+	defer func() { unlock() }()
 	rev := ""
 	if a.ConfigName != "system" {
+		unlock = a.HoldEdits()
 		if err := workspace.Clean(a.Dir()); err != nil {
 			return fail("%v", err)
 		}
@@ -135,6 +140,8 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 			return fail("The configuration changed during the deploy (another gennix window or an agent?). Deploy again to check and build the new version.")
 		}
 	}
+	unlock()
+	unlock = func() {}
 
 	ui.say("\n[4/6] Comparing with the running system…")
 	pv := deploy.MakePreview(sys)
