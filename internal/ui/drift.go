@@ -40,6 +40,9 @@ func (m Model) driftPill() string {
 	}
 	switch m.drift.State {
 	case drift.Current:
+		if u := m.drift.Updates; u != nil && u.Available {
+			return pill("⬆ NixOS update available", cNixLight)
+		}
 		return sSubtle.Render("✓ system up to date")
 	case drift.Restart:
 		return pill("↻ restart recommended", cPeach)

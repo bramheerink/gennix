@@ -125,6 +125,13 @@ func main() {
 	switch {
 	case *path != "":
 		a.SystemConfig, cfgErr = filepath.Abs(*path)
+		// a file inside an adopted, unreviewed configuration stays unreviewed
+		for d := filepath.Dir(a.SystemConfig); d != "/" && d != "."; d = filepath.Dir(d) {
+			if b, err := os.ReadFile(filepath.Join(d, configs.UnreviewedFile)); err == nil {
+				a.Untrusted = strings.TrimSpace(string(b)) + " (" + d + ")"
+				break
+			}
+		}
 		a.ConfigName = a.SystemConfig
 	case *name == "system":
 		a.SystemConfig, a.ConfigName = nixos.ConfigPath(), "system"

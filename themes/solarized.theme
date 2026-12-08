@@ -1,0 +1,16 @@
+# Solarized: precision colors for machines and people (ethanschoonover.com).
+name: Solarized
+accent:      #268BD2 #268BD2
+accent-deep: #268BD2
+mauve:       #6C71C4 #6C71C4
+green:       #859900 #859900
+yellow:      #B58900 #B58900
+red:         #DC322F #DC322F
+peach:       #CB4B16 #CB4B16
+text:        #586E75 #93A1A1
+subtle:      #93A1A1 #586E75
+border:      #D9D2BE #2A4A55
+surface:     #EEE8D5 #073642
+selection:   #E4DCC4 #0A4B5A
+on-color:    #002B36
+code:        solarized-light solarized-dark

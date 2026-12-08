@@ -306,6 +306,12 @@ on your machine changes. The first build can take a while.
 
 ### 4.5 Deploy
 
+In the TUI, press `A`: the same steps run inside gennix, with their output in
+a panel. gennix asks for your sudo password in a hidden field right before
+the first step that needs root, and asks "Keep it?" with a countdown (`k`
+keeps, `r` switches back now). If you added a user in this session, gennix
+then asks for that user's password (twice). On the command line:
+
 ```
 $ gennix apply
 Deploying configuration "laptop"
@@ -488,6 +494,22 @@ You can't switch configurations, switch between System and Home, or start a
 VM or deploy while changes are pending. gennix asks you to apply (`s`) or
 discard (`r`) them first.
 
+**Help texts and links (new).** The explanations in the Details panel are
+Markdown files in `texts/` (see `texts/README.md`): `code` is peach, the most
+important words are blue, terms are mauve and warnings yellow. A word with a
+small number (`groups¹`) and the numbered "see also" options are links:
+`alt+1`, `alt+2`, … (or just the number when you are not typing a search)
+opens that option or package. `esc` brings you back. Texts are shown in your
+language when someone has translated them (`GENNIX_LANG=nl`, or your `LANG`),
+otherwise in English.
+
+**Color themes (new).** `ctrl+t` switches to the next theme: NixOS (the
+default), Dracula, Gruvbox, High contrast, Nord and Solarized. gennix
+remembers your choice in `~/.config/gennix/theme`; `GENNIX_THEME=nord` picks
+one for a single run. To make your own, copy a file from `themes/` to
+`~/.config/gennix/themes/<name>.theme` and change the colors; see
+`themes/README.md`.
+
 ## 6. Common tasks
 
 ### 6.1 Install or remove software
@@ -530,7 +552,12 @@ Type to filter, `enter` to choose; for settings that hold several values
 (groups, keyboard layouts) `enter` adds or removes. On the command line,
 `gennix option choices <option>` lists them, and a typo gets a "did you mean".
 
-**In the TUI the software view is a store** (`p`). Groups such as *Graphics &
+**In the TUI the software view is a store** (`p`). At the top, *Desktop essentials* lists
+programs NixOS sets up for you (Steam, Firefox, Docker, VPNs, …) and *Home
+server* what people run at home (Jellyfin, Immich, Nextcloud, Home
+Assistant, AdGuard Home, …). `enter` on such a program opens it: installed
+or not, its switches (e.g. *runs in the background*), your settings and the
+commonly changed ones, and a search over all its settings. Groups such as *Graphics &
 Photos* or *Games* fold open with `enter` and show the most used programs
 first, 12 at a time (`＋ 25 more…` shows more); programs with a window and
 terminal programs are listed apart. Each program has a one-line explanation
@@ -538,6 +565,20 @@ and how widely it is used (from public numbers: Debian, Flathub, Homebrew).
 Type to search all 152,000 packages; results are ranked the same way, so
 "image editor" gives GIMP first and an exact name always comes first. While
 browsing, `space` installs; once you type, use `enter`.
+
+**Add a user (or a drive, a website, …).** In *Users & Security* choose
+`＋ add a user…`, type a name, and set it up: full name, groups (picked from
+a list), shell. gennix writes it as one block (`users.users.anna = { … };`)
+and, when you deploy from the TUI, asks for the new user's password. The
+same `＋ add …` exists for groups, mounted drives or shares, network
+interfaces, WireGuard tunnels and websites.
+
+**Search is instant.** gennix keeps a search index (SQLite full-text) of
+the package and option catalogues in `~/.cache/gennix`, built once in the
+background. The catalogues follow the NixOS release your channel is on:
+after `sudo nix-channel --update` gennix fetches that release's catalogues
+by itself (and without internet keeps working with what it has). The top
+bar shows *⬆ NixOS update available* when a newer release is out.
 
 ### 6.2 Find a setting
 
@@ -800,15 +841,16 @@ claude mcp add gennix -- gennix mcp
 "Build" and "Versions" groups of [section 9](#9-command-reference-and-glossary),
 plus `adopt_config` **(new)**. Changes can be previewed with `dry_run`, and
 `apply_changes` makes several changes with one verification and one
-version. Advanced settings need `advanced: true`, which the agent is told to
-use only when you explicitly asked for that change.
+version. An agent can never change Advanced settings: it gets a refusal that
+tells it to explain the change to you, so you can make it yourself with
+`--advanced` or in the TUI.
 
 The agent works on its own selection: selecting or creating a configuration
 there never changes the one *you* work on and deploy. A configuration the
 agent adopts is not evaluated until you review it and run `gennix trust`;
 the agent cannot do that. Settings that decide who can log in or become
 root (SSH keys, passwords, sudo, the firewall, `/etc` files, cron) are
-Advanced, so an agent needs `advanced: true` and you see it in the history.
+Advanced, so an agent cannot touch them at all.
 
 **What an agent can't do:** deploy. There's no tool for `apply`, `vm`,
 `rollback` or anything that needs sudo. The agent is told to ask you to run

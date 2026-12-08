@@ -51,10 +51,9 @@ type configArgs struct {
 }
 
 type setArgs struct {
-	Name     string `json:"name" jsonschema:"NixOS option name, e.g. services.openssh.enable"`
-	Value    any    `json:"value" jsonschema:"JSON value: string, boolean, number, list or object"`
-	DryRun   bool   `json:"dry_run,omitempty" jsonschema:"only show the diff, do not write"`
-	Advanced bool   `json:"advanced,omitempty" jsonschema:"required to change Advanced settings (boot loader, file systems, sudo, kernel, systemd); only set it when the user explicitly asked for that change"`
+	Name   string `json:"name" jsonschema:"NixOS option name, e.g. services.openssh.enable"`
+	Value  any    `json:"value" jsonschema:"JSON value: string, boolean, number, list or object"`
+	DryRun bool   `json:"dry_run,omitempty" jsonschema:"only show the diff, do not write"`
 }
 
 type nameArgs struct {
@@ -100,7 +99,7 @@ func result(s string, err error) (*mcp.CallToolResult, any, error) {
 }
 
 // calls serialises tool calls: the SDK runs them concurrently, and a call's
-// dry_run, advanced and selection must never leak into another call.
+// dry_run and selection must never leak into another call.
 var calls sync.Mutex
 
 func tool[In any](srv *mcp.Server, name, desc string, fn func(context.Context, In) (string, error)) {
@@ -117,6 +116,9 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 	// The agent keeps its own selection: creating or selecting a configuration
 	// here never changes the one the user works on (and deploys) with gennix.
 	store.KeepSelection = true
+	// An agent never makes Advanced changes (boot, file systems, who can log
+	// in or become root): only the user can, with --advanced or in the TUI.
+	a.Advanced, a.Agent = false, true
 	srv := mcp.NewServer(&mcp.Implementation{Name: "gennix", Version: version}, &mcp.ServerOptions{Instructions: instructions})
 
 	// Configurations
@@ -198,9 +200,6 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 		})
 	tool(srv, "set_option", "Set one NixOS option, e.g. name=\"services.openssh.enable\" value=true. Replaces an existing fixed value in place or inserts a new line.",
 		func(ctx context.Context, in setArgs) (string, error) {
-			prev := a.Advanced
-			a.Advanced = in.Advanced
-			defer func() { a.Advanced = prev }()
 			return with(a, in.DryRun, func() (string, error) { return a.SetOption(ctx, in.Name, in.Value) })
 		})
 	tool(srv, "unset_option", "Remove an option line from the configuration so the NixOS default applies again.",
@@ -240,8 +239,13 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 			}
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}, IsError: !ok}, nil, nil
 		})
-	tool(srv, "refresh_catalogues", "Re-download the package and option catalogues from channels.nixos.org (only when outdated).",
-		func(ctx context.Context, _ noArgs) (string, error) { return a.Refresh(ctx) })
+	tool(srv, "refresh_catalogues", "Make the package and option catalogues match the NixOS release the configuration builds with (downloads only when they differ; gennix also does this by itself).",
+		func(ctx context.Context, _ noArgs) (string, error) {
+			if changed, note := a.SyncCatalogues(ctx); changed || note != "" {
+				return note + "\n", nil
+			}
+			return "The catalogues already match the release the configuration builds with.\n", nil
+		})
 
 	return srv.Run(ctx, &mcp.StdioTransport{})
 }

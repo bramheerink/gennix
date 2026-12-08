@@ -1,0 +1,17 @@
+# High contrast: the strongest difference between text and background, for
+# low vision or a bright room.
+name: High contrast
+accent:      #0040C0 #66CCFF
+accent-deep: #0040C0 #66CCFF
+mauve:       #7000A0 #FF99FF
+green:       #005A00 #66FF66
+yellow:      #7A4F00 #FFFF55
+red:         #B00000 #FF6666
+peach:       #A03A00 #FFAA55
+text:        #000000 #FFFFFF
+subtle:      #3A3A3A #C8C8C8
+border:      #000000 #FFFFFF
+surface:     #D8D8D8 #303030
+selection:   #B8B8B8 #505050
+on-color:    #000000
+code:        github monokai

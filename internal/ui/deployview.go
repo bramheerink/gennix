@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"os/user"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,8 @@ type deployState struct {
 	pw       textinput.Model
 	pwReply  chan string
 	pwWrong  bool
+	pwUsers  []string // new users still to give a password
+	pwFirst  string   // the new password, until it is repeated
 	deadline time.Time
 	keep     chan bool
 	err      error
@@ -48,8 +51,12 @@ type (
 		deadline time.Time
 		reply    chan bool
 	}
-	depDoneMsg struct{ err error }
-	depTickMsg struct{}
+	depDoneMsg    struct{ err error }
+	depTickMsg    struct{}
+	userPwDoneMsg struct {
+		user string
+		err  error
+	}
 )
 
 func listen(ch chan tea.Msg) tea.Cmd { return func() tea.Msg { return <-ch } }
@@ -171,7 +178,29 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 		d.phase, d.err = "done", msg.err
 		if msg.err != nil {
 			d.lines = append(d.lines, "", "✗ "+msg.err.Error())
+			return nil
 		}
+		// with users.mutableUsers = false NixOS resets passwords at every switch:
+		// a password set here would not last
+		if b, ok := m.cur["users.mutableUsers"]; ok && strings.TrimSpace(b.Value) == "false" {
+			m.newUsers = nil
+		}
+		// users added in this session exist now: give them a password
+		for _, u := range m.newUsers {
+			if userExists(u) {
+				d.pwUsers = append(d.pwUsers, u)
+			}
+		}
+		m.newUsers = nil
+		d.nextUserPassword()
+		return textinput.Blink
+	case userPwDoneMsg:
+		if msg.err != nil {
+			d.lines = append(d.lines, "", "✗ could not set the password of "+msg.user+" ("+msg.err.Error()+"); set it with: sudo passwd "+msg.user)
+		} else {
+			d.lines = append(d.lines, "", "✓ "+msg.user+" can log in with the new password")
+		}
+		d.nextUserPassword()
 		return nil
 	case depTickMsg:
 		if d.phase != "done" {
@@ -180,6 +209,9 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 		return nil
 	case tea.KeyMsg:
 		k := msg.String()
+		if d.phase == "userpw" {
+			return m.userPasswordKey(msg)
+		}
 		switch d.phase {
 		case "password":
 			switch k {
@@ -243,6 +275,8 @@ func (m Model) deployView() string {
 			sText.Render("  Check that everything works. Keep it?"),
 			"  " + keyHint("k", "keep it") + "   " + keyHint("r", "switch back now") + sSubtle.Render("   (no answer: it switches back by itself)"),
 		}
+	case "userpw":
+		bottom = []string{sText.Render("  " + d.pwUsers[0] + " is new on this machine: choose a password for logging in."), d.pw.View(), sSubtle.Render("  enter confirm · esc skip (set it later with sudo passwd " + d.pwUsers[0] + ")")}
 	case "done":
 		if d.err == nil {
 			bottom = []string{sGreen.Render("  ✓ Done."), sSubtle.Render("  enter: back to gennix")}
@@ -265,4 +299,69 @@ func (m Model) deployView() string {
 	body = append(body, "")
 	body = append(body, bottom...)
 	return lipgloss.JoinVertical(lipgloss.Left, m.header(), panel("Deploying "+m.a.ConfigName, body, w, h, true), m.footer())
+}
+
+// userExists: the account exists on this machine now.
+func userExists(name string) bool {
+	_, err := user.Lookup(name)
+	return err == nil
+}
+
+// nextUserPassword asks for the next new user's password, if any.
+func (d *deployState) nextUserPassword() {
+	if len(d.pwUsers) == 0 {
+		d.phase = "done"
+		return
+	}
+	d.phase, d.pwFirst = "userpw", ""
+	d.pw.Prompt = "  password for " + d.pwUsers[0] + ": "
+	d.pw.SetValue("")
+	d.pw.Focus()
+}
+
+// setUserPassword sets a password with chpasswd (sudo is still valid from
+// the deploy; it never prompts here).
+var setUserPassword = func(name, password string) error {
+	cmd := exec.Command("sudo", "-n", "chpasswd")
+	cmd.Stdin = strings.NewReader(name + ":" + password + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func (m *Model) userPasswordKey(msg tea.KeyMsg) tea.Cmd {
+	d := m.dep
+	u := d.pwUsers[0]
+	switch msg.String() {
+	case "esc":
+		d.lines = append(d.lines, "", "No password set for "+u+"; later: sudo passwd "+u)
+		d.pwUsers, d.pwFirst = d.pwUsers[1:], ""
+		d.pw.SetValue("")
+		d.nextUserPassword()
+		return nil
+	case "enter":
+		v := d.pw.Value()
+		d.pw.SetValue("")
+		switch {
+		case v == "":
+			return nil
+		case d.pwFirst == "":
+			d.pwFirst = v
+			d.pw.Prompt = "  the same again: "
+			return nil
+		case v != d.pwFirst:
+			d.pwFirst = ""
+			d.pw.Prompt = "  password for " + u + ": "
+			d.lines = append(d.lines, "The two passwords differ; try again.")
+			return nil
+		}
+		d.pwFirst = ""
+		d.pwUsers = d.pwUsers[1:]
+		d.phase = "running" // until chpasswd answers, off the UI loop
+		return func() tea.Msg { return userPwDoneMsg{u, setUserPassword(u, v)} }
+	}
+	var cmd tea.Cmd
+	d.pw, cmd = d.pw.Update(msg)
+	return cmd
 }

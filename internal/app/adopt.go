@@ -50,15 +50,13 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 	if host != "" {
 		from += " (machine " + host + ")"
 	}
-	c, err := store.NewFromSource(name, root, mainRel, host, from)
+	unreviewed := label
+	if trust {
+		unreviewed = ""
+	}
+	c, err := store.NewFromSource(name, root, mainRel, host, from, unreviewed)
 	if err != nil {
 		return "", err
-	}
-	if !trust {
-		if err := store.SetUntrusted(c.Name, label); err != nil {
-			return "", err
-		}
-		c.Untrusted = label
 	}
 	a.Select(c)
 

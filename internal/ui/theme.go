@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"fmt"
+
+	"gennix/themes"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -11,7 +14,7 @@ import (
 // terminals.
 var (
 	cNixLight = lipgloss.AdaptiveColor{Light: "#3B6CB5", Dark: "#7EBAE4"}
-	cNixDeep  = lipgloss.Color("#5277C3")
+	cNixDeep  = lipgloss.AdaptiveColor{Light: "#5277C3", Dark: "#5277C3"}
 	cMauve    = lipgloss.AdaptiveColor{Light: "#8839EF", Dark: "#CBA6F7"}
 	cGreen    = lipgloss.AdaptiveColor{Light: "#40A02B", Dark: "#A6E3A1"}
 	cYellow   = lipgloss.AdaptiveColor{Light: "#DF8E1D", Dark: "#F9E2AF"}
@@ -22,7 +25,7 @@ var (
 	cBorder   = lipgloss.AdaptiveColor{Light: "#BCC0CC", Dark: "#45475A"}
 	cSurface  = lipgloss.AdaptiveColor{Light: "#DCE0E8", Dark: "#313244"}
 	cSelBg    = lipgloss.AdaptiveColor{Light: "#CCD0DA", Dark: "#3A3F5C"}
-	cOnColor  = lipgloss.Color("#11111B")
+	cOnColor  = lipgloss.AdaptiveColor{Light: "#11111B", Dark: "#11111B"}
 )
 
 var (
@@ -98,3 +101,77 @@ func fitANSI(s string, w int) string {
 }
 
 func stripANSI(s string) string { return ansi.Strip(s) }
+
+// codeStyle: the Chroma styles for code blocks in help texts (light, dark).
+var codeStyle = [2]string{"catppuccin-latte", "catppuccin-mocha"}
+
+// themeID is the theme in use.
+var themeID = themes.Default
+
+// applyTheme sets every color and style from a theme (themes/*.theme).
+func applyTheme(t themes.Theme) {
+	ac := func(k string) lipgloss.AdaptiveColor {
+		c := t.Color[k]
+		return lipgloss.AdaptiveColor{Light: c[0], Dark: c[1]}
+	}
+	cNixLight, cNixDeep = ac("accent"), ac("accent-deep")
+	cMauve, cGreen, cYellow, cRed, cPeach = ac("mauve"), ac("green"), ac("yellow"), ac("red"), ac("peach")
+	cText, cSubtle, cBorder, cSurface, cSelBg, cOnColor = ac("text"), ac("subtle"), ac("border"), ac("surface"), ac("selection"), ac("on-color")
+	codeStyle = t.Code
+	themeID = t.ID
+	sText = lipgloss.NewStyle().Foreground(cText)
+	sSubtle = lipgloss.NewStyle().Foreground(cSubtle)
+	sAccent = lipgloss.NewStyle().Foreground(cNixLight)
+	sBold = lipgloss.NewStyle().Foreground(cNixLight).Bold(true)
+	sMauve = lipgloss.NewStyle().Foreground(cMauve)
+	sGreen = lipgloss.NewStyle().Foreground(cGreen)
+	sYellow = lipgloss.NewStyle().Foreground(cYellow)
+	sRed = lipgloss.NewStyle().Foreground(cRed)
+	sPeach = lipgloss.NewStyle().Foreground(cPeach)
+	stTitle, stDim, stOK, stErr, stWarn = sBold, sSubtle, sGreen, sRed, sYellow
+	catColor = []lipgloss.TerminalColor{cNixLight, cMauve, cGreen, cPeach, cYellow, cRed}
+	mdMu.Lock()
+	mdStyle = nil
+	clear(mdCache)
+	mdMu.Unlock()
+}
+
+// useChosenTheme applies the theme you chose (GENNIX_THEME or ctrl+t); a
+// theme that cannot be read leaves the default and says why.
+func useChosenTheme() error {
+	t, err := themes.Load(themes.Chosen())
+	if err != nil {
+		if d, derr := themes.Load(themes.Default); derr == nil {
+			applyTheme(d)
+		}
+		return err
+	}
+	applyTheme(t)
+	return nil
+}
+
+// nextTheme switches to the next theme and remembers it.
+func (m *Model) nextTheme() {
+	ids := themes.List()
+	i := 0
+	for k, id := range ids {
+		if id == themeID {
+			i = k
+		}
+	}
+	for n := 1; n <= len(ids); n++ {
+		id := ids[(i+n)%len(ids)]
+		t, err := themes.Load(id)
+		if err != nil {
+			m.setStatus(stErr, err.Error())
+			continue
+		}
+		applyTheme(t)
+		msg := fmt.Sprintf("Theme: %s (%d of %d) · ctrl+t for the next · your own: %s", t.Name, (i+n)%len(ids)+1, len(ids), "~/.config/gennix/themes")
+		if err := themes.Save(id); err != nil {
+			msg += " · not saved: " + err.Error()
+		}
+		m.setStatus(stOK, msg)
+		return
+	}
+}

@@ -133,8 +133,7 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 	if fileExists(filepath.Join(a.Dir(), "flake.nix")) {
 		return "", fmt.Errorf("configuration %s already is a flake", a.ConfigName)
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 
 	// 1. what the configuration evaluates to now
 	paths := a.userPaths()
@@ -298,8 +297,7 @@ func (a *App) FlakeUpdate(ctx context.Context) (string, error) {
 	if err := a.writable(); err != nil {
 		return "", err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 	lockPath := filepath.Join(a.Dir(), "flake.lock")
 	old, _ := os.ReadFile(lockPath)
 	cmd := exec.CommandContext(ctx, "nix", "--extra-experimental-features", "nix-command flakes", "flake", "update", "--flake", workspace.FlakeRef(a.Dir()))

@@ -125,6 +125,15 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 		return fail("Deploying this would risk locking you out or an unbootable machine.%s", hint)
 	}
 
+	// what was checked and built must still be what is saved: a change in
+	// between (another gennix, an agent) would be deployed under the wrong
+	// version, or not be what was checked
+	if a.ConfigName != "system" {
+		if err := workspace.Clean(a.Dir()); err != nil || workspace.Head(a.Dir()) != rev {
+			return fail("The configuration changed during the deploy (another gennix window or an agent?). Deploy again to check and build the new version.")
+		}
+	}
+
 	ui.say("\n[4/6] Comparing with the running system…")
 	pv := deploy.MakePreview(sys)
 	fmt.Fprint(ui.Out, Indent(pv.String()))

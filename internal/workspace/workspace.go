@@ -18,6 +18,7 @@ import (
 
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -159,10 +160,11 @@ func History(dir string, n int) ([]Version, error) {
 	if err != nil {
 		return nil, err
 	}
-	opts := &git.LogOptions{}
-	if prefix != "" {
-		opts.PathFilter = func(p string) bool { return under(prefix, p) }
-	}
+	// versions of this configuration; marking it (not) reviewed is not a version
+	// of its contents, so undo and restore never land on it
+	opts := &git.LogOptions{PathFilter: func(p string) bool {
+		return under(prefix, p) && path.Base(p) != UnreviewedFile
+	}}
 	it, err := r.Log(opts)
 	if err != nil {
 		if errors.Is(err, plumbing.ErrReferenceNotFound) {
@@ -298,7 +300,9 @@ func restoreTree(r *git.Repository, root, prefix string, target *object.Commit) 
 		if name == "" {
 			name = ch.From.Name
 		}
-		if !under(prefix, name) {
+		if !under(prefix, name) || path.Base(name) == UnreviewedFile {
+			// the not-reviewed mark is never restored or removed by going back:
+			// only allowing the configuration (trust) changes it
 			continue
 		}
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -444,3 +448,7 @@ func Clone(ctx context.Context, url, dir string) error {
 	_, err := git.PlainCloneContext(ctx, dir, false, &git.CloneOptions{URL: url, Depth: 1})
 	return err
 }
+
+// UnreviewedFile marks a configuration adopted from elsewhere that nobody
+// reviewed yet (see configs). Undo and restore leave it as it is.
+const UnreviewedFile = ".gennix-unreviewed"

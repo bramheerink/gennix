@@ -49,6 +49,9 @@ type App struct {
 	DryRun bool
 	// Advanced allows changing options that can lock you out or stop the machine from booting.
 	Advanced bool
+	// Agent: the changes come from an AI agent (MCP). It can never use
+	// Advanced; refusals tell it to ask the user instead.
+	Agent bool
 	// Host is the nixosConfigurations entry of a flake configuration (detected when empty).
 	Host string
 	// Root is the configuration directory, when the main file is not directly in it.
@@ -252,8 +255,18 @@ func (a *App) Check(ctx context.Context, c Change) error {
 			}
 		}
 	}
-	if c.Option == "" || c.Unset {
+	if c.Option == "" {
 		return nil
+	}
+	if c.Unset {
+		return a.checkUnset(ctx, c.Option)
+	}
+	// a set of settings (a whole user, a submodule): every setting in it is
+	// checked like a change of its own, so the same rules apply
+	if m, ok := c.Value.(map[string]any); ok {
+		if err := a.checkFields(ctx, c.Option, m); err != nil {
+			return err
+		}
 	}
 	if c.Option == "environment.systemPackages" || a.Home && c.Option == "home.packages" {
 		return fmt.Errorf("use pkg add / pkg rm for packages")
@@ -272,7 +285,10 @@ func (a *App) Check(ctx context.Context, c Change) error {
 				if !self.Advanced() {
 					why = p.AdvancedWhy()
 				}
-				return fmt.Errorf("%s is an Advanced setting: %s. Change it with --advanced", c.Option, why)
+				return fmt.Errorf("%s is an Advanced setting: %s. %s", c.Option, why, a.advancedHow())
+			}
+			if err := notAModule(c, p); err != nil {
+				return err
 			}
 			if bad, near := (optindex.Option{Name: c.Option, Type: "string"}).CheckChoice(c.Value); bad != "" && len(near) > 0 {
 				return fmt.Errorf("%q is not a known value for %s; did you mean %s?", bad, c.Option, strings.Join(near, " or "))
@@ -289,11 +305,13 @@ func (a *App) Check(ctx context.Context, c Change) error {
 	}
 	// only adding such a group needs Advanced; keeping one you have does not
 	if g := adminGroups(c); g != "" && !a.Advanced && !strings.Contains(a.ConfigValues()[c.Option].Value, strconv.Quote(g)) {
-		return fmt.Errorf("%s: the group %s gives root rights. Add it with --advanced", c.Option, g)
+		return fmt.Errorf("%s: the group %s gives root rights. %s", c.Option, g, a.advancedHow())
 	}
 	if o.Advanced() && !a.Advanced {
-		return fmt.Errorf("%s is an Advanced setting: %s. "+
-			"Change it with --advanced (and try the result with gennix vm before deploying)", c.Option, o.AdvancedWhy())
+		return fmt.Errorf("%s is an Advanced setting: %s. %s", c.Option, o.AdvancedWhy(), a.advancedHow())
+	}
+	if err := notAModule(c, o); err != nil {
+		return err
 	}
 	if o.Name == "boot.kernelPackages" {
 		return a.checkKnown(ctx, o, c.Value) // one of the kernel sets
@@ -328,10 +346,20 @@ func (a *App) plan(root string, c Change) ([]*nixedit.Plan, []string, error) {
 	}
 	switch {
 	case len(c.AddPkgs)+len(c.RmPkgs) > 0:
+		var ps []*nixedit.Plan
+		var notes []string
+		var err error
 		if a.Home {
-			return nixedit.EditPackagesAt(root, nixedit.HomePackages, c.AddPkgs, c.RmPkgs)
+			ps, notes, err = nixedit.EditPackagesAt(root, nixedit.HomePackages, c.AddPkgs, c.RmPkgs)
+		} else {
+			ps, notes, err = nixedit.EditPackages(root, c.AddPkgs, c.RmPkgs)
 		}
-		return nixedit.EditPackages(root, c.AddPkgs, c.RmPkgs)
+		if len(c.AddPkgs) > 0 {
+			for _, p := range ps {
+				p.New = nixedit.EnsureArg(p.New, "pkgs") // with pkgs; [ … ] needs pkgs in scope
+			}
+		}
+		return ps, notes, err
 	case c.Unset:
 		return one(nixedit.Unset(root, c.Option))
 	}
@@ -420,8 +448,7 @@ func restore(orig map[string][]byte) {
 // Preview applies the changes to a temporary copy of the configuration and
 // returns the combined diff. Fast: nothing is evaluated.
 func (a *App) Preview(ctx context.Context, changes []Change) (string, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 	tmp, err := os.MkdirTemp("", "gennix-preview-")
 	if err != nil {
 		return "", err
@@ -460,8 +487,7 @@ func (a *App) Apply(ctx context.Context, changes []Change) (string, error) {
 	if err := a.writable(); err != nil {
 		return "", err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 
 	orig, summaries, notes, touches, err := applyAll(ctx, a, a.editRoot(), a.Dir(), changes)
 	if err != nil {
@@ -567,8 +593,7 @@ func (a *App) Save(ctx context.Context, msg string) (string, error) {
 	if a.SystemConfig == "" {
 		return "", errNoConfig
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 	dirty, err := workspace.Dirty(a.Dir())
 	if err != nil {
 		return "", err
@@ -601,8 +626,7 @@ func (a *App) Discard() (string, error) {
 	if a.SystemConfig == "" {
 		return "", errNoConfig
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 	restored, untracked, err := workspace.Discard(a.Dir())
 	if err != nil {
 		return "", err
@@ -692,8 +716,7 @@ func (a *App) Undo(ctx context.Context) (string, error) {
 	if err := a.writable(); err != nil {
 		return "", err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 	what, err := workspace.Undo(a.Dir(), a.mainRel())
 	if err != nil {
 		return "", err
@@ -705,8 +728,7 @@ func (a *App) Restore(ctx context.Context, id string) (string, error) {
 	if err := a.writable(); err != nil {
 		return "", err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 	what, err := workspace.Restore(a.Dir(), id, a.mainRel())
 	if err != nil {
 		return "", err
@@ -1396,13 +1418,21 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 		return t // not even its machine list is evaluated
 	}
 	if t.Host == "" {
+		// like nixos-rebuild: the machine named like this one; a flake with
+		// a single machine is that machine. Otherwise gennix does not guess
+		// (it would build another machine's system); Allowed explains.
 		if hosts, err := nixos.FlakeHosts(ctx, t.Flake); err == nil && len(hosts) > 0 {
-			t.Host = hosts[0]
 			me, _ := os.Hostname()
 			for _, h := range hosts {
 				if h == me {
 					t.Host = h
 				}
+			}
+			if t.Host == "" && len(hosts) == 1 {
+				t.Host = hosts[0]
+			}
+			if t.Host == "" {
+				t.Machines = hosts
 			}
 			a.Host = t.Host
 		}
@@ -1412,16 +1442,27 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 
 // adminGroups names a group in an extraGroups value that amounts to root
 // (wheel, or control over containers/VMs that can mount the host).
+var rootGroups = map[string]bool{"wheel": true, "docker": true, "lxd": true, "incus-admin": true, "libvirtd": true, "podman": true, "root": true, "sudo": true, "adm": true}
+
+// adminGroups: the group giving root rights that a change adds a user to, if
+// any: through a user's extraGroups or primary group, or through a group's
+// members (users.groups.wheel.members).
 func adminGroups(c Change) string {
-	if !strings.HasSuffix(c.Option, ".extraGroups") {
-		return ""
-	}
-	list, _ := c.Value.([]any)
-	for _, v := range list {
-		switch s, _ := v.(string); s {
-		case "wheel", "docker", "lxd", "incus-admin", "libvirtd", "podman", "root", "sudo", "adm":
+	segs := nixsrc.SplitPath(c.Option)
+	switch {
+	case strings.HasSuffix(c.Option, ".extraGroups"):
+		list, _ := c.Value.([]any)
+		for _, v := range list {
+			if s, _ := v.(string); rootGroups[s] {
+				return s
+			}
+		}
+	case len(segs) == 4 && segs[0] == "users" && segs[1] == "users" && segs[3] == "group":
+		if s, _ := c.Value.(string); rootGroups[s] {
 			return s
 		}
+	case len(segs) == 4 && segs[0] == "users" && segs[1] == "groups" && segs[3] == "members" && rootGroups[segs[2]]:
+		return segs[2]
 	}
 	return ""
 }
@@ -1439,4 +1480,13 @@ func indentWrap(text string, width int) string {
 	}
 	b.WriteString(line)
 	return b.String()
+}
+
+// advancedHow says how an Advanced change can be made: by the user with
+// --advanced, never by an agent.
+func (a *App) advancedHow() string {
+	if a.Agent {
+		return "An agent cannot make Advanced changes. Tell the user what you would change and why; they can make it themselves with `gennix set <option> <value> --advanced`, or in the TUI after pressing a (Advanced), and try it with `gennix vm` before deploying"
+	}
+	return "Change it with --advanced (and try the result with gennix vm before deploying)"
 }

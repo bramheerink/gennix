@@ -38,6 +38,14 @@ func (a *App) Drift(ctx context.Context, force bool) drift.Status {
 		src.Expr = workspace.SystemExpr(t, deploy.RevisionFor(name, head))
 	}
 	out := drift.Compare(ctx, src, force)
+	if t.Kind != "flake" {
+		// is a newer NixOS release out than the channel? (one small request, cached)
+		if p := a.nixpkgsPath(ctx); p != "" {
+			if u, err := drift.ChannelUpdate(ctx, p); err == nil {
+				out.Updates = u
+			}
+		}
+	}
 	out.RunConfig = runName
 	// only gennix's version label differs? (saved versions that change nothing)
 	if out.State == drift.Behind && runName != "" && runVer != "" && runVer != head {
@@ -83,6 +91,9 @@ func (a *App) DriftText(ctx context.Context, force bool) string {
 		b.WriteString("\nKeep it after a restart: gennix apply\n")
 	case drift.Restart:
 		b.WriteString("\nRestart the computer when it suits you.\n")
+	}
+	if u := s.Updates; u != nil && u.Available {
+		fmt.Fprintf(&b, "\n⬆ a newer %s release is out: sudo nix-channel --update, then deploy (gennix refreshes its catalogues by itself)\n", u.Channel)
 	}
 	if s.Cached {
 		b.WriteString("(from the last check; gennix status --fresh checks again)\n")

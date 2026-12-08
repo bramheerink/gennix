@@ -4,7 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
+	"gennix/internal/nixexpr"
+	"strings"
 )
 
 // Target says how to evaluate a configuration. The rest of gennix works the
@@ -16,6 +17,9 @@ type Target struct {
 	Nixpkgs string // channel: optional -I nixpkgs=…
 	Flake   string // flake: flake reference, e.g. git+file:///home/me/nixos?dir=laptop
 	Host    string // flake: name under nixosConfigurations
+	// Machines: a flake's machines when none could be chosen (none is named
+	// like this machine and there are several)
+	Machines []string
 	// Untrusted names where the configuration came from, when it was adopted
 	// and not reviewed yet: evaluating it would run its code, so nothing is.
 	Untrusted string
@@ -24,14 +28,14 @@ type Target struct {
 // Expr is a Nix expression for the evaluated system.
 func (t Target) Expr() string {
 	if t.Kind == "flake" {
-		return fmt.Sprintf("(builtins.getFlake %s).nixosConfigurations.%s", strconv.Quote(t.Flake), strconv.Quote(t.Host))
+		return fmt.Sprintf("(builtins.getFlake %s).nixosConfigurations.%s", nixexpr.Quote(t.Flake), nixexpr.Quote(t.Host))
 	}
 	// Like nixos-rebuild (<nixpkgs/nixos>): eval-config is told where it was
 	// called from (modulesLocation). Without it the module list is built
 	// differently, which reorders e.g. the system packages and so gives a
 	// different system from the same files. Older nixpkgs have no such argument.
 	return fmt.Sprintf("(let f = import <nixpkgs/nixos/lib/eval-config.nix>; in f ({ system = builtins.currentSystem; modules = [ (/. + %s) ]; }"+
-		" // (if (builtins.functionArgs f) ? modulesLocation then { modulesLocation = toString <nixpkgs/nixos/default.nix>; } else { })))", strconv.Quote(t.Config))
+		" // (if (builtins.functionArgs f) ? modulesLocation then { modulesLocation = toString <nixpkgs/nixos/default.nix>; } else { })))", nixexpr.Quote(t.Config))
 }
 
 // Args are the extra nix-instantiate / nix-build arguments for this target,
@@ -55,6 +59,10 @@ func (t Target) BuildArgs() []string {
 
 // Allowed refuses to evaluate or build an untrusted configuration.
 func (t Target) Allowed() error {
+	if t.Kind == "flake" && t.Host == "" && len(t.Machines) > 0 {
+		return fmt.Errorf("this flake describes several machines (%s) and none is named like this one; "+
+			"gennix does not guess, it would build another machine's system. Choose one when adopting: gennix adopt <folder> <name> --host <machine>", strings.Join(t.Machines, ", "))
+	}
 	if t.Untrusted == "" {
 		return nil
 	}
@@ -67,7 +75,7 @@ func (t Target) Allowed() error {
 func FlakeHosts(ctx context.Context, flake string) ([]string, error) {
 	// The expression is not a function, so the "sys" argument is ignored.
 	out, err := run(ctx, Target{Kind: "flake", Flake: flake, Host: "-"}, "--eval", "--strict", "--json", "-E",
-		fmt.Sprintf("builtins.attrNames (builtins.getFlake %s).nixosConfigurations", strconv.Quote(flake)))
+		fmt.Sprintf("builtins.attrNames (builtins.getFlake %s).nixosConfigurations", nixexpr.Quote(flake)))
 	if err != nil {
 		return nil, err
 	}

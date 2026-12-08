@@ -1,13 +1,14 @@
 package optindex
 
 import (
-	_ "embed"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+
+	"gennix/texts"
 )
 
 // Explanation is a plain-language paragraph about an option, for people who
@@ -26,12 +27,10 @@ type Explanation struct {
 	Written bool `json:"-"`
 }
 
-// explain.json holds the hand-written explanations for the options people
+// The hand-written explanations live in texts/<lang>/options/*.md, one
+// Markdown file per option (see texts/README.md): for the options people
 // actually use (ranked with tools/optfreq over real configurations, plus the
 // NixOS installer template and common newcomer needs).
-//
-//go:embed explain.json
-var explainJSON []byte
 
 var (
 	explainOnce sync.Once
@@ -41,8 +40,14 @@ var (
 func written() map[string]Explanation {
 	explainOnce.Do(func() {
 		explained = map[string]Explanation{}
-		if err := json.Unmarshal(explainJSON, &explained); err != nil {
-			explained = map[string]Explanation{}
+		for _, d := range texts.Options() {
+			name := d.Meta["option"]
+			if name == "" {
+				continue
+			}
+			example, text := d.CodeBlock("nix")
+			rank, _ := strconv.Atoi(d.Meta["rank"])
+			explained[name] = Explanation{Text: text, Example: example, Related: d.List("related"), Rank: rank}
 		}
 	})
 	return explained

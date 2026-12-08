@@ -11,6 +11,7 @@ package nixsrc
 
 import (
 	"fmt"
+	"gennix/internal/nixexpr"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -526,7 +527,7 @@ func (w *walker) attrpath(ap *sitter.Node) []string {
 func RenderPath(segs []string) string {
 	out := make([]string, len(segs))
 	for i, s := range segs {
-		if identRe.MatchString(s) {
+		if nixexpr.Ident(s) {
 			out[i] = s
 		} else {
 			// always a plain string: a name is data, never code (${…} would
@@ -538,9 +539,7 @@ func RenderPath(segs []string) string {
 }
 
 // NixString renders s as a Nix string literal.
-func NixString(s string) string {
-	return strings.ReplaceAll(strconv.Quote(s), "${", "\\${")
-}
+func NixString(s string) string { return nixexpr.Quote(s) } // Nix escapes, not Go's (\u00a0 means nothing to Nix)
 
 // QuotePath turns a dotted option path (possibly with quoted segments) into Nix syntax.
 func QuotePath(option string) string { return RenderPath(SplitPath(option)) }

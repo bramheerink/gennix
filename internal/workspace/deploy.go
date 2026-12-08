@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"gennix/internal/nixos"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // Build builds the complete system of a configuration without activating it
@@ -25,14 +27,26 @@ func Build(ctx context.Context, t nixos.Target, rev string, progress io.Writer) 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	link := filepath.Join(dir, "system")
+	// one link (a garbage-collector root until the deploy roots it) per
+	// process: two builds at once never read each other's result
+	link := filepath.Join(dir, fmt.Sprintf("system-%d", os.Getpid()))
+	cleanLinks(dir)
 	args := append([]string{"-E", fmt.Sprintf(buildExpr, t.Expr()), "--argstr", "rev", rev, "-o", link}, t.BuildArgs()...)
 	cmd := exec.CommandContext(ctx, "nix-build", args...)
-	cmd.Stdout, cmd.Stderr = io.Discard, progress
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, progress
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("building the system failed: %w", err)
 	}
-	return filepath.EvalSymlinks(link)
+	// the path nix-build printed: exactly what this build produced
+	sys := strings.TrimSpace(out.String())
+	if i := strings.LastIndexByte(sys, '\n'); i >= 0 {
+		sys = sys[i+1:]
+	}
+	if !strings.HasPrefix(sys, "/nix/store/") {
+		return "", fmt.Errorf("building the system gave no store path (%q)", sys)
+	}
+	return sys, nil
 }
 
 // buildExpr: the system of the target (%s), with the configuration version recorded.
@@ -52,4 +66,19 @@ const buildExpr = `{ rev }:
 // read-only evaluation of its store path (no build, no .drv files).
 func SystemExpr(t nixos.Target, rev string) string {
 	return fmt.Sprintf("(%s) { rev = %s; }", fmt.Sprintf(buildExpr, t.Expr()), strconv.Quote(rev))
+}
+
+// cleanLinks removes build links of gennix processes that no longer run.
+func cleanLinks(dir string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		pid, ok := strings.CutPrefix(e.Name(), "system-")
+		if !ok {
+			continue
+		}
+		if _, err := os.Stat("/proc/" + pid); err != nil {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+	os.Remove(filepath.Join(dir, "system")) // the shared link of older versions
 }

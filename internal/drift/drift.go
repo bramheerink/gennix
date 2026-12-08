@@ -330,7 +330,7 @@ func saveCache(m map[string]entry) {
 	b, _ := json.Marshal(m)
 	f := cacheFile()
 	os.MkdirAll(filepath.Dir(f), 0o755)
-	tmp := f + ".tmp"
+	tmp := fmt.Sprintf("%s.%d.tmp", f, os.Getpid())
 	if os.WriteFile(tmp, b, 0o644) == nil {
 		os.Rename(tmp, f)
 	}

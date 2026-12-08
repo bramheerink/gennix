@@ -2,10 +2,12 @@ package optindex
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
 	"gennix/internal/nixsrc"
+	"gennix/texts"
 )
 
 // TestExplanations is the quality gate for the hand-written explanations:
@@ -49,6 +51,11 @@ func TestExplanations(t *testing.T) {
 		if _, ok := ix.Lookup(name); !ok {
 			t.Errorf("%s: not an option in %s", name, channel)
 		}
+		for _, l := range regexp.MustCompile(`\]\(option:([^)\s]+)\)`).FindAllStringSubmatch(e.Text, -1) {
+			if _, ok := ix.Lookup(l[1]); !ok {
+				t.Errorf("%s: link to %q, which is not an option", name, l[1])
+			}
+		}
 		for _, r := range e.Related {
 			// a real option, or a setting below a freeform one (nixpkgs.config.allowUnfree)
 			_, ok := ix.Lookup(r)
@@ -61,4 +68,31 @@ func TestExplanations(t *testing.T) {
 		}
 	}
 	t.Logf("%d explanations checked", len(ex))
+}
+
+// TestHelpLinks: a link from a help text (texts/*/ui) leads to a real option.
+func TestHelpLinks(t *testing.T) {
+	channel := os.Getenv("GENNIX_CHANNEL")
+	if channel == "" {
+		channel = "nixos-26.11"
+	}
+	ix, err := Load(channel)
+	if err != nil {
+		t.Skipf("no cached catalogue: %v", err)
+	}
+	re := regexp.MustCompile(`\]\(option:([^)\s]+)\)`)
+	n := 0
+	for _, l := range texts.Langs() {
+		for _, d := range texts.In(l, "ui") {
+			for _, m := range re.FindAllStringSubmatch(d.Body, -1) {
+				n++
+				if _, ok := ix.Lookup(m[1]); !ok {
+					t.Errorf("%s: link to %q, which is not an option", d.File, m[1])
+				}
+			}
+		}
+	}
+	if n == 0 {
+		t.Error("no links checked")
+	}
 }

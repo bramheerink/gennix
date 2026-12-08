@@ -745,9 +745,25 @@ func EnsureArg(src []byte, name string) []byte {
 			return src
 		}
 	}
-	out := append([]byte(nil), src[:f.FormalsOpen+1]...)
-	out = append(out, " "+name+","...)
-	return append(out, src[f.FormalsOpen+1:]...)
+	// where people put it: before the "..." ({ config, pkgs, ... }), on a line
+	// of its own when the arguments are one per line; else at the end
+	open := int(f.FormalsOpen)
+	end := bytes.IndexByte(src[open:], '}')
+	if end < 0 {
+		return src
+	}
+	end += open
+	formals := src[open:end]
+	if dots := bytes.Index(formals, []byte("...")); dots >= 0 {
+		at := open + dots
+		ins := name + ", "
+		if bytes.Contains(formals, []byte("\n")) {
+			ins = name + ",\n" + nixsrc.LineIndent(src, uint(at))
+		}
+		return splice(src, uint(at), uint(at), ins)
+	}
+	at := open + len(bytes.TrimRight(formals, " \t\n"))
+	return splice(src, uint(at), uint(at), ", "+name)
 }
 
 var pkgRefOnly = regexp.MustCompile(`^pkgs\.[A-Za-z0-9_'.-]+$`)
@@ -779,8 +795,19 @@ func newValue(v any) string {
 	var b strings.Builder
 	b.WriteString("{\n")
 	for _, k := range keys {
-		one := nixexpr.Value(map[string]any{k: m[k]}) // "{ k = v; }"
-		b.WriteString(indentMark + "  " + strings.TrimSuffix(strings.TrimPrefix(one, "{ "), " }") + "\n")
+		// a set with a single setting inside is written as a path, as people
+		// do: openssh.authorizedKeys.keys = [ … ];
+		segs, val := []string{k}, m[k]
+		for {
+			inner, ok := val.(map[string]any)
+			if !ok || len(inner) != 1 {
+				break
+			}
+			for kk, vv := range inner {
+				segs, val = append(segs, kk), vv
+			}
+		}
+		b.WriteString(indentMark + "  " + nixsrc.RenderPath(segs) + " = " + nixexpr.Value(val) + ";\n")
 	}
 	b.WriteString(indentMark + "}")
 	return b.String()

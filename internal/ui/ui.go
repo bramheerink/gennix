@@ -130,6 +130,7 @@ type Model struct {
 	// does the running system match this configuration (checked in the background)
 	dep       *deployState // a deploy running inside the TUI
 	synced    bool         // the background catalogue check has been started
+	newUsers  []string     // users added in this session: their password is asked after a deploy
 	drift     *drift.Status
 	driftGen  int
 	driftBusy bool
@@ -233,6 +234,9 @@ func New(a *app.App, store *configs.Store) (Model, error) {
 	m.reloadConfig()
 	if a.SystemConfig == "" {
 		m.view = vStart
+	}
+	if err := useChosenTheme(); err != nil {
+		m.setStatus(stErr, "Theme: "+err.Error()+" (using the default)")
 	}
 	m.busy, m.busyStart = "Loading the option and package catalogues…", time.Now()
 	return m, nil
@@ -468,7 +472,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	}
 	if m.dep != nil {
 		switch msg.(type) {
-		case depLineMsg, depPassMsg, depKeepMsg, depDoneMsg, depTickMsg, tea.KeyMsg:
+		case depLineMsg, depPassMsg, depKeepMsg, depDoneMsg, depTickMsg, userPwDoneMsg, tea.KeyMsg:
 			return m.updateDeploy(msg)
 		}
 	}
@@ -569,6 +573,10 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 	}
 	m.status = ""
 
+	if n := m.linkKey(key); n > 0 && m.followLink(n) {
+		return nil
+	}
+
 	if m.view == vMine && m.ox != nil {
 		if cmd, ok := m.mineKey(key); ok {
 			return cmd
@@ -604,6 +612,9 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		return m.activate()
 	case "ctrl+s":
 		return m.applyPending()
+	case "ctrl+t":
+		m.nextTheme()
+		return nil
 	}
 
 	if m.searching() {

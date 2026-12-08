@@ -166,8 +166,7 @@ func (a *App) HomeInit(ctx context.Context, userName string) (string, error) {
 			userName = u.Username
 		}
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockEdits()()
 
 	t := a.Target(ctx)
 	release, err := evalString(ctx, t, "{ sys }: sys.pkgs.lib.trivial.release")

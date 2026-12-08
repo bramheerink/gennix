@@ -7,6 +7,9 @@
 # Run: tests/cli-e2e.sh [path/to/gennix]   (inside nix-shell, or with a built gennix)
 set -uo pipefail
 G=$(readlink -f "${1:-./gennix}")
+if [ -z "${1:-}" ] && [ -n "$(find . -path ./vendor -prune -o \( -name "*.go" -o -name "*.md" -o -name "*.theme" -o -name "*.nix" \) -newer "$G" -print -quit)" ]; then
+  echo "./gennix is older than the source: rebuild it first (go build -o gennix .)" >&2; exit 2
+fi
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export GENNIX_HOME=$T/store
@@ -140,7 +143,9 @@ out=$(mcp \
   '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"adopt_config","arguments":{"source":"'$src'","name":"agentadopt"}}}')
 check "concurrent dry runs write nothing" "! grep -q Asia/Tokyo $c/configuration.nix && ! grep -q 'timeout = 7' $c/configuration.nix"
 r3=$(grep '"id":3' <<<"$out"); r5=$(grep '"id":5' <<<"$out")
-check "advanced does not leak into the next call" "! grep -q 'timeout = 8' $c/configuration.nix && grep -q Advanced <<<\"\$r3\""
+r2=$(grep '"id":2' <<<"$out")
+check "an agent cannot make an Advanced change, even when it asks for it" "! grep -q 'timeout = 7' $c/configuration.nix && grep -Eq '\"isError\":true|\"error\":' <<<\"\$r2\""
+check "… and is told to ask the user" "! grep -q 'timeout = 8' $c/configuration.nix && grep -q 'An agent cannot make Advanced changes' <<<\"\$r3\""
 check "the agent's selection does not change the user's" "'$G' configs 2>&1 | grep -q '▸ shared'"
 check "an agent's adoption is not evaluated" "grep -q 'NOT been run' <<<\"\$r5\" && { '$G' -c agentadopt verify 2>&1 || true; } | grep -q 'not been reviewed'"
 check "… nor by the rebuild check" "'$G' -c agentadopt status --json 2>&1 | grep -q '\"state\": \"unknown\"'"

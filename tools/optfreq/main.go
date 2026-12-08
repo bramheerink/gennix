@@ -1,6 +1,6 @@
 // optfreq ranks NixOS options by how often real configurations set them. It
 // is a development tool: it decides which options get a hand-written
-// explanation (internal/optindex/explain.json).
+// explanation (texts/en/options/*.md).
 //
 //	go run ./tools/optfreq <channel> <dir>... > ranking.tsv
 //	go run ./tools/optfreq -dump <channel> < names.txt > facts.jsonl

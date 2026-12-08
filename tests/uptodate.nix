@@ -52,6 +52,8 @@ pkgs.testers.runNixOSTest {
         z = zsh_prompt()
         assert "rebuild" in z, f"zsh prompt: {z!r}"
 
+        assert machine.succeed("systemctl show -p User nixos-uptodate.service").strip() == "User=nixos-uptodate", "never root"
+
     with subtest("a broken configuration: no claim"):
         machine.succeed("echo '{ this is not nix' > /etc/nixos/configuration.nix")
         word, status = check()

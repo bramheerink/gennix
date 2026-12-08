@@ -1,0 +1,16 @@
+# Dracula: a dark theme; on a light terminal it uses deeper tones.
+name: Dracula
+accent:      #3A5BC7 #8BE9FD
+accent-deep: #6272A4
+mauve:       #7C3AED #BD93F9
+green:       #1F8A3B #50FA7B
+yellow:      #9A7B00 #F1FA8C
+red:         #CC2244 #FF5555
+peach:       #C25E00 #FFB86C
+text:        #282A36 #F8F8F2
+subtle:      #6272A4 #6272A4
+border:      #C9CBD6 #44475A
+surface:     #E6E7EE #343746
+selection:   #D6D8E2 #44475A
+on-color:    #282A36
+code:        github dracula

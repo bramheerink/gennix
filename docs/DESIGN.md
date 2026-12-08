@@ -503,8 +503,9 @@ Still open from the editing design:
   new option). `verify` lists outdated names with file and line.
 - **Basic / Advanced:** dangerous options (`boot.*`, `fileSystems`, sudo/pam,
   `systemd.*`, `nix.settings`, …) are hidden in the basic view. Changing
-  them needs `-advanced` on the CLI, `advanced: true` over MCP, or the `a`
-  toggle in the TUI, which shows a red ADVANCED pill.
+  them needs `-advanced` on the CLI or the `a` toggle in the TUI, which
+  shows a red ADVANCED pill. An agent (MCP) can never change them: the
+  refusal tells it to ask the user, who makes the change themselves.
 
 **Deploy safety, proven end to end.** `tests/deploy.nix` (`nix-build
 tests/deploy.nix`, about 80 s) boots a VM with a real EFI boot loader and
@@ -756,7 +757,7 @@ opposed to `activate`) is not run in the VM.
 
 Every option now has a paragraph "In plain words" (TUI detail pane, `option
 info`, `explain`, MCP `option_info`), above the official description.
-- **Hand-written, 379 options** (`internal/optindex/explain.json`, embedded):
+- **Hand-written, 379 options** (`texts/en/options/*.md`, one Markdown file each, embedded):
   the options real configurations use (`tools/optfreq` over 855 files of four
   public configs, ≥2 uses), the NixOS installer template, a typical
   GNOME laptop configuration, and common newcomer needs. Each has an example
@@ -878,3 +879,32 @@ Findings from the research (scratchpad report, 2026-12-07):
   not prove the activation succeeded.
 - Upstream fit: nixos-rebuild-ng (`nixos-rebuild status`), which knows the
   file/flake, host, profile and specialisation; no issue or RFC exists yet.
+
+### Status: apps, items, in-TUI deploy, fast search (2026-12-08)
+
+- **Apps** (`internal/apps`): NixOS modules are linked to the software they
+  are about by the module's `<prefix>.package` option (following references
+  between package options), else its file name, else `overrides.txt`. The
+  module *file* is the unit (sshd.nix also declares a user's SSH keys).
+  Curated `desktop.txt` / `homeserver.txt` decide what the Store features;
+  the focus is desktop and home-server users, not cluster professionals
+  (they use agents through MCP). Server chapters you do not use fold into
+  "Server software".
+- **Items** (users, groups, drives, interfaces, tunnels, websites): `＋ add …`
+  asks a checked name, presets what every item needs, and opens the item;
+  several settings of a new item are written as one block in every front end
+  (`app.groupNewItems`).
+- **Deploy inside the TUI**: `internal/flow` is the deploy state machine with
+  a small UI interface, shared by the CLI and the TUI. In the TUI sudo's
+  password is asked in a hidden field before the first root step; afterwards
+  sudo only runs with `-n`, so it never prompts through the screen. New users
+  get their password (chpasswd) after a successful deploy, unless
+  `users.mutableUsers = false`.
+- **Search**: SQLite FTS5 trigram indexes (`internal/fts`, modernc.org/sqlite,
+  pure Go) per catalogue, built once in the background, replaced atomically;
+  searches score only their candidates. One- and two-letter queries use a
+  name-prefix index. Catalogues record their NixOS release (`internal/release`)
+  and follow the release the configuration builds with (after start and
+  hourly; offline nothing changes).
+- **nixos-uptodate** (`cmd/nixos-uptodate`, `nix/nixos-uptodate.nix`): the
+  rebuild check as a standalone tool and a NixOS module for the shell prompt.

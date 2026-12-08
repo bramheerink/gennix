@@ -53,10 +53,10 @@ in
       description = "Command that prints the answer as JSON (default: nixos-uptodate -json). With gennix, whose configurations live in your home folder: \"gennix status --json\", together with `user`.";
     };
     user = lib.mkOption {
-      type = lib.types.str;
-      default = "root";
+      type = lib.types.nullOr lib.types.str;
+      default = null;
       example = "alice";
-      description = "User the check runs as (for gennix: the owner of the configurations).";
+      description = "User the check runs as (for gennix: the owner of the configurations). Default: an unprivileged user made for it, never root: the check evaluates Nix code.";
     };
     interval = lib.mkOption {
       type = lib.types.str;
@@ -85,7 +85,7 @@ in
         RuntimeDirectoryMode = "0755";
         CacheDirectory = "nixos-uptodate";
         TimeoutStartSec = "5min";
-        User = cfg.user;
+        User = if cfg.user == null then "nixos-uptodate" else cfg.user;
       };
       script = ''
         ${if cfg.command != null then cfg.command else "nixos-uptodate -json ${flags}"} > ${dir}/status.json.tmp || true
@@ -100,6 +100,15 @@ in
         mv ${dir}/prompt.tmp ${dir}/prompt
       '';
     };
+    # a system user without rights of its own: the check evaluates Nix code,
+    # so it does not run as root
+    users.users.nixos-uptodate = lib.mkIf (cfg.user == null) {
+      isSystemUser = true;
+      group = "nixos-uptodate";
+      description = "nixos-uptodate check";
+    };
+    users.groups.nixos-uptodate = lib.mkIf (cfg.user == null) { };
+
     systemd.timers.nixos-uptodate = {
       wantedBy = [ "timers.target" ];
       timerConfig = {

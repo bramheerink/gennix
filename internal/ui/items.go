@@ -23,6 +23,7 @@ type collection struct {
 	name    *regexp.Regexp
 	rule    string // what a name looks like, in words
 	example string
+	text    string // texts/<lang>/ui/<text>.md: what the item is, for the detail panel
 	// preset: changes every new item needs (a user must be a normal user)
 	preset func(base string) []app.Change
 	// after: what to do once it is deployed
@@ -38,22 +39,28 @@ var (
 var collections = []collection{
 	{prefix: "users.users", noun: "user", chapter: "Users & Security", name: loginName,
 		rule: "lowercase letters, digits, - and _, starting with a letter", example: "anna",
+		text: "add-user",
 		preset: func(base string) []app.Change {
 			return []app.Change{{Option: base + ".isNormalUser", Value: true}}
 		},
 		after: func(name string) string {
-			return "after deploying, give " + name + " a password: sudo passwd " + name
+			return "deploying (A) asks for " + name + "'s password"
 		}},
 	{prefix: "users.groups", noun: "group", chapter: "Users & Security", name: loginName,
-		rule: "lowercase letters, digits, - and _", example: "family"},
+		rule: "lowercase letters, digits, - and _", example: "family",
+		text: "add-group"},
 	{prefix: "fileSystems", noun: "mounted drive or share", chapter: "System & Boot", name: mountPath,
-		rule: "the folder it appears in, starting with /", example: "/mnt/data"},
+		rule: "the folder it appears in, starting with /", example: "/mnt/data",
+		text: "add-drive"},
 	{prefix: "networking.interfaces", noun: "network interface", chapter: "Networking", name: plainName,
-		rule: "the interface name, e.g. from ip link", example: "enp0s31f6"},
+		rule: "the interface name, e.g. from ip link", example: "enp0s31f6",
+		text: "add-interface"},
 	{prefix: "networking.wireguard.interfaces", noun: "WireGuard tunnel", chapter: "Networking", name: plainName,
-		rule: "a short name for the tunnel", example: "wg0"},
+		rule: "a short name for the tunnel", example: "wg0",
+		text: "add-wireguard"},
 	{prefix: "services.nginx.virtualHosts", noun: "website (nginx)", chapter: "Web Servers", name: regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`),
-		rule: "the site's host name", example: "photos.example.org"},
+		rule: "the site's host name", example: "photos.example.org",
+		text: "add-website"},
 }
 
 // itemSegment writes a name as an option path segment ("/mnt/data" needs quotes).
@@ -143,6 +150,9 @@ func (m *Model) addItem(c collection, name string) {
 		return
 	}
 	base := c.prefix + "." + itemSegment(name)
+	if c.prefix == "users.users" {
+		m.newUsers = append(m.newUsers, name)
+	}
 	if c.preset != nil {
 		for _, ch := range c.preset(base) {
 			ch := ch
@@ -183,4 +193,30 @@ func (m *Model) buildItem() {
 			m.entries = append(m.entries, entry{kind: eOpt, opt: c, short: rest})
 		}
 	}
+}
+
+// itemNames: the items of a collection in your configuration (alice, bob).
+func (m *Model) itemNames(c collection) []string {
+	seen := map[string]bool{}
+	var out []string
+	for k := range m.cur {
+		rest, ok := strings.CutPrefix(k, c.prefix+".")
+		if !ok {
+			continue
+		}
+		var name string
+		if strings.HasPrefix(rest, `"`) {
+			if i := strings.Index(rest[1:], `"`); i >= 0 {
+				name = rest[1 : i+1]
+			}
+		} else if i := strings.Index(rest, "."); i > 0 {
+			name = rest[:i]
+		}
+		if name != "" && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

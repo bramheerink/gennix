@@ -11,6 +11,12 @@ import (
 
 var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_'-]*$`)
 
+// keywords cannot be attribute names without quotes
+var keywords = map[string]bool{"if": true, "then": true, "else": true, "assert": true, "with": true, "let": true, "in": true, "rec": true, "inherit": true, "or": true}
+
+// Ident reports whether s can be written as an attribute name without quotes.
+func Ident(s string) bool { return identRe.MatchString(s) && !keywords[s] }
+
 // Value renders a JSON value (as decoded by encoding/json) as a Nix expression.
 func Value(v any) string {
 	switch x := v.(type) {
@@ -31,6 +37,10 @@ func Value(v any) string {
 		parts := make([]string, len(x))
 		for i, e := range x {
 			parts[i] = Value(e)
+			// [ 1 -1 ] is a subtraction in Nix; a negative item needs parentheses
+			if strings.HasPrefix(parts[i], "-") {
+				parts[i] = "(" + parts[i] + ")"
+			}
 		}
 		return "[ " + strings.Join(parts, " ") + " ]"
 	case map[string]any:
@@ -46,7 +56,7 @@ func Value(v any) string {
 		b.WriteString("{ ")
 		for _, k := range keys {
 			name := k
-			if !identRe.MatchString(k) {
+			if !Ident(k) {
 				name = Quote(k)
 			}
 			fmt.Fprintf(&b, "%s = %s; ", name, Value(x[k]))

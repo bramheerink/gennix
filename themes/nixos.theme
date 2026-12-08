@@ -1,0 +1,18 @@
+# NixOS blues with soft Catppuccin pastels: the default.
+# Every color is "light dark" (the terminal background picks one), or one
+# value for both. See README.md.
+name: NixOS
+accent:      #3B6CB5 #7EBAE4
+accent-deep: #5277C3
+mauve:       #8839EF #CBA6F7
+green:       #40A02B #A6E3A1
+yellow:      #DF8E1D #F9E2AF
+red:         #D20F39 #F38BA8
+peach:       #FE640B #FAB387
+text:        #4C4F69 #CDD6F4
+subtle:      #8C8FA1 #7F849C
+border:      #BCC0CC #45475A
+surface:     #DCE0E8 #313244
+selection:   #CCD0DA #3A3F5C
+on-color:    #11111B
+code:        catppuccin-latte catppuccin-mocha

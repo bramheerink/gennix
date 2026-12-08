@@ -1,9 +1,17 @@
 package app
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 
 	"gennix/internal/nixsrc"
+	"gennix/internal/optindex"
 )
 
 // ItemCollections are option sets whose items people add by name: a user, a
@@ -92,4 +100,112 @@ func (a *App) groupNewItems(changes []Change) []Change {
 		out = append(out, c)
 	}
 	return out
+}
+
+// keys that would turn a set of settings into module code
+var moduleKeys = map[string]bool{"imports": true, "_module": true, "_file": true, "key": true, "config": true, "options": true, "disabledModules": true, "require": true}
+
+// checkFields checks every setting in a set of settings as a change of its
+// own (Advanced settings, admin groups, known values).
+func (a *App) checkFields(ctx context.Context, option string, m map[string]any) error {
+	for k, v := range m {
+		if moduleKeys[k] {
+			return fmt.Errorf("%s: %q would make this module code, which gennix does not write", option, k)
+		}
+		if err := a.Check(ctx, Change{Option: option + "." + nixsrc.RenderPath([]string{k}), Value: v}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// notAModule: a setting that holds a set of settings (a submodule, e.g.
+// users.users.<name>) takes an object. NixOS would read a path or text there
+// as a module file to import: code nobody reviewed.
+func notAModule(c Change, o optindex.Option) error {
+	if _, ok := c.Value.(map[string]any); ok {
+		return nil
+	}
+	t := o.Type
+	item := false
+	if o.Name != c.Option {
+		// c is below o: an item of an attribute set of submodules
+		item = len(nixsrc.SplitPath(c.Option)) == len(nixsrc.SplitPath(o.Name))+1 &&
+			strings.Contains(t, "attribute set of") && strings.Contains(t, "submodule")
+	} else {
+		item = strings.HasPrefix(strings.TrimPrefix(t, "null or "), "submodule") || t == "module" || strings.Contains(t, "module") && !strings.Contains(t, "list of") && !strings.Contains(t, "attribute set of")
+	}
+	if item && c.Value != nil {
+		return fmt.Errorf("%s takes a set of settings (an object such as {\"isNormalUser\": true}), not %s", c.Option, describe(c.Value))
+	}
+	return nil
+}
+
+func describe(v any) string {
+	switch v.(type) {
+	case string:
+		return "a text or path"
+	case []any:
+		return "a list"
+	case bool:
+		return "true/false"
+	}
+	return fmt.Sprintf("%T", v)
+}
+
+// checkUnset: removing a setting is a change too: removing a security
+// setting (PasswordAuthentication = false, the firewall …) needs Advanced
+// like setting it does.
+func (a *App) checkUnset(ctx context.Context, option string) error {
+	if option == "environment.systemPackages" || a.Advanced {
+		return nil
+	}
+	self := optindex.Option{Name: option}
+	why := ""
+	switch {
+	case self.Advanced():
+		why = self.AdvancedWhy()
+	default:
+		if ox, err := a.layerOptions(ctx); err == nil {
+			if o, ok := ox.Lookup(option); ok && o.Advanced() {
+				why = o.AdvancedWhy()
+			} else if p, ok := ox.LookupParent(option); ok && p.Advanced() {
+				why = p.AdvancedWhy()
+			}
+		}
+	}
+	// a whole block may hold security settings: look inside it
+	if why == "" {
+		for name := range a.ConfigValues() {
+			if strings.HasPrefix(name, option+".") && (optindex.Option{Name: name}).Advanced() {
+				why = (optindex.Option{Name: name}).AdvancedWhy()
+				break
+			}
+		}
+	}
+	if why != "" {
+		return fmt.Errorf("removing %s changes an Advanced setting: %s. %s", option, why, a.advancedHow())
+	}
+	return nil
+}
+
+// lockEdits serialises changes to the configuration within this process and
+// with other gennix processes (the TUI and an agent through MCP at the same
+// time): one would otherwise restore or commit the other's half-done edit.
+func (a *App) lockEdits() func() {
+	a.mu.Lock()
+	dir, _ := os.UserCacheDir()
+	lockDir := filepath.Join(dir, "gennix", "locks")
+	os.MkdirAll(lockDir, 0o755)
+	sum := sha256.Sum256([]byte(a.Dir()))
+	f, err := os.OpenFile(filepath.Join(lockDir, hex.EncodeToString(sum[:8])+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return a.mu.Unlock // no lock file possible: at least this process is serialised
+	}
+	syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+	return func() {
+		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+		a.mu.Unlock()
+	}
 }

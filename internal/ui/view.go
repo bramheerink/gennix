@@ -454,6 +454,35 @@ func (m Model) detailLines(w int) []string {
 			out = append(out, key+st.Render(l))
 		}
 	}
+	// md renders Markdown help; seeAlso lists numbered links from link first+1
+	// on (the ones not already marked in the text)
+	md := func(s string) { out = append(out, markdown(s, w)...) }
+	seeAlso := func(links []link, first int) {
+		if len(links) == 0 {
+			return
+		}
+		var ls []string
+		for i := max(0, first); i < len(links); i++ {
+			ls = append(ls, linkMark(i+1)+links[i].text)
+		}
+		if len(ls) > 0 {
+			row("see also", strings.Join(ls, "  "), sAccent)
+		}
+		out = append(out, sSubtle.Render(fmt.Sprintf("alt+1…%d follows a link", min(9, len(links)))))
+	}
+	// help: the title and text of texts/<lang>/ui/… for this entry
+	help := func(st lipgloss.Style) {
+		title, body, links := m.entryHelp(e)
+		if title != "" {
+			add(st, title)
+			gap()
+		}
+		md(body)
+		if len(links) > 0 {
+			gap()
+			seeAlso(links, len(links))
+		}
+	}
 	switch e.kind {
 	case eConfig:
 		c := e.cfg
@@ -470,29 +499,13 @@ func (m Model) detailLines(w int) []string {
 		gap()
 		out = append(out, keyHint("enter", "work on this configuration"))
 	case eInspectNew:
-		add(sBold, "What does this configuration do for me?")
-		gap()
-		add(sText, "Point gennix at a configuration: a folder, a .nix file, or one shared on GitHub (github:owner/repo). It explains in plain language what it sets up, which software and users, which hardware it assumes, what to be careful with, and how it differs from yours.")
-		gap()
-		add(sSubtle, "It is only read, never run. If you like it, press a to adopt it: you get your own copy that fits this machine (your hardware, host name and user), which you can try in a VM before deploying.")
+		help(sBold)
 		gap()
 		out = append(out, keyHint("enter", "choose a configuration"))
-	case eNewSystem:
-		add(sMauve.Bold(true), "New configuration from the current system")
-		gap()
-		add(sText, "Copies the configuration this machine runs now (/etc/nixos), so you continue where you are. Your system does not change until you deploy.")
-	case eNewClean:
-		add(sMauve.Bold(true), "New clean configuration")
-		gap()
-		add(sText, "A minimal configuration: boot loader, host name, your user and this machine's hardware-configuration.nix, so it can boot. Try it in a VM before deploying.")
-	case eNewCopy:
-		add(sMauve.Bold(true), "New copy of "+m.a.ConfigName)
-		gap()
-		add(sText, "Copies the current configuration under a new name, e.g. to try something out without touching the original.")
+	case eNewSystem, eNewClean, eNewCopy:
+		help(sMauve.Bold(true))
 	case eSoftware:
-		add(sPeach.Bold(true), "Software")
-		gap()
-		add(sText, "Install and remove programs. The catalogue is the same one search.nixos.org uses, with a description for every package.")
+		help(sPeach.Bold(true))
 		gap()
 		out = append(out, keyHint("enter", "open")+"  "+keyHint("space", "install/remove"))
 	case eCat:
@@ -532,17 +545,36 @@ func (m Model) detailLines(w int) []string {
 		gap()
 		out = append(out, keyHint("enter", "open or close")+"  "+keyHint("←", "close"))
 	case eRegion:
-		add(sBold, "Language and formats")
-		gap()
 		row("now", m.regionNow(), sGreen)
 		gap()
-		add(sText, "The language of programs (i18n.defaultLocale) and the formats for dates, times, money, paper and units (the nine i18n.extraLocaleSettings) belong together. Enter opens ready-made combinations, such as English with European formats, that set all of them at once; the separate values are below them.")
+		help(sBold)
 		gap()
 		out = append(out, keyHint("enter", "choose a combination"))
-	case eAddIn:
-		add(sBold, "Add a setting to "+e.chap)
+	case eAddItem:
+		c, ok := collectionOf(e.short)
+		if !ok {
+			break
+		}
+		help(sBold)
 		gap()
-		add(sText, "Opens a search in this chapter only. Without typing, it lists the common settings first (the ones with an explanation in plain words). Pick one, turn it on or give it a value; it is added to your list as a pending change, and s applies it.")
+		row("name", c.rule, sText)
+		row("example", c.example, sPeach)
+		if names := m.itemNames(c); len(names) > 0 {
+			row("yours", strings.Join(names, ", "), sGreen)
+		} else {
+			row("yours", "none in this configuration yet", sSubtle)
+		}
+		row("NixOS", c.prefix+".<name>", sSubtle)
+		gap()
+		add(sSubtle, "Nothing changes on the machine until you apply (s) and deploy (A).")
+		gap()
+		out = append(out, keyHint("enter", "choose a name"))
+	case eAppAll:
+		help(sBold)
+		gap()
+		out = append(out, keyHint("enter", "search"))
+	case eAddIn:
+		help(sBold)
 	case eOpt, eMine, eSuggest:
 		o := e.opt
 		add(sBold, o.Name)
@@ -553,14 +585,14 @@ func (m Model) detailLines(w int) []string {
 			ex = e.base.Explain()
 		}
 		if ex.Written {
+			_, body, links := m.entryHelp(e)
 			add(sAccent, "In plain words")
-			add(sText, ex.Text)
+			md(body)
+			gap()
 			if ex.Example != "" {
 				row("example", strings.Trim(ex.Example, "`"), sPeach)
 			}
-			if len(ex.Related) > 0 {
-				row("see also", strings.Join(ex.Related, ", "), sSubtle)
-			}
+			seeAlso(links, len(links)-len(ex.Related))
 			gap()
 			add(sSubtle, "NixOS says: "+o.Desc)
 		} else {
@@ -622,9 +654,10 @@ func (m Model) detailLines(w int) []string {
 		} else {
 			row("now", "not set · the default applies", sSubtle)
 		}
-		if ex := (optindex.Option{Name: m.pickOpt.Name}).Explain(); ex.Written {
+		if _, body, links := m.entryHelp(e); body != "" {
 			gap()
-			add(sSubtle, ex.Text)
+			md(body)
+			seeAlso(links, len(links))
 		}
 		gap()
 		if m.pickMode != pickOne {
@@ -635,7 +668,7 @@ func (m Model) detailLines(w int) []string {
 	case ePkgGroup, ePkgCLI, ePkgMore:
 		add(sBold, e.chap)
 		gap()
-		add(sText, "The most used programs come first (how many Linux users install them, from Debian, Flathub and Homebrew). Programs with a window and terminal programs are listed apart. Type to search all 152,000 packages instead.")
+		help(sBold)
 		gap()
 		out = append(out, keyHint("enter", "open or close")+"  "+keyHint("space", "install"))
 	case ePkg:

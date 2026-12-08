@@ -20,6 +20,8 @@ import (
 	"gennix/internal/flow"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
+	"gennix/texts"
+	"gennix/themes"
 )
 
 func key(s string) tea.KeyMsg {
@@ -853,6 +855,10 @@ func TestStoreSetupHint(t *testing.T) {
 // TestDriftPill: the header says whether the running system matches.
 func TestDriftPill(t *testing.T) {
 	m := Model{a: &app.App{ConfigName: "laptop"}}
+	m.drift = &drift.Status{State: drift.Current, Updates: &drift.Update{Available: true}}
+	if !strings.Contains(m.driftPill(), "update available") {
+		t.Error("a newer release must show")
+	}
 	for state, want := range map[string]string{
 		drift.Current: "system up to date", drift.Restart: "restart recommended", drift.Testing: "until restart",
 		drift.NextBoot: "next restart", drift.Behind: "rebuild needed", drift.Built: "rebuild needed", drift.Unknown: "unknown",
@@ -1127,7 +1133,176 @@ func TestAddUser(t *testing.T) {
 	for _, e := range mm.entries {
 		names = append(names, e.opt.Name)
 	}
-	if !slices.Contains(names, "users.users.zzgennixtest.extraGroups") || !strings.Contains(mm.status, "sudo passwd zzgennixtest") {
+	if !slices.Contains(names, "users.users.zzgennixtest.extraGroups") || !strings.Contains(mm.status, "zzgennixtest's password") {
 		t.Fatalf("settings %v, status %q", names, mm.status)
 	}
+}
+
+// TestNewUserPassword: after a deploy, a user added in this session gets a
+// password (asked twice, hidden), set with chpasswd.
+func TestNewUserPassword(t *testing.T) {
+	var set string
+	setUserPassword = func(name, pw string) error { set = name + ":" + pw; return nil }
+	runDeploy = func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error { return nil }
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: { }\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	m0.newUsers = []string{"root"} // an account that exists everywhere
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	mm := m.(Model)
+	mm.startDeploy()
+	m = mm
+	for m.(Model).dep.phase != "userpw" {
+		select {
+		case msg := <-m.(Model).dep.ch:
+			m, _ = m.Update(msg)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("no password question; phase %s", m.(Model).dep.phase)
+		}
+	}
+	typeIn := func(s string) {
+		for _, r := range s {
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		m, _ = m.Update(key("enter"))
+	}
+	if strings.Contains(m.View(), "s3cret") {
+		t.Fatal("the password must not be shown")
+	}
+	typeIn("s3cret")
+	typeIn("other")
+	if set != "" {
+		t.Fatal("different passwords must not be set")
+	}
+	typeIn("s3cret")
+	for _, r := range "s3cret" {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	var cmd tea.Cmd
+	m, cmd = m.Update(key("enter"))
+	if m.(Model).dep.phase != "running" || cmd == nil {
+		t.Fatal("chpasswd runs off the UI loop")
+	}
+	m, _ = m.Update(cmd())
+	if set != "root:s3cret" || m.(Model).dep.phase != "done" {
+		t.Fatalf("set %q, phase %s", set, m.(Model).dep.phase)
+	}
+}
+
+// TestItemsExplained: every "add a …" row explains in the detail panel what
+// the item is.
+func TestItemsExplained(t *testing.T) {
+	for _, c := range collections {
+		if _, body := texts.UI(c.text); len(body) < 80 {
+			t.Errorf("%s: no texts/en/ui/%s.md for the detail panel", c.prefix, c.text)
+		}
+		m := Model{entries: []entry{{kind: eAddItem, short: c.prefix}}}
+		if lines := m.detailLines(60); len(lines) < 5 {
+			t.Errorf("%s: detail panel nearly empty: %q", c.prefix, lines)
+		}
+	}
+}
+
+// TestMarkdown: help texts lose their marks when rendered, and links get a
+// number that a key follows.
+func TestMarkdown(t *testing.T) {
+	lines := markdown("Turn on **this** with `x.enable`.\n\n- one\n- two\n\n> careful", 40)
+	all := stripANSI(strings.Join(lines, "\n"))
+	for _, raw := range []string{"**", "`", "> "} {
+		if strings.Contains(all, raw) {
+			t.Errorf("raw Markdown %q left in %q", raw, all)
+		}
+	}
+	for _, want := range []string{"this", "x.enable", "• one", "careful"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("%q missing in %q", want, all)
+		}
+	}
+	var links []link
+	s := withLinks("Use [SSH](option:services.openssh.enable) or [Firefox](pkg:firefox).", &links)
+	if len(links) != 2 || links[0].target != "services.openssh.enable" || links[1].kind != "pkg" || !strings.Contains(s, "**SSH**¹") {
+		t.Errorf("links: %q %+v", s, links)
+	}
+	m := Model{}
+	if m.linkKey("alt+2") != 2 || m.linkKey("x") != 0 {
+		t.Error("alt+number must follow a link")
+	}
+}
+
+// TestSnapshotHelp writes screenshots of help texts (Markdown, links) in a
+// few themes (GENNIX_SNAPSHOT, real config).
+func TestSnapshotHelp(t *testing.T) {
+	out := os.Getenv("GENNIX_SNAPSHOT")
+	if out == "" {
+		t.Skip("set GENNIX_SNAPSHOT=<dir> to write screenshots")
+	}
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	lipgloss.SetHasDarkBackground(true)
+	store := configs.Open()
+	c, err := store.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app.App{SystemConfig: c.Main(), ConfigName: c.Name, Channel: pkgindex.DefaultChannel()}
+	ox, err := a.Options(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix, _ := a.Index(context.Background())
+	for _, th := range []string{"nixos", "gruvbox", "high-contrast"} {
+		tt, err := themes.Load(th)
+		if err != nil {
+			t.Fatal(err)
+		}
+		applyTheme(tt)
+		m0, _ := New(a, store)
+		applyTheme(tt)
+		var m tea.Model = m0
+		m, _ = m.Update(tea.WindowSizeMsg{Width: 150, Height: 42})
+		m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+		goTo := func(f func(entry) bool) {
+			mm := m.(Model)
+			for i, e := range mm.entries {
+				if f(e) {
+					mm.cursor = i
+					m = mm
+					return
+				}
+			}
+			t.Fatalf("not found")
+		}
+		goTo(func(e entry) bool { return e.kind == eChap && e.chap == "Users & Security" })
+		m, _ = m.Update(key("enter"))
+		goTo(func(e entry) bool { return e.kind == eAddItem && e.short == "users.users" })
+		os.WriteFile(filepath.Join(out, "help-adduser-"+th+".ansi"), []byte(m.View()), 0o644)
+		goTo(func(e entry) bool {
+			return e.kind == eAddItem && e.short == "fileSystems" || e.kind == eChap && e.chap == "System & Boot"
+		})
+		if mm := m.(Model); mm.entries[mm.cursor].kind == eChap {
+			m, _ = m.Update(key("enter"))
+			goTo(func(e entry) bool { return e.kind == eAddItem && e.short == "fileSystems" })
+		}
+		os.WriteFile(filepath.Join(out, "help-drive-"+th+".ansi"), []byte(m.View()), 0o644)
+		m, _ = m.Update(key("/"))
+		for _, r := range "services.openssh.enable" {
+			m, _ = m.Update(key(string(r)))
+		}
+		os.WriteFile(filepath.Join(out, "help-option-"+th+".ansi"), []byte(m.View()), 0o644)
+		if th == "nixos" {
+			// a link in a help text leads to its option (on a fresh walk: models share their entries)
+			m, _ = m.Update(key("esc"))
+			goTo(func(e entry) bool { return e.kind == eAddItem && e.short == "users.users" })
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1"), Alt: true})
+			mm := m.(Model)
+			if e, ok := mm.selected(); mm.view != vSearch || !ok || e.opt.Name != "users.users.<name>.extraGroups" {
+				t.Errorf("alt+1 on add a user must open users.users.<name>.extraGroups, got view %v %q", mm.view, e.opt.Name)
+			}
+		}
+	}
+	applyTheme(func() themes.Theme { t, _ := themes.Load(themes.Default); return t }())
 }

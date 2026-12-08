@@ -133,7 +133,7 @@ func UpdateFrom(ctx context.Context, channel, base string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	tmp := path + ".tmp"
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid()) // per process: two gennix may download at once
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return nil, err
 	}

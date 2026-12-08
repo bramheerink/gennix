@@ -1,0 +1,16 @@
+# Gruvbox: retro groove, warm and easy on the eyes.
+name: Gruvbox
+accent:      #076678 #83A598
+accent-deep: #458588
+mauve:       #8F3F71 #D3869B
+green:       #79740E #B8BB26
+yellow:      #B57614 #FABD2F
+red:         #9D0006 #FB4934
+peach:       #AF3A03 #FE8019
+text:        #3C3836 #EBDBB2
+subtle:      #7C6F64 #928374
+border:      #D5C4A1 #504945
+surface:     #EBDBB2 #3C3836
+selection:   #D5C4A1 #504945
+on-color:    #282828
+code:        gruvbox-light gruvbox

@@ -1,0 +1,16 @@
+# Nord: arctic, north-bluish (nordtheme.com).
+name: Nord
+accent:      #5E81AC #88C0D0
+accent-deep: #5E81AC
+mauve:       #B48EAD #B48EAD
+green:       #6F8F55 #A3BE8C
+yellow:      #B58B2E #EBCB8B
+red:         #BF616A #BF616A
+peach:       #C0683F #D08770
+text:        #2E3440 #D8DEE9
+subtle:      #6B7689 #7B88A1
+border:      #C5CDD9 #4C566A
+surface:     #E5E9F0 #3B4252
+selection:   #D8DEE9 #434C5E
+on-color:    #2E3440
+code:        github nord

@@ -16,6 +16,14 @@ import (
 // channel <nixpkgs> points at (nixos-26.11.937.dd3cfcafd316). "" when it is
 // not a published release (a flake, a nixpkgs checkout).
 func (a *App) LocalRelease(ctx context.Context) string {
+	if p := a.nixpkgsPath(ctx); p != "" {
+		return release.Local(p)
+	}
+	return ""
+}
+
+// nixpkgsPath: the <nixpkgs> a channel configuration builds with ("" for flakes).
+func (a *App) nixpkgsPath(ctx context.Context) string {
 	t := a.Target(ctx)
 	if t.Kind == "flake" {
 		return ""
@@ -26,7 +34,7 @@ func (a *App) LocalRelease(ctx context.Context) string {
 	if err != nil {
 		return ""
 	}
-	return release.Local(strings.TrimSpace(string(out)))
+	return strings.TrimSpace(string(out))
 }
 
 // SyncCatalogues makes the package and option catalogues match the release

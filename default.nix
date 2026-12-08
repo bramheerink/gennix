@@ -14,7 +14,7 @@ pkgs.buildGoModule {
   };
   # proxyVendor keeps the C headers of go-tree-sitter, which go mod vendor drops
   proxyVendor = true;
-  vendorHash = "sha256-V67REkaHVIANPgQ5ktGGqaVkkIOIIR1aRaa9bYTK0kA=";
+  vendorHash = "sha256-oAFg/GI2Jx9n+fxw9Kkldp5tDaSjS4ruGn158oz5N98=";
   subPackages = [ "." "cmd/nixos-uptodate" ];
   meta = {
     description = "Build, check and deploy NixOS configurations without learning the Nix language";

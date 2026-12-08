@@ -82,6 +82,13 @@ func compareRelease(ctx context.Context, ch, rev, how string) (*Update, error) {
 	if err != nil {
 		return nil, err
 	}
+	// nixos-26.11 and nixos-26.11-small look the same from here; the -small
+	// channel releases more often. Being on the newest of either is current.
+	if latest != rev && !strings.HasSuffix(ch, "-small") {
+		if small, err := latestRelease(ctx, ch+"-small"); err == nil && small == rev {
+			return &Update{Channel: ch + "-small", Have: rev, Latest: small, How: how}, nil
+		}
+	}
 	return &Update{Channel: ch, Have: rev, Latest: latest, Available: latest != rev, How: how}, nil
 }
 

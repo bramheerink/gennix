@@ -28,6 +28,10 @@ import (
 
 const MainFile = "configuration.nix"
 
+// UnreviewedFile marks a configuration adopted from elsewhere that nobody
+// reviewed yet: gennix evaluates nothing of it until it is allowed.
+const UnreviewedFile = workspace.UnreviewedFile
+
 type Deploy struct {
 	When    time.Time `json:"when"`
 	Version string    `json:"version"`
@@ -144,6 +148,13 @@ func (s *Store) List() ([]Config, string, error) {
 		}
 		if _, err := os.Stat(c.Main()); err != nil {
 			continue
+		}
+		// the mark in the configuration wins over the state file (fails closed)
+		if b, err := os.ReadFile(filepath.Join(dir, UnreviewedFile)); err == nil {
+			c.Untrusted = strings.TrimSpace(string(b))
+			if c.Untrusted == "" {
+				c.Untrusted = "an unknown source"
+			}
 		}
 		out = append(out, c)
 	}
@@ -395,11 +406,25 @@ func (s *Store) Deployed() string {
 // NewFromSource creates a configuration from a copy of src (a directory, or a
 // single .nix file which becomes configuration.nix). mainRel is the main file
 // relative to the copy; host is the flake machine, if any.
-func (s *Store) NewFromSource(name, src, mainRel, host, from string) (Config, error) {
+func (s *Store) NewFromSource(name, src, mainRel, host, from, unreviewed string) (Config, error) {
 	var secrets []string
 	dir, err := s.prepare(name)
 	if err != nil {
 		return Config{}, err
+	}
+	// not reviewed yet: recorded before a single file of it exists, so it is
+	// never listed as trusted, not even for a moment
+	if unreviewed != "" {
+		unlock := s.lock()
+		st, err := s.load()
+		if err == nil {
+			st.Configs[name] = &Config{From: from, Created: time.Now(), Untrusted: unreviewed}
+			err = s.save(st)
+		}
+		unlock()
+		if err != nil {
+			return Config{}, err
+		}
 	}
 	if st, err := os.Stat(src); err == nil && !st.IsDir() {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -421,6 +446,16 @@ func (s *Store) NewFromSource(name, src, mainRel, host, from string) (Config, er
 		os.RemoveAll(dir)
 		return Config{}, err
 	}
+	// and inside the configuration itself, committed: the mark travels with
+	// copies, git clones and synced folders
+	if unreviewed != "" {
+		if err := os.WriteFile(filepath.Join(dir, UnreviewedFile), []byte(unreviewed+"\n"), 0o644); err != nil {
+			return Config{}, err
+		}
+		if err := workspace.Commit(dir, "Not reviewed yet: "+unreviewed); err != nil {
+			return Config{}, err
+		}
+	}
 	unlock := s.lock()
 	defer unlock()
 	st, err := s.load()
@@ -431,6 +466,7 @@ func (s *Store) NewFromSource(name, src, mainRel, host, from string) (Config, er
 		mainRel = ""
 	}
 	st.Configs[name] = &Config{From: from, Created: time.Now(), MainRel: mainRel, Host: host}
+	st.Configs[name].Untrusted = unreviewed
 	if !s.KeepSelection {
 		st.Current = name
 	}
@@ -446,13 +482,33 @@ func (s *Store) NewFromSource(name, src, mainRel, host, from string) (Config, er
 // yet (src == "": reviewed and trusted).
 func (s *Store) SetUntrusted(name, src string) error {
 	defer s.lock()()
+	dir := filepath.Join(s.Root, name)
+	mark := filepath.Join(dir, UnreviewedFile)
+	if src == "" {
+		if _, err := os.Stat(mark); err == nil {
+			if err := os.Remove(mark); err != nil {
+				return err
+			}
+			if err := workspace.Commit(dir, "Reviewed and allowed"); err != nil {
+				return err
+			}
+		}
+	} else if err := os.WriteFile(mark, []byte(src+"\n"), 0o644); err != nil {
+		return err
+	} else if err := workspace.Commit(dir, "Not reviewed yet: "+src); err != nil {
+		return err
+	}
 	st, err := s.load()
 	if err != nil {
 		return err
 	}
 	c, ok := st.Configs[name]
 	if !ok {
-		return fmt.Errorf("no configuration named %q", name)
+		if _, err := os.Stat(dir); err != nil {
+			return fmt.Errorf("no configuration named %q", name)
+		}
+		c = &Config{} // its state was lost (a copied or synced store)
+		st.Configs[name] = c
 	}
 	c.Untrusted = src
 	return s.save(st)
