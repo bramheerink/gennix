@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -182,7 +183,17 @@ func (a *App) deprecated(ctx context.Context, name string) (optindex.Deprecated,
 	a.cacheMu.Lock()
 	defer a.cacheMu.Unlock()
 	if a.deps == nil {
-		d, err := optindex.Deprecations(ctx, a.Channel, a.Nixpkgs)
+		// the NixOS code the configuration builds with: a flake's own nixpkgs,
+		// not the channel; cached per code, so lists of two versions never mix
+		np, key := a.Nixpkgs, a.Channel
+		if np == "" && a.SystemConfig != "" && a.Target(ctx).Kind == "flake" {
+			np, _ = evalString(ctx, a.Target(ctx), "{ sys }: toString sys.pkgs.path")
+		}
+		if np != "" {
+			sum := sha256.Sum256([]byte(np))
+			key += "-" + hex.EncodeToString(sum[:6])
+		}
+		d, err := optindex.Deprecations(ctx, key, np)
 		if err != nil {
 			return optindex.Deprecated{}, false
 		}

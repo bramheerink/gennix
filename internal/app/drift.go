@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gennix/internal/deploy"
 	"gennix/internal/drift"
@@ -51,12 +52,15 @@ func (a *App) Drift(ctx context.Context, force bool) drift.Status {
 	} else {
 		out = drift.Compare(ctx, src, force)
 	}
-	if t.Kind != "flake" {
-		// is a newer NixOS release out than the channel? (one small request, cached)
-		if p := a.nixpkgsPath(ctx); p != "" {
-			if u, err := drift.ChannelUpdate(ctx, p); err == nil {
-				out.Updates = u
-			}
+	// is newer NixOS code out than the configuration builds with? (one small
+	// request, cached)
+	if t.Kind == "flake" {
+		if u, err := drift.FlakeUpdate(ctx, a.Dir()); err == nil {
+			out.Updates = u
+		}
+	} else if p := a.nixpkgsPath(ctx); p != "" {
+		if u, err := drift.ChannelUpdate(ctx, p); err == nil {
+			out.Updates = u
 		}
 	}
 	out.RunConfig = runName
@@ -105,9 +109,7 @@ func (a *App) DriftText(ctx context.Context, force bool) string {
 	case drift.Restart:
 		b.WriteString("\nRestart the computer when it suits you.\n")
 	}
-	if u := s.Updates; u != nil && u.Available {
-		fmt.Fprintf(&b, "\n⬆ a newer %s release is out: sudo nix-channel --update, then deploy (gennix refreshes its catalogues by itself)\n", u.Channel)
-	}
+	b.WriteString(UpdatesNote(s.Updates, time.Now()))
 	if s.Cached {
 		b.WriteString("(from the last check; gennix status --fresh checks again)\n")
 	}
@@ -149,4 +151,28 @@ func (a *App) RememberBuilt(ctx context.Context, rev, sys string) {
 		return
 	}
 	drift.Remember(ctx, a.driftSource(a.Target(ctx), rev), sys)
+}
+
+// UpdatesNote says what newer NixOS is out and until when this release gets
+// security fixes (from a month before its end).
+func UpdatesNote(u *drift.Update, now time.Time) string {
+	if u == nil {
+		return ""
+	}
+	var b strings.Builder
+	if u.Available {
+		fmt.Fprintf(&b, "\n⬆ newer NixOS %s is out (security fixes): gennix update\n", strings.TrimPrefix(u.Channel, "nixos-"))
+	}
+	if u.Next != "" {
+		fmt.Fprintf(&b, "⬆ NixOS %s is out: see what it changes with gennix upgrade --check, move to it with gennix upgrade\n", u.Next)
+	}
+	if eol, err := time.Parse("2006-01-02", u.EOL); err == nil {
+		switch {
+		case now.After(eol.Add(24 * time.Hour)):
+			fmt.Fprintf(&b, "! %s no longer gets security fixes (since %s): gennix upgrade\n", u.Channel, eol.Format("2 January 2006"))
+		case now.After(eol.AddDate(0, -1, 0)):
+			fmt.Fprintf(&b, "! %s gets security fixes only until %s: gennix upgrade\n", u.Channel, eol.Format("2 January 2006"))
+		}
+	}
+	return b.String()
 }

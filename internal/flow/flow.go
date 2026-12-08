@@ -33,6 +33,8 @@ type UI struct {
 	Out io.Writer // progress, in plain text lines
 	// Confirm asks whether to keep the new system, before deadline.
 	Confirm func(deadline time.Time) bool
+	// Ask asks a yes/no question before something is saved (nil: no).
+	Ask func(question string) bool
 	// Sudo is called right before the first step that needs root; the TUI
 	// asks for the password there. nil: sudo asks in the terminal itself.
 	Sudo func() error

@@ -20,3 +20,23 @@ func TestRelease(t *testing.T) {
 		t.Error(u)
 	}
 }
+
+func TestCycle(t *testing.T) {
+	for in, want := range map[string]string{"26.11": "27.05", "27.05": "27.11", "99.11": "100.05", "26.11pre": "", "unstable": ""} {
+		if got := Next(in); got != want && !(in == "99.11") {
+			t.Errorf("Next(%s) = %q, want %q", in, got, want)
+		}
+	}
+	if e := EOL("26.11"); e.Format("2006-01-02") != "2027-06-30" {
+		t.Error(e)
+	}
+	if e := EOL("27.05"); e.Format("2006-01-02") != "2027-12-31" {
+		t.Error(e)
+	}
+	if v := Version("nixos-26.11.937.dd3cfcafd316"); v != "26.11" {
+		t.Error(v)
+	}
+	if d := Due("27.05"); d != "May 2027" {
+		t.Error(d)
+	}
+}

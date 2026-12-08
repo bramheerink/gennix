@@ -148,7 +148,7 @@ configuration uses:
   machine. This is what a fresh install gives you.
 - A **flake** configuration writes the exact version into a file
   (`flake.lock`), so you get the same result every time. You update it on
-  purpose with `gennix flake update`.
+  purpose with `gennix update` (or `gennix flake update` for every input).
 
 As a newcomer you can stay with a channel. `gennix flake init` converts a
 configuration to a flake whenever you want to.
@@ -211,7 +211,7 @@ digits, `.`, `_` and `-`. Other ways to start:
 - `gennix new fresh --clean` starts from a minimal configuration. It has only
   a boot loader, a host name, your user and this machine's hardware settings.
 - `gennix adopt …` starts from someone else's configuration (see
-  [6.7](#67-look-at-someone-elses-configuration-and-adopt-it)).
+  [6.8](#68-look-at-someone-elses-configuration-and-adopt-it)).
 
 Now see what your configuration sets, file by file:
 
@@ -610,9 +610,10 @@ interfaces, WireGuard tunnels and websites.
 **Search is instant.** gennix keeps a search index (SQLite full-text) of
 the package and option catalogues in `~/.cache/gennix`, built once in the
 background. The catalogues follow the NixOS release your channel is on:
-after `sudo nix-channel --update` gennix fetches that release's catalogues
-by itself (and without internet keeps working with what it has). The top
-bar shows *⬆ NixOS update available* when a newer release is out.
+after an update or upgrade gennix fetches that release's catalogues by
+itself (and without internet keeps working with what it has). The top bar
+shows *⬆ NixOS update available* when a newer version is out (see
+[6.7](#67-keep-nixos-up-to-date-and-move-to-a-new-release)).
 
 ### 6.2 Find a setting
 
@@ -714,7 +715,68 @@ keeps its value. If anything differs, it undoes the whole conversion.
 `gennix flake update` updates NixOS and the other inputs and verifies the
 result. If that fails, it keeps the old versions (the old lock).
 
-### 6.7 Look at someone else's configuration and adopt it
+### 6.7 Keep NixOS up to date, and move to a new release
+
+Nothing on NixOS updates by itself. There are two kinds of newer NixOS:
+
+- an **update**: the newest version of the release you are on (for example
+  26.11), with security fixes. Do this often.
+- an **upgrade**: the next release (26.11 → 27.05). Releases come out in May
+  and November, and each one gets security fixes for seven months: 26.11
+  until 30 June 2027. The top bar and `gennix status` say when an update or
+  a new release is out, and warn in the last month of support.
+
+```
+$ gennix update
+Preparing the update of "t480s": downloading the new NixOS code and checking your configuration with it…
+
+Update: NixOS 26.11.937.dd3cfcafd316 → 26.11.1344.c8885d2a398f
+
+Check against the new NixOS code:
+  …
+  Result: the configuration is valid.
+
+Save this and build NixOS 26.11.1344.c8885d2a398f? Type "yes":
+```
+
+After "yes" it goes like `gennix apply`: build, safety checks, comparison
+with the running system, a trial with the automatic way back, and keep.
+`gennix upgrade` does the same for the next release, and first shows more:
+
+- **Renamed options** are renamed in your files (`zramSwap.on →
+  zramSwap.enable`). The old names would still work for a while, with a
+  warning. An option set inside a block (`services.x = { … };`) is listed
+  for you to rename yourself.
+- **Removed options and packages** make the check fail, with the reason.
+  Nothing is saved then.
+- **Release notes about your machine**: the incompatible changes of the new
+  release that mention a service this machine runs, an option you set or a
+  package you install. Read them before you say yes.
+- **Home Manager** moves to the matching release.
+- **system.stateVersion stays**: it is not a version to upgrade.
+
+The rules:
+
+- **One change at a time.** The configuration must be what runs now (deploy
+  your own changes first), so a problem after the upgrade can only come from
+  the upgrade.
+- **One release at a time**, as NixOS supports: 26.05 → 26.11 → 27.05.
+- **Nothing sticks unless you keep it.** If the check, the build or the
+  trial fails, or you say no, your files go back to the version before (the
+  attempt stays in `gennix history`) and the system stays as it was.
+- **Channel configurations:** root's `nixos` channel follows only once the
+  new system is kept, so the channel and the running system always agree.
+  You no longer run `sudo nix-channel --update` yourself. (This also changes
+  what `/etc/nixos` builds with, as `nix-channel --update` always did.)
+- **Flake configurations:** the new version goes into `flake.lock` (and the
+  release in `flake.nix`), so it is part of the saved version.
+
+`gennix update --check` and `gennix upgrade --check` only show the report.
+They download the new NixOS code (about 50 MB) and change nothing. An agent
+can ask for the same report (`check_nixos_update`), but only you can carry
+it out.
+
+### 6.8 Look at someone else's configuration and adopt it
 
 People share their NixOS configurations on GitHub. Before you use one, ask
 gennix what it would do for you. Nothing of it is run:
@@ -791,7 +853,7 @@ gennix apply
 In the TUI: press `C`, choose *Look at a configuration*, type the source,
 read the report, and press `a` to adopt it.
 
-### 6.8 Compare and check
+### 6.9 Compare and check
 
 ```sh
 gennix inspect ~/nixos/laptop      # explain a configuration and compare it with the selected one
@@ -873,7 +935,8 @@ claude mcp add gennix -- gennix mcp
 
 **What an agent can do:** everything in the "Configurations", "Understand",
 "Build" and "Versions" groups of [section 9](#9-command-reference-and-glossary),
-plus `adopt_config` **(new)**. Changes can be previewed with `dry_run`, and
+plus `adopt_config` **(new)** and `check_nixos_update` (the report of
+`update --check` / `upgrade --check`; carrying it out is yours). Changes can be previewed with `dry_run`, and
 `apply_changes` makes several changes with one verification and one
 version. An agent can never change Advanced settings: it gets a refusal that
 tells it to explain the change to you, so you can make it yourself with
@@ -980,6 +1043,8 @@ command.**
 | `boottest` | boot it headless in a VM and check that it comes up |
 | `apply [--dry] [--test] [--boot-test] [--advanced]` | deploy in six steps with a 120-second trial (`deploy` also works) |
 | `rollback [N] [--test] [--dry]` | switch back to the previous or to generation N, tried first like a deploy (sudo) |
+| `update [--check] [--dry]` | install the newest NixOS of your release (security fixes), tried and kept like `apply` |
+| `upgrade [--check] [--dry]` | move to the next NixOS release: renamed options, release notes about your machine, Home Manager along |
 
 **Home, flakes, other**
 
@@ -1029,8 +1094,13 @@ folder, for example to experiment.
   ("openssh").
 - **Boot test and flakes.** `boottest` and `apply --boot-test` don't support
   flake configurations yet. Use `gennix vm` for those.
-- **Catalogue for flakes.** The option and package catalogues follow your
-  channel, not the NixOS version pinned in a flake.
+- **Catalogue for flakes.** The option and package catalogues follow the
+  release of the running system, not the exact NixOS version pinned in a
+  flake. Renamed options do follow the flake.
+- **Upgrades in the TUI.** `update` and `upgrade` are command-line only for
+  now; the TUI says when one is due.
+- **Home Manager from a channel** (`<home-manager>`) is not moved along by
+  `upgrade`; it tells you the command.
 - **Structured editing.** Things that have names inside them, such as users,
   network interfaces or WireGuard peers, can be set on the command line
   (`gennix set users.users.alex.description "Alex"`), but the TUI doesn't

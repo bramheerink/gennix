@@ -371,6 +371,27 @@ func (r *Runner) Boot(newSystem string) error {
 	return keepError(code)
 }
 
+// channelScript points root's nixos channel (the <nixpkgs> of every channel
+// configuration, /etc/nixos included) at url and downloads it.
+const channelScript = common + `
+url=$1
+export HOME=/root
+nix-channel --add "$url" nixos && nix-channel --update nixos
+`
+
+// SetChannel makes root's nixos channel follow url (after an upgrade was
+// kept, so the channel matches the running system).
+func (r *Runner) SetChannel(url string) error {
+	code, err := r.root("channel", channelScript, url)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("setting the channel failed (exit %d); do it yourself with:\n  sudo nix-channel --add %s nixos && sudo nix-channel --update nixos", code, url)
+	}
+	return nil
+}
+
 func keepError(code int) error {
 	switch code {
 	case 0:

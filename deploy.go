@@ -100,3 +100,29 @@ func runActivate(args []string) error {
 	}
 	return flow.Activate(sys, pv, false, *trialOnly, cliUI(), func() {})
 }
+
+// runUpgrade: gennix update / gennix upgrade (see internal/flow/upgrade.go).
+func runUpgrade(ctx context.Context, a *app.App, store *configs.Store, major bool, args []string) error {
+	name := "update"
+	if major {
+		name = "upgrade"
+	}
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	o := flow.UpgradeOptions{Major: major}
+	fs.BoolVar(&o.Check, "check", false, "only report what would change; nothing is saved or deployed")
+	fs.BoolVar(&o.Dry, "dry", false, "run every check and show the privileged commands, but change nothing")
+	fs.BoolVar(&o.Advanced, "advanced", false, "allow risky changes after showing them")
+	fs.BoolVar(&o.Yes, "yes", false, "do not ask before saving (the trial still asks before keeping)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if a.SystemConfig == "" {
+		return fmt.Errorf("no configuration selected; pick one with: gennix use <name>")
+	}
+	ui := cliUI()
+	ui.Ask = func(q string) bool {
+		fmt.Fprintf(os.Stderr, "\n%s Type \"yes\": ", q)
+		return deploy.Ask(deploy.Input) == "yes"
+	}
+	return flow.Upgrade(ctx, a, store, o, ui)
+}

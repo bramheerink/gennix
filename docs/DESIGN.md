@@ -951,3 +951,46 @@ Findings from the research (scratchpad report, 2026-12-07):
   hourly; offline nothing changes).
 - **nixos-uptodate** (`cmd/nixos-uptodate`, `nix/nixos-uptodate.nix`): the
   rebuild check as a standalone tool and a NixOS module for the shell prompt.
+
+### Status: updates and release upgrades (2026-12-08)
+
+`gennix update` (newest revision of the release) and `gennix upgrade` (the
+next release) are one flow (`app.PrepareUpgrade`, `flow.Upgrade`):
+
+1. **Only change.** The configuration must be the running version, so a
+   problem afterwards can only come from the new NixOS code.
+2. **Prepare** (edit lock held, nothing saved): resolve the channel
+   (`channels.nixos.org/<channel>` redirects to the exact release), download
+   that release's `nixexprs.tar.xz` into the store (channel), or retarget the
+   flake's release inputs (`nixos-26.11` → `nixos-27.05`, Home Manager
+   `release-26.11` → `release-27.05`) and lock them. Home Manager's pinned
+   tarball is re-pinned with a fresh checksum. Option names the *new* code
+   lists as renamed (its `mkRenamedOptionModule` aliases) are renamed where
+   the full path is written; inside a block they are reported. Text that
+   still names the old release is reported.
+3. **Report**: the full check (`Verify`) with the new code; the release
+   notes' backward incompatibilities (`rl-YYMM.section.md` of the new code)
+   that mention a module this system enables (evaluated: `<prefix>.enable`),
+   an option set in the files, or an installed package; the end of support.
+   No AI: plain matching.
+4. **Save, build, guards, trial, keep** as a deploy. The version is saved
+   before the build so the system records it; unless the new system ends up
+   as the boot default, the configuration is restored to the version before
+   (`workspace.Restore`, so the attempt stays in the history).
+5. **Channel last**: root's `nixos` channel is pointed at
+   `channels.nixos.org/<channel>` only after keep (a root step like the
+   trial's), so the channel never runs ahead of a system that was not kept.
+   If the channel moved on during the upgrade, status shows the next update.
+
+Agents get `check_nixos_update` (the report; files are put back) and nothing
+that saves or deploys. `gennix status` and the TUI pill report an available
+update, a next release that is out (`drift.Update.Next`, negative answers
+cached too) and the last month of support (`release.EOL`: YY.05 until
+31 December, YY.11 until 30 June of the next year). Flakes now get the update
+check as well, and the renamed-option catalogue follows a flake's own
+nixpkgs (cached per NixOS code, no longer per channel name).
+
+Tested: `TestPrepareUpgrade` builds a made-up next release (the real NixOS
+code with another version, a renamed option and a release note) and checks
+the renames, the notes, the check with the new code, stateVersion and undo.
+Not yet tested in a VM: the channel step after keep.

@@ -151,6 +151,7 @@ check "… and is told to ask the user" "! grep -q 'timeout = 8' $c/configuratio
 r6=$(grep '"id":6' <<<"$out"); r7=$(grep '"id":7' <<<"$out")
 check "an agent cannot open the machine to the network (SSH, firewall ports)" "grep -q 'an agent cannot change this on its own' <<<\"\$r6\" && grep -q 'an agent cannot change this on its own' <<<\"\$r7\""
 expect "the running system's own configuration is never changed" 1 "never changed" -- "$G" -c system set time.timeZone Europe/Amsterdam
+expect "the running system's own configuration is never upgraded" 1 "never changed" -- "$G" -c system upgrade --check
 check "the agent's selection does not change the user's" "'$G' configs 2>&1 | grep -q '▸ shared'"
 check "an agent's adoption is not evaluated" "grep -q 'NOT been run' <<<\"\$r5\" && { '$G' -c agentadopt verify 2>&1 || true; } | grep -q 'not been reviewed'"
 check "… nor by the rebuild check" "'$G' -c agentadopt status --json 2>&1 | grep -q '\"state\": \"unknown\"'"

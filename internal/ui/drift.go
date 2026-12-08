@@ -2,6 +2,8 @@ package ui
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -40,8 +42,16 @@ func (m Model) driftPill() string {
 	}
 	switch m.drift.State {
 	case drift.Current:
-		if u := m.drift.Updates; u != nil && u.Available {
-			return pill("⬆ NixOS update available", cNixLight)
+		if u := m.drift.Updates; u != nil {
+			if eol, err := time.Parse("2006-01-02", u.EOL); err == nil && time.Now().After(eol.AddDate(0, -1, 0)) {
+				return pill("! NixOS "+strings.TrimPrefix(u.Channel, "nixos-")+" support ends "+eol.Format("2 Jan"), cPeach)
+			}
+			if u.Available {
+				return pill("⬆ NixOS update available", cNixLight)
+			}
+			if u.Next != "" {
+				return pill("⬆ NixOS "+u.Next+" is out", cNixLight)
+			}
 		}
 		return sSubtle.Render("✓ system up to date")
 	case drift.Restart:

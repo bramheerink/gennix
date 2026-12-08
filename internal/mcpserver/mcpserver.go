@@ -28,6 +28,9 @@ from another configuration, or clean; select_config picks the one the other tool
    "gennix vm" to try the configuration in a VM and "gennix apply" to deploy it.`
 
 type noArgs struct{}
+type upgradeArgs struct {
+	Major bool `json:"major,omitempty" jsonschema:"true: to the next NixOS release; false: newest revision of the current release"`
+}
 
 type adoptArgs struct {
 	Source string `json:"source" jsonschema:"a directory, a .nix file, github:owner/repo or a git URL"`
@@ -239,6 +242,8 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 			}
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}, IsError: !ok}, nil, nil
 		})
+	tool(srv, "check_nixos_update", "Read-only: what moving the selected configuration to newer NixOS code would change. major=false: the newest revision of its release (security fixes); major=true: the next release (e.g. 26.11 → 27.05), with the renamed options, the release notes that concern this machine, and the check against the new code. Downloads the new NixOS code; nothing is saved or deployed. Only the user can carry it out (gennix update / gennix upgrade).",
+		func(ctx context.Context, in upgradeArgs) (string, error) { return a.CheckUpgrade(ctx, in.Major) })
 	tool(srv, "refresh_catalogues", "Make the package and option catalogues match the NixOS release the configuration builds with (downloads only when they differ; gennix also does this by itself).",
 		func(ctx context.Context, _ noArgs) (string, error) {
 			if changed, note := a.SyncCatalogues(ctx); changed || note != "" {

@@ -85,6 +85,11 @@ Try and deploy
   apply [--test] [--boot-test] [--dry] [--advanced]
                               deploy: syntax → evaluation → full build → (boot test) → activate;
                               nothing changes unless every step succeeds. --test: until reboot
+  update [--check] [--dry]    install the newest NixOS of your release (security fixes): checked, built,
+                              tried and kept like apply; root's channel follows once it is kept
+  upgrade [--check] [--dry]   move to the next NixOS release (e.g. 26.11 → 27.05): renamed options are
+                              renamed, the release notes that concern you are shown, Home Manager
+                              moves along, stateVersion stays. --check: only report, change nothing
   rollback [N] [--test]        go back to an earlier system generation (tried first, like a deploy)
   boottest                    boot the configuration headless in a VM and check that it comes up
                               (no failed services; screenshot of the login screen for desktops)
@@ -550,6 +555,10 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		return workspace.RunVM(script, *reset)
 	case "apply", "deploy":
 		return runDeploy(ctx, a, store, rest)
+	case "update":
+		return runUpgrade(ctx, a, store, false, rest)
+	case "upgrade":
+		return runUpgrade(ctx, a, store, true, rest)
 	case "build":
 		busy("Building the complete system of configuration " + a.ConfigName + " (nothing is activated)…")
 		sys, err := workspace.Build(ctx, a.Target(ctx), workspace.Head(a.Dir()), os.Stderr)

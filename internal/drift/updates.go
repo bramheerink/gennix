@@ -8,8 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+
+	"gennix/internal/release"
 )
 
 // Update says whether a newer NixOS release exists than the nixpkgs the
@@ -21,6 +24,10 @@ type Update struct {
 	Latest    string `json:"latest"`    // newest released revision of the channel
 	Available bool   `json:"available"` // Have is not the newest release
 	How       string `json:"how"`       // the command that updates
+	// Next: the next NixOS release, when it is out (27.05 while on 26.11)
+	Next string `json:"next,omitempty"`
+	// EOL: the last day this release gets security fixes (2027-06-30)
+	EOL string `json:"eol,omitempty"`
 }
 
 // UpdateTTL: how long the answer about the newest release is reused.
@@ -89,7 +96,26 @@ func compareRelease(ctx context.Context, ch, rev, how string) (*Update, error) {
 			return &Update{Channel: ch + "-small", Have: rev, Latest: small, How: how}, nil
 		}
 	}
-	return &Update{Channel: ch, Have: rev, Latest: latest, Available: latest != rev, How: how}, nil
+	return nextRelease(ctx, &Update{Channel: ch, Have: rev, Latest: latest, Available: latest != rev, How: how}), nil
+}
+
+var releaseChannel = regexp.MustCompile(`^(nixos-|nixpkgs-)(\d\d\.\d\d)(-small)?$`)
+
+// nextRelease fills in the end of support and whether the next release is out.
+func nextRelease(ctx context.Context, u *Update) *Update {
+	m := releaseChannel.FindStringSubmatch(u.Channel)
+	if m == nil {
+		return u
+	}
+	if e := release.EOL(m[2]); !e.IsZero() {
+		u.EOL = e.Format("2006-01-02")
+	}
+	if n := release.Next(m[2]); n != "" {
+		if _, err := latestRelease(ctx, m[1]+n+m[3]); err == nil {
+			u.Next = n
+		}
+	}
+	return u
 }
 
 // latestRelease asks channels.nixos.org for the revision of the newest
@@ -100,6 +126,9 @@ func latestRelease(ctx context.Context, ch string) (string, error) {
 	cache := loadCache()
 	mu.Unlock()
 	if e, ok := cache[key]; ok && time.Since(e.At) < UpdateTTL {
+		if e.Path == "-" {
+			return "", fmt.Errorf("channels.nixos.org does not know the channel %s", ch)
+		}
 		return e.Path, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -113,6 +142,15 @@ func latestRelease(ctx context.Context, ch string) (string, error) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
 	rev := strings.TrimSpace(string(body))
+	if resp.StatusCode == http.StatusNotFound {
+		// remembered too: a release that is not out yet is asked about again
+		// after UpdateTTL, not on every status
+		mu.Lock()
+		cache = loadCache()
+		cache[key] = entry{Path: "-", At: time.Now()}
+		saveCache(cache)
+		mu.Unlock()
+	}
 	if resp.StatusCode != 200 || len(rev) != 40 {
 		return "", fmt.Errorf("channels.nixos.org does not know the channel %s", ch)
 	}
