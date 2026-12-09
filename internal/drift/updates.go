@@ -34,11 +34,12 @@ type Update struct {
 var UpdateTTL = 6 * time.Hour
 
 // ChannelBase is where NixOS publishes its channels (a variable for tests).
-var ChannelBase = "https://channels.nixos.org"
+var ChannelBase = release.ChannelBase
 
 // ChannelUpdate: for a channel configuration, nixpkgs is a channel folder
 // (…/nixos-26.11.937.dd3cfcafd316/nixos) that names its version and revision.
-func ChannelUpdate(ctx context.Context, nixpkgs string) (*Update, error) {
+// fresh: ask channels.nixos.org again instead of reusing an answer.
+func ChannelUpdate(ctx context.Context, nixpkgs string, fresh bool) (*Update, error) {
 	rev := readTrim(filepath.Join(nixpkgs, ".git-revision"))
 	ver := readTrim(filepath.Join(nixpkgs, ".version"))
 	suffix := readTrim(filepath.Join(nixpkgs, ".version-suffix"))
@@ -51,12 +52,12 @@ func ChannelUpdate(ctx context.Context, nixpkgs string) (*Update, error) {
 	if strings.Contains(suffix, "pre") {
 		ch = "nixos-unstable"
 	}
-	return compareRelease(ctx, ch, rev, "sudo nix-channel --update, then rebuild")
+	return compareRelease(ctx, ch, rev, "sudo nix-channel --update, then rebuild", fresh)
 }
 
 // FlakeUpdate: the nixpkgs input of a flake's lock file, when it follows a
 // NixOS release branch (github:NixOS/nixpkgs/nixos-26.11).
-func FlakeUpdate(ctx context.Context, dir string) (*Update, error) {
+func FlakeUpdate(ctx context.Context, dir string, fresh bool) (*Update, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "flake.lock"))
 	if err != nil {
 		return nil, err
@@ -81,18 +82,18 @@ func FlakeUpdate(ctx context.Context, dir string) (*Update, error) {
 	if !ok || n.Original.Repo != "nixpkgs" || !strings.HasPrefix(n.Original.Ref, "nixos-") && !strings.HasPrefix(n.Original.Ref, "nixpkgs-") {
 		return nil, fmt.Errorf("the flake's nixpkgs does not follow a NixOS release branch")
 	}
-	return compareRelease(ctx, n.Original.Ref, n.Locked.Rev, "nix flake update, then rebuild")
+	return compareRelease(ctx, n.Original.Ref, n.Locked.Rev, "nix flake update, then rebuild", fresh)
 }
 
-func compareRelease(ctx context.Context, ch, rev, how string) (*Update, error) {
-	latest, err := latestRelease(ctx, ch, false)
+func compareRelease(ctx context.Context, ch, rev, how string, fresh bool) (*Update, error) {
+	latest, err := latestRelease(ctx, ch, fresh)
 	if err != nil {
 		return nil, err
 	}
 	// a remembered answer that differs from what is in use may only be older
 	// (after an update, or nix-channel --update): ask again before claiming
 	// that something newer is out. Offline the remembered answer stands.
-	if latest != rev {
+	if latest != rev && !fresh {
 		if now, err := latestRelease(ctx, ch, true); err == nil {
 			latest = now
 		}
@@ -104,13 +105,13 @@ func compareRelease(ctx context.Context, ch, rev, how string) (*Update, error) {
 			return &Update{Channel: ch + "-small", Have: rev, Latest: small, How: how}, nil
 		}
 	}
-	return nextRelease(ctx, &Update{Channel: ch, Have: rev, Latest: latest, Available: latest != rev, How: how}), nil
+	return nextRelease(ctx, fresh, &Update{Channel: ch, Have: rev, Latest: latest, Available: latest != rev, How: how}), nil
 }
 
 var releaseChannel = regexp.MustCompile(`^(nixos-|nixpkgs-)(\d\d\.\d\d)(-small)?$`)
 
 // nextRelease fills in the end of support and whether the next release is out.
-func nextRelease(ctx context.Context, u *Update) *Update {
+func nextRelease(ctx context.Context, fresh bool, u *Update) *Update {
 	m := releaseChannel.FindStringSubmatch(u.Channel)
 	if m == nil {
 		return u
@@ -119,7 +120,7 @@ func nextRelease(ctx context.Context, u *Update) *Update {
 		u.EOL = e.Format("2006-01-02")
 	}
 	if n := release.Next(m[2]); n != "" {
-		if _, err := latestRelease(ctx, m[1]+n+m[3], false); err == nil {
+		if _, err := latestRelease(ctx, m[1]+n+m[3], fresh); err == nil {
 			u.Next = n
 		}
 	}

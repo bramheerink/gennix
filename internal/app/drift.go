@@ -55,11 +55,11 @@ func (a *App) Drift(ctx context.Context, force bool) drift.Status {
 	// is newer NixOS code out than the configuration builds with? (one small
 	// request, cached)
 	if t.Kind == "flake" {
-		if u, err := drift.FlakeUpdate(ctx, a.Dir()); err == nil {
+		if u, err := drift.FlakeUpdate(ctx, a.Dir(), force); err == nil {
 			out.Updates = u
 		}
 	} else if p := a.nixpkgsPath(ctx); p != "" {
-		if u, err := drift.ChannelUpdate(ctx, p); err == nil {
+		if u, err := drift.ChannelUpdate(ctx, p, force); err == nil {
 			out.Updates = u
 		}
 	}

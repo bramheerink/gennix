@@ -54,6 +54,8 @@ jobs:
             system-features = nixos-test benchmark big-parallel kvm
       - name: End-to-end, offline, as a new user (tests/e2e.nix)
         run: nix-build tests/e2e.nix
+      - name: The whole flow of a new user, with reboots and an update (tests/workflow.nix)
+        run: nix-build tests/workflow.nix
       - name: Deploy safety net (tests/deploy.nix)
         run: nix-build tests/deploy.nix
       - name: Prompt module (tests/uptodate.nix)

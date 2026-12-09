@@ -158,7 +158,11 @@ func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOpt
 		if cerr := ui.runner(false).SetChannel(u.ChannelURL); cerr != nil {
 			ui.say("! %v", cerr)
 		} else if now := a.LocalRelease(ctx); now != "" && now != u.To {
-			ui.say("  The channel moved on to %s in the meantime; get that too with: gennix update", now)
+			if release.Newer(now, u.To) {
+				ui.say("  The channel moved on to %s in the meantime; get that too with: gennix update", now)
+			} else {
+				ui.say("! root's channel still has %s, not %s; download it with: sudo nix-channel --update nixos", now, u.To)
+			}
 		} else {
 			ui.say("  ✓ channel %s", u.Channel)
 		}

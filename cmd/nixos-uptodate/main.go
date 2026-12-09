@@ -50,9 +50,9 @@ func main() {
 		var u *drift.Update
 		var err error
 		if src.Kind == "flake" {
-			u, err = drift.FlakeUpdate(context.Background(), src.Dir)
+			u, err = drift.FlakeUpdate(context.Background(), src.Dir, *fresh)
 		} else if p := find("nixpkgs", src.Args); p != "" {
-			u, err = drift.ChannelUpdate(context.Background(), realpath(p))
+			u, err = drift.ChannelUpdate(context.Background(), realpath(p), *fresh)
 		}
 		s.Updates = u
 		if err != nil {

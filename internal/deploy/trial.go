@@ -376,6 +376,8 @@ func (r *Runner) Boot(newSystem string) error {
 const channelScript = common + `
 url=$1
 export HOME=/root
+# download now: Nix reuses what it fetched from the same URL within the hour
+export NIX_CONFIG="tarball-ttl = 0"
 nix-channel --add "$url" nixos && nix-channel --update nixos
 `
 

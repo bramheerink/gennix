@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
 	"path"
 	"regexp"
@@ -67,8 +68,16 @@ func Version(rel string) string {
 	return ""
 }
 
-// ChannelBase is where NixOS publishes its channels (a variable for tests).
-var ChannelBase = "https://channels.nixos.org"
+// ChannelBase is where NixOS publishes its channels: channels.nixos.org, or
+// a mirror of it in GENNIX_CHANNELS (also used by the VM tests).
+var ChannelBase = channelBase()
+
+func channelBase() string {
+	if b := strings.TrimRight(os.Getenv("GENNIX_CHANNELS"), "/"); b != "" {
+		return b
+	}
+	return "https://channels.nixos.org"
+}
 
 // ErrNotOut: the channel does not exist (yet).
 var ErrNotOut = fmt.Errorf("not released")
@@ -91,7 +100,9 @@ func Resolve(ctx context.Context, channel string) (rel, url string, err error) {
 	}
 	loc := resp.Header.Get("Location")
 	rel = Find(path.Base(loc))
-	if resp.StatusCode/100 != 3 || rel == "" || !strings.HasPrefix(loc, "https://") {
+	// https, or plain http from a mirror that is itself plain http (a test)
+	secure := strings.HasPrefix(loc, "https://") || strings.HasPrefix(ChannelBase, "http://") && strings.HasPrefix(loc, "http://")
+	if resp.StatusCode/100 != 3 || rel == "" || !secure {
 		return "", "", fmt.Errorf("channels.nixos.org gave an unexpected answer for %s (%s)", channel, resp.Status)
 	}
 	return rel, strings.TrimRight(loc, "/"), nil

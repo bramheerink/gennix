@@ -30,15 +30,15 @@ func TestChannelUpdate(t *testing.T) {
 		os.WriteFile(filepath.Join(d, ".git-revision"), []byte(rev), 0o644)
 		return d
 	}
-	u, err := ChannelUpdate(context.Background(), ch("26.11", ".937.aaaa", strings.Repeat("a", 40)))
+	u, err := ChannelUpdate(context.Background(), ch("26.11", ".937.aaaa", strings.Repeat("a", 40)), false)
 	if err != nil || !u.Available || u.Channel != "nixos-26.11" {
 		t.Fatalf("an older release: %+v %v", u, err)
 	}
-	u, err = ChannelUpdate(context.Background(), ch("26.11", ".940.bbbb", newest))
+	u, err = ChannelUpdate(context.Background(), ch("26.11", ".940.bbbb", newest), false)
 	if err != nil || u.Available {
 		t.Fatalf("the newest release: %+v %v", u, err)
 	}
-	u, err = ChannelUpdate(context.Background(), ch("27.05", "pre900.cccc", strings.Repeat("c", 40)))
+	u, err = ChannelUpdate(context.Background(), ch("27.05", "pre900.cccc", strings.Repeat("c", 40)), false)
 	if err != nil || u.Channel != "nixos-unstable" || !u.Available {
 		t.Fatalf("unstable: %+v %v", u, err)
 	}
@@ -46,7 +46,7 @@ func TestChannelUpdate(t *testing.T) {
 	d := t.TempDir()
 	os.WriteFile(filepath.Join(d, "flake.lock"), []byte(`{"root":"root","nodes":{"root":{"inputs":{"nixpkgs":"nixpkgs"}},
 	  "nixpkgs":{"locked":{"rev":"`+newest+`"},"original":{"owner":"NixOS","repo":"nixpkgs","ref":"nixos-26.11","type":"github"}}},"version":7}`), 0o644)
-	if u, err := FlakeUpdate(context.Background(), d); err != nil || u.Available {
+	if u, err := FlakeUpdate(context.Background(), d, false); err != nil || u.Available {
 		t.Fatalf("flake on the newest release: %+v %v", u, err)
 	}
 }
@@ -70,11 +70,39 @@ func TestStaleAnswer(t *testing.T) {
 	d := t.TempDir()
 	os.WriteFile(filepath.Join(d, ".version"), []byte("26.11"), 0o644)
 	os.WriteFile(filepath.Join(d, ".git-revision"), []byte(newest), 0o644)
-	u, err := ChannelUpdate(context.Background(), d)
+	u, err := ChannelUpdate(context.Background(), d, false)
 	if err != nil || u.Available || u.Latest != newest {
 		t.Fatalf("stale answer reported: %+v %v", u, err)
 	}
 	if loadCache()["release:nixos-26.11"].Path != newest {
 		t.Error("the fresh answer is remembered")
+	}
+}
+
+// TestFreshAsksAgain: a release that came out after the last check is only
+// seen once the remembered answer expires, unless the check is fresh
+// (gennix status --fresh).
+func TestFreshAsksAgain(t *testing.T) {
+	have, newer := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/nixos-26.11/git-revision" {
+			w.Write([]byte(newer + "\n"))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	defer func(b string) { ChannelBase = b }(ChannelBase)
+	ChannelBase = srv.URL
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	saveCache(map[string]entry{"release:nixos-26.11": {Path: have, At: time.Now()}})
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, ".version"), []byte("26.11"), 0o644)
+	os.WriteFile(filepath.Join(d, ".git-revision"), []byte(have), 0o644)
+	if u, err := ChannelUpdate(context.Background(), d, false); err != nil || u.Available {
+		t.Fatalf("within the remembered time the old answer stands: %+v %v", u, err)
+	}
+	if u, err := ChannelUpdate(context.Background(), d, true); err != nil || !u.Available || u.Latest != newer {
+		t.Fatalf("a fresh check must see the new release: %+v %v", u, err)
 	}
 }

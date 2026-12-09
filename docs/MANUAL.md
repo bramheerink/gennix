@@ -735,7 +735,8 @@ Nothing on NixOS updates by itself. There are two kinds of newer NixOS:
 - an **upgrade**: the next release (26.11 → 27.05). Releases come out in May
   and November, and each one gets security fixes for seven months: 26.11
   until 30 June 2027. The top bar and `gennix status` say when an update or
-  a new release is out, and warn in the last month of support.
+  a new release is out, and warn in the last month of support. They ask
+  channels.nixos.org at most every six hours; `gennix status --fresh` asks now.
 
 ```
 $ gennix update
@@ -1072,7 +1073,8 @@ command.**
 | `help` | the full usage text |
 
 Your configurations live in `~/nixos`. Set `GENNIX_HOME` to use another
-folder, for example to experiment.
+folder, for example to experiment. Set `GENNIX_CHANNELS` to use a mirror of
+channels.nixos.org (for releases, updates and the catalogues).
 
 ### Glossary
 

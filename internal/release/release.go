@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -71,4 +72,18 @@ func Local(nixpkgs string) string {
 		}
 	}
 	return ""
+}
+
+var serial = regexp.MustCompile(`^nixos-(\d+\.\d+)(?:pre)?[.]?(\d+)\.`)
+
+// Newer: release a is a later build than b of the same NixOS version
+// (nixos-26.11.1344… after nixos-26.11.937…); false when they cannot be compared.
+func Newer(a, b string) bool {
+	ma, mb := serial.FindStringSubmatch(a), serial.FindStringSubmatch(b)
+	if ma == nil || mb == nil || ma[1] != mb[1] {
+		return false
+	}
+	na, _ := strconv.Atoi(ma[2])
+	nb, _ := strconv.Atoi(mb[2])
+	return na > nb
 }

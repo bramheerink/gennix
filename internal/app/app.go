@@ -217,7 +217,7 @@ func (a *App) deprecated(ctx context.Context, name string) (optindex.Deprecated,
 // Refresh re-downloads both catalogues.
 func (a *App) Refresh(ctx context.Context) (string, error) {
 	// the catalogues of the release the configuration builds with, when known
-	base := "https://channels.nixos.org/" + a.Channel
+	base := release.ChannelBase + "/" + a.Channel
 	if local := a.LocalRelease(ctx); local != "" {
 		base = release.URL(local)
 	}

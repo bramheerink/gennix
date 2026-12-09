@@ -315,7 +315,7 @@ func (a *App) PrepareUpgrade(ctx context.Context, major bool) (*Upgrade, error) 
 var fetchRelease = release.Fetch
 
 // ChannelURLBase: root's channel follows channels.nixos.org/<channel>.
-var ChannelURLBase = "https://channels.nixos.org"
+var ChannelURLBase = release.ChannelBase
 
 func readTrim(p string) string {
 	b, _ := os.ReadFile(p)

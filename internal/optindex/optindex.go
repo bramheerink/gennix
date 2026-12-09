@@ -99,7 +99,7 @@ func Ensure(ctx context.Context, channel string) (*Index, error) {
 
 // Update downloads the current option catalogue (refresh).
 func Update(ctx context.Context, channel string) (*Index, error) {
-	return UpdateFrom(ctx, channel, "https://channels.nixos.org/"+channel)
+	return UpdateFrom(ctx, channel, release.ChannelBase+"/"+channel)
 }
 
 // UpdateFrom downloads the catalogue published at base (a channel, or one

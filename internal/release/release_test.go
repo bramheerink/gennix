@@ -62,3 +62,20 @@ func TestLocalFromVersionFiles(t *testing.T) {
 		t.Errorf("unstable: %q", got)
 	}
 }
+
+func TestNewer(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"nixos-26.11.1344.c8885d2a398f", "nixos-26.11.937.dd3cfcafd316", true},
+		{"nixos-26.11.937.dd3cfcafd316", "nixos-26.11.1344.c8885d2a398f", false},
+		{"nixos-26.11.937.dd3cfcafd316", "nixos-26.11.937.dd3cfcafd316", false},
+		{"nixos-27.05.12.abcdef123456", "nixos-26.11.1344.c8885d2a398f", false},
+		{"nixos-27.05pre912.abcdef12", "nixos-27.05pre900.abcdef12", true},
+	} {
+		if got := Newer(c.a, c.b); got != c.want {
+			t.Errorf("Newer(%s, %s) = %v", c.a, c.b, got)
+		}
+	}
+}

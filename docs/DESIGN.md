@@ -1025,3 +1025,22 @@ Also since the review: `tests/e2e.nix` runs the CLI test offline in a fresh
 NixOS VM, which found that gennix could not change anything without internet
 (the option catalogue is now read from the NixOS code itself when it cannot
 be downloaded), and CI runs the unit and VM tests on every push.
+
+## Status: the whole flow as a VM test (2026-12-09)
+
+`tests/workflow.nix` repeats the hardware run in CI: a VM whose /etc/nixos
+describes itself (`tests/workflow-machine.nix`), so what gennix builds boots
+in it. It runs `new`, a package and a setting, `apply` declined and kept, a
+reboot, `rollback`, `update` refused while another system runs, `update` to a
+newer release served by a stand-in for channels.nixos.org (the same NixOS code
+with another version; `GENNIX_CHANNELS` points gennix at it), kept, root's
+channel moved along, a reboot, and `status`. About four minutes.
+
+Building inside the VM needs no network: it carries the build inputs of
+NixOS's glue (etc, units, initrd, system-path and the outputs it links,
+NixOS's own tools), about 1.4 GB, instead of every package's (60 GB).
+
+Found by it and fixed: `status --fresh` reused the remembered answer about
+the newest release (up to six hours old); the channel step after an update
+could get an hour-old download from Nix's cache (it now downloads fresh), and
+then reported an older channel as having "moved on".
