@@ -1,7 +1,9 @@
 package optindex
 
 import (
+	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -21,6 +23,10 @@ func TestChoices(t *testing.T) {
 		{Option{Name: "console.keyMap", Type: "string or path"}, "us"},
 	} {
 		choices, _, ok := tc.o.Choices()
+		if !ok && strings.Contains(tc.o.Name, "xkb") && !hasData("/nix/store/*-xkeyboard-config-*/share/X11/xkb/rules/base.lst") || !ok && tc.o.Name == "console.keyMap" && !hasData("/nix/store/*-kbd-*/share/keymaps") {
+			t.Logf("%s: no keyboard data in this Nix store (not NixOS?), skipped", tc.o.Name)
+			continue
+		}
 		if !ok {
 			t.Errorf("%s: no choices", tc.o.Name)
 			continue
@@ -80,4 +86,11 @@ func TestStem(t *testing.T) {
 			t.Errorf("%s: %q, want %q", w, got, want)
 		}
 	}
+}
+
+// hasData: the Nix store has a package matching pattern (on NixOS the
+// keyboard data always is; elsewhere only after nix-shell fetched it).
+func hasData(pattern string) bool {
+	m, _ := filepath.Glob(pattern)
+	return len(m) > 0
 }

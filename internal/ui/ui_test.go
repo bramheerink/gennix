@@ -595,7 +595,11 @@ func TestPicker(t *testing.T) {
 	if c, ok := mm.optCh["time.timeZone"]; !ok || c.Value != "Asia/Bangkok" || mm.view == vPick {
 		t.Fatalf("enter must set Asia/Bangkok and close the picker: %+v, view %v", c, mm.view)
 	}
-	// a list: us stays, th is added
+	// a list: us stays, th is added (the layouts come from xkeyboard-config
+	// in the Nix store, always there on NixOS)
+	if _, _, ok := ox.Opts[1].Choices(); !ok {
+		t.Skip("no keyboard layouts in this Nix store (not NixOS?)")
+	}
 	mm.startEdit(ox.Opts[1])
 	m = mm
 	for _, k := range []string{"t", "h"} {
