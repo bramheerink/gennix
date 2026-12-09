@@ -22,4 +22,8 @@ nix-build                        # build (runs the tests)
 
 - User manual: [docs/MANUAL.md](docs/MANUAL.md)
 - Design and status: [docs/DESIGN.md](docs/DESIGN.md)
-- Deploy safety test (VM): `nix-build tests/deploy.nix`
+- Tests: `nix-build` (unit), `tests/cli-e2e.sh` (CLI), and NixOS VM tests
+  `nix-build tests/e2e.nix` (offline, fresh machine), `tests/deploy.nix`
+  (deploy safety net), `tests/chaos.nix`; CI runs them on every push to
+  main, the chaos test only when started by hand
+  (`.github/workflows/ci.yml`)

@@ -112,7 +112,13 @@ func (a *App) Options(ctx context.Context) (*optindex.Index, error) {
 	if a.opts == nil {
 		ix, err := optindex.Ensure(ctx, a.Channel)
 		if err != nil {
-			return nil, fmt.Errorf("option catalogue: %w", err)
+			// offline, or a release without a published catalogue: read the
+			// options from the NixOS code the configuration builds with
+			local, lerr := optindex.FromNixpkgs(ctx, a.Channel, a.nixosCode(ctx))
+			if lerr != nil {
+				return nil, fmt.Errorf("option catalogue: %w (and without it: %v)", err, lerr)
+			}
+			ix = local
 		}
 		a.opts = ix
 	}
@@ -187,7 +193,7 @@ func (a *App) deprecated(ctx context.Context, name string) (optindex.Deprecated,
 		// not the channel; cached per code, so lists of two versions never mix
 		np, key := a.Nixpkgs, a.Channel
 		if np == "" && a.SystemConfig != "" && a.Target(ctx).Kind == "flake" {
-			np, _ = evalString(ctx, a.Target(ctx), "{ sys }: toString sys.pkgs.path")
+			np = a.nixosCode(ctx)
 		}
 		if np != "" {
 			sum := sha256.Sum256([]byte(np))
@@ -262,11 +268,13 @@ func (c Change) String() string {
 
 // Check validates a change against the catalogues, without touching any file.
 func (a *App) Check(ctx context.Context, c Change) error {
+	// without the catalogue (offline, never downloaded) NixOS still checks
+	// that the package exists when the change is verified
+	var ix *pkgindex.Index
 	if len(c.AddPkgs) > 0 {
-		ix, err := a.Index(ctx)
-		if err != nil {
-			return err
-		}
+		ix, _ = a.Index(ctx)
+	}
+	if ix != nil {
 		for _, n := range c.AddPkgs {
 			if _, ok := ix.Lookup(n); !ok {
 				if s := a.hints(ctx).SuggestPackage(n); len(s) > 0 {

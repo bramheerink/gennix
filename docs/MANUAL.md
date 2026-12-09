@@ -619,7 +619,10 @@ interfaces, WireGuard tunnels and websites.
 the package and option catalogues in `~/.cache/gennix`, built once in the
 background. The catalogues follow the NixOS release your channel is on:
 after an update or upgrade gennix fetches that release's catalogues by
-itself (and without internet keeps working with what it has). The top bar
+itself (and without internet keeps working with what it has). On a first
+run without internet, gennix reads the options from the NixOS code itself
+(a few seconds); package search then waits for a connection, but adding a
+package still works, since NixOS checks that it exists. The top bar
 shows *⬆ NixOS update available* when a newer version is out (see
 [6.7](#67-keep-nixos-up-to-date-and-move-to-a-new-release)).
 

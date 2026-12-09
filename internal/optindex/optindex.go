@@ -128,19 +128,7 @@ func UpdateFrom(ctx context.Context, channel, base string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	data, err := json.Marshal(opts)
-	if err != nil {
-		return nil, err
-	}
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid()) // per process: two gennix may download at once
-	if err := writeSynced(tmp, data); err != nil {
-		os.Remove(tmp)
-		return nil, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := save(path, opts); err != nil {
 		return nil, err
 	}
 	release.Record(path, release.Find(resp.Request.URL.String()))
@@ -182,7 +170,12 @@ func parse(r io.Reader) ([]Option, error) {
 		}
 		decl := ""
 		if len(o.Decls) > 0 {
-			decl = strings.TrimPrefix(o.Decls[0], "nixos/modules/")
+			decl = o.Decls[0]
+			// …/nixos/modules/x.nix in a store path (a catalogue built locally)
+			if i := strings.LastIndex(decl, "/nixos/modules/"); i >= 0 {
+				decl = decl[i+1:]
+			}
+			decl = strings.TrimPrefix(decl, "nixos/modules/")
 		}
 		opts = append(opts, Option{
 			Name: name, Type: o.Type, Desc: cleanDoc(o.Description),

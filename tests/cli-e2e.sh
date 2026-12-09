@@ -110,6 +110,13 @@ touch $c/notes.txt
 expect "discard leaves new files alone and says so" 0 "notes.txt" -- bash -c "echo yes | '$G' -c shared discard"
 rm $c/notes.txt
 
+echo "== packages (also without network: NixOS is the check)"
+expect "a package is added and verified" 0 "verified" -- "$G" -c shared pkg add hello
+check "… into the file" "grep -q hello $c/configuration.nix"
+expect "a package that does not exist is refused" 1 "no package|not in the package|hellox|does not exist" -- "$G" -c shared pkg add hellox
+check "… and leaves nothing behind" "! grep -q hellox $c/configuration.nix && [ -z \"\$(git -C $GENNIX_HOME status --porcelain)\" ]"
+expect "a package is removed" 0 "verified" -- "$G" -c shared pkg rm hello
+
 echo "== versions"
 expect "undo goes back one version" 0 "Undone" -- "$G" -c shared undo
 first=$(git -C $GENNIX_HOME rev-list --max-parents=0 HEAD | cut -c1-8)

@@ -37,6 +37,26 @@ func (a *App) nixpkgsPath(ctx context.Context) string {
 	return strings.TrimSpace(string(out))
 }
 
+// nixosCode is the NixOS code (a nixpkgs folder) the configuration builds
+// with: a flake's own nixpkgs, else <nixpkgs> as the configuration sees it.
+func (a *App) nixosCode(ctx context.Context) string {
+	if a.Nixpkgs != "" {
+		return a.Nixpkgs
+	}
+	if a.SystemConfig != "" && a.Target(ctx).Kind == "flake" {
+		np, _ := evalString(ctx, a.Target(ctx), "{ sys }: toString sys.pkgs.path")
+		return np
+	}
+	if a.SystemConfig != "" {
+		return a.nixpkgsPath(ctx)
+	}
+	out, err := exec.CommandContext(ctx, "nix-instantiate", "--find-file", "nixpkgs").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // SyncCatalogues makes the package and option catalogues match the release
 // the configuration builds with, downloading that release's catalogues
 // when they differ. Without internet (or for a flake) it changes nothing and
