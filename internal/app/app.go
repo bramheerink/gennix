@@ -576,8 +576,11 @@ func (a *App) Apply(ctx context.Context, changes []Change) (string, error) {
 	if len(summaries) > 1 {
 		msg = fmt.Sprintf("%d changes: %s", len(summaries), strings.Join(summaries, "; "))
 	}
+	// every change that is kept is a version: one that cannot be recorded is
+	// put back, so the files never differ from their history unnoticed
 	if err := workspace.Commit(a.Dir(), msg); err != nil {
-		fmt.Fprintf(&b, "WARNING: recording the version failed: %v\n", err)
+		restore(orig)
+		return "", fmt.Errorf("%v, so nothing was changed", err)
 	}
 	fmt.Fprintf(&b, "✓ verified in %.1fs (%s)\n  Try it: gennix vm   ·   deploy: gennix apply\n", took.Seconds(), filepath.Base(drv))
 	for _, w := range res.Warnings {

@@ -8,6 +8,8 @@ from the command line, a colorful TUI, or through an AI agent (MCP).
   as a version, so you can always undo it.
 - Deploying builds the system first, checks that you cannot lock yourself out,
   activates it on trial, and switches back automatically unless you keep it.
+  Switching back restores the system, not data that programs changed in the
+  meantime ([what is and isn't promised](docs/MANUAL.md#1-what-gennix-is)).
 - Explains any configuration, yours or someone else's, in plain language, and
   can adopt it for your machine.
 

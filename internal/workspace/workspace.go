@@ -120,15 +120,29 @@ func Commit(dir, msg string) error {
 	return commit(dir, msg)
 }
 
-func commit(dir, msg string) error {
+// commit records a version. When that fails nothing stays staged, so the
+// caller can put the files back and the next version holds only what it says.
+func commit(dir, msg string) (err error) {
 	r, _, prefix, err := open(dir)
 	if err != nil {
-		return err
+		return fmt.Errorf("recording the version failed: %w", err)
 	}
 	wt, err := r.Worktree()
 	if err != nil {
-		return err
+		return fmt.Errorf("recording the version failed: %w", err)
 	}
+	// (a reset would need to move the branch, which may be what failed)
+	before, err := r.Storer.Index()
+	if err != nil {
+		return fmt.Errorf("recording the version failed: %w", err)
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		r.Storer.SetIndex(before)
+		err = fmt.Errorf("recording the version failed: %w", err)
+	}()
 	st, err := wt.Status()
 	if err != nil {
 		return err

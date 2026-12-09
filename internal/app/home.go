@@ -285,7 +285,8 @@ func (a *App) HomeInit(ctx context.Context, userName string) (string, error) {
 		return "", fmt.Errorf("with Home Manager the configuration does not evaluate, so nothing was changed:\n%v", e)
 	}
 	if err := workspace.Commit(a.Dir(), "Set up Home Manager ("+branch+") for "+userName); err != nil {
-		return "", err
+		rollback()
+		return "", fmt.Errorf("%v, so nothing was changed", err)
 	}
 
 	var b strings.Builder

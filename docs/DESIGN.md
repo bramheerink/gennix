@@ -13,9 +13,13 @@ from the CLI, a TUI, or let an agent drive it over MCP.
 
 Principles, in priority order:
 
-1. **You cannot wreck your system with it.** gennix may refuse a change. It must
-   never leave a machine unbootable or locked out, and it must never deploy
-   something other than what it tested.
+1. **Every step can be checked and undone.** gennix may refuse a change. It
+   deploys only the system it built and checked, on trial first, with the
+   previous system kept in the boot menu; it refuses what it can tell would
+   lock you out or not boot on this machine; every change it keeps is a
+   version. The limits are stated, not hidden: going back restores the system,
+   not the data programs changed while it ran, and checks cannot prove that
+   every program works on every machine.
 2. **Nix is the referee.** gennix does not reimplement Nix semantics. It asks the
    evaluator, and treats its own understanding as a convenience layer for the UI.
 3. **Safe by default, powerful behind "Advanced".** Settings that can stop a

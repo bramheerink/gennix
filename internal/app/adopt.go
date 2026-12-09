@@ -133,7 +133,8 @@ func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host s
 		}
 	}
 	if err := workspace.Commit(a.Dir(), "Make it fit this machine: hardware, host name, stateVersion, user"); err != nil {
-		notes = append(notes, "recording the version failed: "+err.Error())
+		// the copy is adopted, but its adjustments are not a version yet
+		return "", fmt.Errorf("configuration %s was adopted, but adjusting it is incomplete: %v.\nThe adjustments are in the files but not in its history: check and record them with gennix -c %s save, or throw them away with gennix -c %s discard", name, err, name, name)
 	}
 
 	// 5. does it work here?

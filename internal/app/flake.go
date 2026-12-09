@@ -281,7 +281,8 @@ func (a *App) FlakeInit(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("the flake does not evaluate completely, so nothing was changed:\n%v", e)
 	}
 	if err := workspace.Commit(a.Dir(), "Convert to a flake (nixpkgs pinned to "+rev[:12]+")"); err != nil {
-		return "", err
+		rollback()
+		return "", fmt.Errorf("%v, so nothing was changed", err)
 	}
 
 	var b strings.Builder
@@ -333,7 +334,12 @@ func (a *App) FlakeUpdate(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("with the updated inputs the configuration does not evaluate, so the update was undone:\n%v", e)
 	}
 	if err := workspace.Commit(a.Dir(), "Update flake inputs"); err != nil {
-		return "", err
+		if old == nil {
+			os.Remove(lockPath)
+		} else {
+			nixedit.WriteFile(lockPath, old)
+		}
+		return "", fmt.Errorf("%v, so the update was undone", err)
 	}
 	return strings.TrimSpace(string(out)) + "\n✓ updated and verified. Try it with gennix vm, deploy with gennix apply.\n", nil
 }

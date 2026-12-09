@@ -41,7 +41,15 @@ and then deploy it. You can also let an AI agent do the building for you.
   seconds. If you don't confirm it, or if gennix or your session crashes, the
   machine switches back to the old system by itself.
 - **You can always go back.** Every change is saved as a version you can
-  undo, and every deploy leaves the previous system in the boot menu.
+  undo, and every deploy leaves the previous system in the boot menu. A
+  change that cannot be saved as a version is undone, not kept unsaved.
+
+**What it does not promise.** Going back restores the system's programs,
+settings and services, not your data: what a new version of a program did to
+its data stays done (see [Key ideas](#3-key-ideas-in-plain-words)). The
+checks find what NixOS and this machine can tell in advance; they cannot
+prove that every program works on your hardware. That is what the trial and
+the boot menu are for.
 
 ## 2. Install and first run
 
