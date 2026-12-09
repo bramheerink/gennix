@@ -200,7 +200,7 @@ func (m *Model) mineKey(key string) (tea.Cmd, bool) {
 			m.rebuild()
 			return nil, true
 		case eRegion:
-			m.startEdit(m.langOption())
+			m.openRegion("")
 			return nil, true
 		case eAddIn:
 			m.open(vSearch, e.cat, nil)

@@ -94,3 +94,30 @@ func hasData(pattern string) bool {
 	m, _ := filepath.Glob(pattern)
 	return len(m) > 0
 }
+
+func TestBestLocale(t *testing.T) {
+	euro := func(money string) func(LocaleFormat) bool {
+		return func(f LocaleFormat) bool { return f.Currency == "EUR" && f.Money == money }
+	}
+	for _, tc := range []struct {
+		must   func(LocaleFormat) bool
+		prefer string
+		want   string
+	}{
+		{func(f LocaleFormat) bool { return f.Currency == "EUR" }, "en", "en_IE.UTF-8"},
+		{func(f LocaleFormat) bool { return f.Currency == "EUR" }, "nl", "nl_NL.UTF-8"},
+	} {
+		if f, ok := Best(tc.must, tc.prefer, ""); !ok || f.Locale != tc.want {
+			t.Errorf("prefer %s: got %s, want %s", tc.prefer, f.Locale, tc.want)
+		}
+	}
+	if f, _ := Best(euro("1.234,50 €"), "en", ""); !strings.EqualFold(f.Lang(), f.CountryCode()) {
+		t.Errorf("a country's main language first (not an_ES): got %s", f.Locale)
+	}
+	no := false
+	f, ok := BestTime(func(f LocaleFormat) bool { return !f.Era },
+		TimeWish{Clock: "24", Order: "DMY", WeekStart: "Sunday", Lang: "th", Era: &no}, "en", "th_TH.UTF-8")
+	if !ok || f.Era || f.Clock != "24" || f.Order != "DMY" {
+		t.Errorf("no Buddhist years, keep 24-hour and day-month-year: got %+v", f)
+	}
+}

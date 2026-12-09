@@ -163,6 +163,11 @@ func (m *Model) choose(c optindex.Choice) {
 		m.rebuildKeep()
 		return
 	}
+	if rc, ok := c.Value.(regionChoice); ok {
+		m.applyRegionChoice(rc)
+		m.back()
+		return
+	}
 	if c.Value == nil {
 		m.unset(o)
 		m.back()
@@ -225,6 +230,10 @@ func (m *Model) picked(c optindex.Choice) bool {
 	if p, ok := c.Value.(regionProfile); ok {
 		return m.regionIs(p)
 	}
+	if rc, ok := c.Value.(regionChoice); ok {
+		_, v := m.outcome(rc.key, m.localeVals(nil))
+		return v == rc.val
+	}
 	for _, p := range m.pickCurrent() {
 		if p == valueText(c.Value) {
 			return true
@@ -233,17 +242,9 @@ func (m *Model) picked(c optindex.Choice) bool {
 	return false
 }
 
-// buildPickTop: before the full list, ready-made combinations (language and
-// regional formats) and the values most people choose. Those stay in the
+// buildPickTop: before the full list, the values most people choose. Those stay in the
 // full list too, so nothing seems to be missing there.
 func (m *Model) buildPickTop(list []optindex.Choice) {
-	if isLocaleOption(m.pickOpt.Name) {
-		m.entries = append(m.entries, entry{kind: eHead, chap: "Language and formats together"})
-		for _, r := range regionProfiles {
-			m.entries = append(m.entries, entry{kind: eChoice, opt: m.pickOpt,
-				choice: optindex.Choice{Value: r.P, Label: r.Label, Note: r.P.Note}})
-		}
-	}
 	byValue := map[string]optindex.Choice{}
 	for _, c := range list {
 		byValue[valueText(c.Value)] = c
@@ -254,12 +255,10 @@ func (m *Model) buildPickTop(list []optindex.Choice) {
 			common = append(common, entry{kind: eChoice, choice: c, opt: m.pickOpt})
 		}
 	}
-	if len(common) == 0 && !isLocaleOption(m.pickOpt.Name) {
+	if len(common) == 0 {
 		return
 	}
-	if len(common) > 0 {
-		m.entries = append(m.entries, entry{kind: eHead, chap: "Often chosen"})
-		m.entries = append(m.entries, common...)
-	}
+	m.entries = append(m.entries, entry{kind: eHead, chap: "Often chosen"})
+	m.entries = append(m.entries, common...)
 	m.entries = append(m.entries, entry{kind: eHead, chap: "All values"})
 }

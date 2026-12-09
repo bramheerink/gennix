@@ -699,137 +699,6 @@ func TestIcons(t *testing.T) {
 	}
 }
 
-// TestRegionProfiles: the locale picker starts with ready-made combinations
-// and the often chosen values (which stay in the full list); a profile sets
-// the language and all regional formats together.
-func TestRegionProfiles(t *testing.T) {
-	open := func(t *testing.T, cfg string) Model {
-		dir := t.TempDir()
-		t.Setenv("GENNIX_HOME", dir)
-		cfgDir := filepath.Join(dir, "test")
-		os.MkdirAll(cfgDir, 0o755)
-		os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte(cfg), 0o644)
-		a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
-		m0, _ := New(a, configs.Open())
-		ox := optindex.FromOptions("test", []optindex.Option{{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`, Desc: "Locale."},
-			{Name: "i18n.extraLocaleSettings", Type: "attribute set of string", Default: "{ }", Desc: "Formats."}})
-		_, ix := testIndexes()
-		var m tea.Model = m0
-		m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
-		m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
-		mm := m.(Model)
-		mm.startEdit(optindex.Option{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`})
-		if mm.view != vPick {
-			t.Fatalf("no picker")
-		}
-		return mm
-	}
-	pick := func(t *testing.T, mm Model, label string) Model {
-		t.Helper()
-		for i, e := range mm.entries {
-			if e.kind == eChoice && e.choice.Label == label {
-				mm.cursor = i
-				var m2 tea.Model = mm
-				m2, _ = m2.Update(key("enter"))
-				return m2.(Model)
-			}
-		}
-		t.Fatalf("%q not offered", label)
-		return mm
-	}
-	thai := "{ ... }: {\n  i18n.defaultLocale = \"en_US.UTF-8\";\n  i18n.extraLocaleSettings = {\n"
-	for _, k := range lcKeys {
-		thai += "    " + k + " = \"th_TH.UTF-8\";\n"
-	}
-	thai += "  };\n}\n"
-
-	t.Run("layout", func(t *testing.T) {
-		mm := open(t, thai)
-		if mm.entries[0].kind != eHead || mm.entries[mm.cursor].kind == eHead {
-			t.Fatalf("must start with a heading, cursor on a value: %+v", mm.entries[:2])
-		}
-		n := 0
-		for _, e := range mm.entries {
-			if e.kind == eChoice && e.choice.Label == "en_US.UTF-8" {
-				n++
-			}
-		}
-		if n != 2 {
-			t.Fatalf("en_US.UTF-8 must be among the often chosen and in the full list, found %d times", n)
-		}
-		if !mm.regionIs(regionProfiles[6].P) || mm.regionIs(regionProfiles[0].P) {
-			t.Fatal("the Thai-formats profile must be marked as current")
-		}
-	})
-	t.Run("same everywhere removes the block", func(t *testing.T) {
-		mm := pick(t, open(t, thai), "English (US) everywhere")
-		if c := mm.optCh[optFormats]; !c.Unset {
-			t.Fatalf("formats must go: %+v", mm.optCh)
-		}
-		if _, ok := mm.optCh[optLang]; ok {
-			t.Fatal("the language did not change")
-		}
-	})
-	t.Run("other formats change the block", func(t *testing.T) {
-		mm := pick(t, open(t, thai), "English (US), European formats")
-		for _, k := range lcKeys {
-			if c := mm.optCh[optFormats+"."+k]; c.Value != "en_IE.UTF-8" {
-				t.Fatalf("%s: %+v", k, c)
-			}
-		}
-		if !mm.regionIs(regionProfiles[1].P) {
-			t.Fatal("the chosen profile must be marked")
-		}
-	})
-	t.Run("no block yet: one new block", func(t *testing.T) {
-		mm := pick(t, open(t, "{ ... }: {\n  networking.hostName = \"x\";\n}\n"), "English (US), Dutch formats")
-		all, ok := mm.optCh[optFormats].Value.(map[string]any)
-		if !ok || len(all) != 9 || all["LC_TIME"] != "nl_NL.UTF-8" {
-			t.Fatalf("formats: %+v", mm.optCh[optFormats])
-		}
-		if c := mm.optCh[optLang]; c.Value != "en_US.UTF-8" {
-			t.Fatalf("language: %+v", c)
-		}
-	})
-}
-
-// TestRegionRow: the Language chapter starts with a row for language and
-// formats together, which opens the combinations.
-func TestRegionRow(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("GENNIX_HOME", dir)
-	cfgDir := filepath.Join(dir, "test")
-	os.MkdirAll(cfgDir, 0o755)
-	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n  time.timeZone = \"Asia/Bangkok\";\n}\n"), 0o644)
-	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
-	m0, _ := New(a, configs.Open())
-	ox := optindex.FromOptions("test", []optindex.Option{
-		{Name: "time.timeZone", Type: "null or string", Default: "null", Desc: "Time zone."},
-		{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`, Desc: "Locale."}})
-	_, ix := testIndexes()
-	var m tea.Model = m0
-	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
-	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
-	mm := m.(Model)
-	mm.openChap[regionChap] = true
-	mm.rebuild()
-	for i, e := range mm.entries {
-		if e.kind == eRegion {
-			mm.cursor = i
-			if !strings.Contains(mm.View(), "English (US) everywhere") {
-				t.Fatalf("the row must say which combination applies:\n%s", mm.View())
-			}
-			var m2 tea.Model = mm
-			m2, _ = m2.Update(key("enter"))
-			if p := m2.(Model); p.view != vPick || p.entries[1].choice.Label != "English (US) everywhere" {
-				t.Fatalf("enter must open the combinations")
-			}
-			return
-		}
-	}
-	t.Fatal("no language-and-formats row in the chapter")
-}
-
 // TestStoreSetupHint: a package that NixOS can also set up (programs.X.enable)
 // says so in the Store.
 func TestStoreSetupHint(t *testing.T) {
@@ -1346,4 +1215,200 @@ func TestInstalledByModule(t *testing.T) {
 	if !slices.Contains(mm.moduleInstalled(), "firefox") {
 		t.Errorf("the store must list firefox as installed: %v", mm.moduleInstalled())
 	}
+}
+
+// regionModel opens the region screen on a configuration, the way a user
+// gets there: editing any locale setting.
+func regionModel(t *testing.T, cfg string) Model {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte(cfg), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`, Desc: "Locale."},
+		{Name: "i18n.extraLocaleSettings", Type: "attribute set of string", Default: "{ }", Desc: "Formats."},
+		{Name: "time.timeZone", Type: "null or string", Default: "null", Desc: "Time zone."}})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.startEdit(optindex.Option{Name: "i18n.extraLocaleSettings.LC_MONETARY", Type: "string"})
+	if mm.view != vRegion {
+		t.Fatalf("editing a locale setting must open the region screen, view %v", mm.view)
+	}
+	if e, _ := mm.selected(); e.short != "money" {
+		t.Fatalf("the cursor must be on the row of that setting, is on %q", e.short)
+	}
+	return mm
+}
+
+// regionChoose opens a row of the region screen and chooses the first value
+// for which ok holds.
+func regionChoose(t *testing.T, mm Model, row string, ok func(optindex.Choice) bool) Model {
+	t.Helper()
+	for i, e := range mm.entries {
+		if e.kind == eAspect && e.short == row {
+			mm.cursor = i
+		}
+	}
+	var m tea.Model = mm
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if mm.view != vPick {
+		t.Fatalf("%s: no picker", row)
+	}
+	for i, e := range mm.entries {
+		if e.kind == eChoice && ok(e.choice) {
+			mm.cursor = i
+			if !strings.Contains(mm.View(), "With this choice") {
+				t.Fatalf("%s: the preview of everything a choice changes is missing:\n%s", row, mm.View())
+			}
+			m, _ = tea.Model(mm).Update(key("enter"))
+			if mm = m.(Model); mm.view != vRegion {
+				t.Fatalf("%s: choosing must return to the region screen", row)
+			}
+			return mm
+		}
+	}
+	t.Fatalf("%s: no such choice among %d", row, len(mm.entries))
+	return mm
+}
+
+func label(s string) func(optindex.Choice) bool {
+	return func(c optindex.Choice) bool { return c.Label == s }
+}
+
+const thaiFormats = "{ ... }: {\n  i18n.defaultLocale = \"en_US.UTF-8\";\n  i18n.extraLocaleSettings = {\n" +
+	"    LC_ADDRESS = \"th_TH.UTF-8\";\n    LC_IDENTIFICATION = \"th_TH.UTF-8\";\n    LC_MEASUREMENT = \"th_TH.UTF-8\";\n" +
+	"    LC_MONETARY = \"th_TH.UTF-8\";\n    LC_NAME = \"th_TH.UTF-8\";\n    LC_NUMERIC = \"th_TH.UTF-8\";\n" +
+	"    LC_PAPER = \"th_TH.UTF-8\";\n    LC_TELEPHONE = \"th_TH.UTF-8\";\n    LC_TIME = \"th_TH.UTF-8\";\n  };\n}\n"
+
+// TestRegionScreen: outcomes instead of locale names; a choice writes the
+// one setting it belongs to and keeps the rest.
+func TestRegionScreen(t *testing.T) {
+	t.Run("shows what you see", func(t *testing.T) {
+		v := regionModel(t, thaiFormats).View()
+		for _, want := range []string{"another era", "2569", "baht", "24-hour", "English · en_US.UTF-8"} {
+			if !strings.Contains(v, want) {
+				t.Fatalf("missing %q:\n%s", want, v)
+			}
+		}
+	})
+	t.Run("years as 2026 changes LC_TIME only, and keeps the clock and dates", func(t *testing.T) {
+		mm := regionChoose(t, regionModel(t, thaiFormats), "era", label("2026 (the common era)"))
+		c, ok := mm.optCh[optFormats+".LC_TIME"]
+		if !ok || len(mm.optCh) != 1 {
+			t.Fatalf("one change, to LC_TIME: %+v", mm.optCh)
+		}
+		f, _ := optindex.LocaleFormatOf(c.Value.(string))
+		if f.Era || f.Clock != "24" || f.Order != "DMY" {
+			t.Fatalf("LC_TIME %s: era %v, clock %s, order %s", f.Locale, f.Era, f.Clock, f.Order)
+		}
+		if strings.Contains(mm.View(), "another era ·") {
+			t.Fatalf("the screen still shows the Buddhist year:\n%s", mm.View())
+		}
+	})
+	t.Run("euro on a plain configuration: one new block, English formatting", func(t *testing.T) {
+		mm := regionChoose(t, regionModel(t, "{ ... }: {\n  networking.hostName = \"x\";\n}\n"), "money",
+			func(c optindex.Choice) bool { return strings.Contains(c.Label, "euro") })
+		all, ok := mm.optCh[optFormats].Value.(map[string]any)
+		if !ok || len(all) != 1 || all["LC_MONETARY"] != "en_IE.UTF-8" {
+			t.Fatalf("formats: %+v", mm.optCh)
+		}
+		// a second choice goes into the same new block
+		mm = regionChoose(t, mm, "clock", label("24-hour · 14:05:00"))
+		all = mm.optCh[optFormats].Value.(map[string]any)
+		f, _ := optindex.LocaleFormatOf(all["LC_TIME"].(string))
+		if len(all) != 2 || f.Clock != "24" || f.Lang() != "en" {
+			t.Fatalf("formats: %+v", all)
+		}
+	})
+	t.Run("choosing what is there changes nothing", func(t *testing.T) {
+		mm := regionChoose(t, regionModel(t, thaiFormats), "paper", label("A4"))
+		if len(mm.optCh) != 0 {
+			t.Fatalf("changes: %+v", mm.optCh)
+		}
+	})
+}
+
+// TestRegionProfiles: the ready-made combinations set the language and all
+// regional formats together.
+func TestRegionProfiles(t *testing.T) {
+	presets := func(t *testing.T, cfg, name string) Model {
+		return regionChoose(t, regionModel(t, cfg), "presets", label(name))
+	}
+	t.Run("marks the current one", func(t *testing.T) {
+		mm := regionModel(t, thaiFormats)
+		if !mm.regionIs(regionProfiles[6].P) || mm.regionIs(regionProfiles[0].P) {
+			t.Fatal("the Thai-formats profile must be marked as current")
+		}
+	})
+	t.Run("same everywhere removes the block", func(t *testing.T) {
+		mm := presets(t, thaiFormats, "English (US) everywhere")
+		if c := mm.optCh[optFormats]; !c.Unset {
+			t.Fatalf("formats must go: %+v", mm.optCh)
+		}
+		if _, ok := mm.optCh[optLang]; ok {
+			t.Fatal("the language did not change")
+		}
+	})
+	t.Run("other formats change the block", func(t *testing.T) {
+		mm := presets(t, thaiFormats, "English (US), European formats")
+		for _, k := range lcKeys {
+			if c := mm.optCh[optFormats+"."+k]; c.Value != "en_IE.UTF-8" {
+				t.Fatalf("%s: %+v", k, c)
+			}
+		}
+		if !mm.regionIs(regionProfiles[1].P) {
+			t.Fatal("the chosen profile must be marked")
+		}
+	})
+	t.Run("no block yet: one new block", func(t *testing.T) {
+		mm := presets(t, "{ ... }: {\n  networking.hostName = \"x\";\n}\n", "English (US), Dutch formats")
+		all, ok := mm.optCh[optFormats].Value.(map[string]any)
+		if !ok || len(all) != 9 || all["LC_TIME"] != "nl_NL.UTF-8" {
+			t.Fatalf("formats: %+v", mm.optCh[optFormats])
+		}
+	})
+}
+
+// TestRegionRow: the Language chapter starts with a row for language and
+// formats together, which opens the region screen.
+func TestRegionRow(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n  networking.hostName = \"x\";\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "time.timeZone", Type: "null or string", Default: "null", Desc: "Time zone."},
+		{Name: "i18n.defaultLocale", Type: "string", Default: `"en_US.UTF-8"`, Desc: "Locale."}})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.openChap[regionChap] = true
+	mm.rebuild()
+	for i, e := range mm.entries {
+		if e.kind == eRegion {
+			mm.cursor = i
+			if !strings.Contains(mm.View(), "English (US) everywhere") {
+				t.Fatalf("the row must say which combination applies:\n%s", mm.View())
+			}
+			var m2 tea.Model = mm
+			m2, _ = m2.Update(key("enter"))
+			if p := m2.(Model); p.view != vRegion {
+				t.Fatalf("enter must open the region screen")
+			}
+			return
+		}
+	}
+	t.Fatal("no language-and-formats row in the chapter")
 }

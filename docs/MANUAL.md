@@ -594,6 +594,22 @@ Type to filter, `enter` to choose; for settings that hold several values
 (groups, keyboard layouts) `enter` adds or removes. On the command line,
 `gennix option choices <option>` lists them, and a typo gets a "did you mean".
 
+**Language and region.** NixOS has ten locale settings (`i18n.defaultLocale`
+and nine `LC_*` in `i18n.extraLocaleSettings`), and their names do not say
+what they change. In the TUI every one of them, and the row *Language and
+formats*, opens one screen that shows what you see instead: language, time
+zone, clock (24-hour or AM/PM), date order, years (2026, or the Thai Buddhist
+era's 2569), first day of the week, day and month names, numbers, money,
+paper, units, and addresses and phone numbers. Choose an outcome (euro, a
+24-hour clock, years as 2026) and gennix finds the locale that gives it and
+writes it to the one setting it belongs to. `LC_TIME` decides five of those
+rows together; gennix keeps the others where a locale allows it, and before
+you choose, the screen shows everything a choice changes. Ready-made
+combinations (English with European formats, …) are at the bottom. The
+examples are glibc's own, for every locale, also ones the machine has not
+built (`tools/localeexamples`). Formats take effect at the next login; on
+GNOME, *Settings › Region & Language* can override them per user.
+
 **In the TUI the software view is a store** (`p`). At the top, *Desktop essentials* lists
 programs NixOS sets up for you (Steam, Firefox, Docker, VPNs, …) and *Home
 server* what people run at home (Jellyfin, Immich, Nextcloud, Home

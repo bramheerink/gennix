@@ -114,7 +114,7 @@ func enumValue(lit string) any {
 // Lists shipped with gennix, for values the running system does not hold in
 // full (refreshed by the maintainer with tools/catalog).
 //
-//go:embed choices/*.txt
+//go:embed choices/*.txt choices/*.tsv
 var shipped embed.FS
 
 // storeGlob finds a file in the Nix store; the newest match wins.

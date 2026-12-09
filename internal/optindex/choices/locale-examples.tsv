@@ -1,0 +1,330 @@
+# made by tools/localeexamples from glibc 2.44; example: Saturday 7 March 2026, 14:05; 1234567.89; 1234.50
+# locale	date	time	day, month	clock	order	era	week starts	number	decimal	thousands	money	currency	paper	units	country	language	phone	title
+aa_DJ.UTF-8	07.03.2026	2:05:00 carra	Sabti, Ciggilta Kudo	12	DMY		Saturday	1234567.89	.	none	Fdj1 234.50	DJF	A4	metric	Yabuuti	Qafar	+253	Toobokoyta
+aa_ER	07/03/2026	2:05:00 carra	Sabti, Ciggilta Kudo	12	DMY		Monday	1234567.89	.	none	Nfk 1,234	ERN	A4	metric	Eretria	Qafar	+291	Toobokoyta
+aa_ET	07/03/2026	2:05:00 carra	Sabti, Ciggilta Kudo	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	Otobbia	Qafar	+251	Toobokoyta
+af_ZA.UTF-8	07/03/2026	14:05:00	Saterdag, Maart	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	Suid-Afrika	Afrikaans	+27	mnr
+agr_PE	07/03/26	14:05:00	Bataetin, Uyaitin	24	DMY		Sunday	1.234.567,89	,	.	S/ 1,234.50	PEN	A4	metric	Perú	Awajún	+51	
+ak_GH	2026/03/07	02:05:00 EW	Memeneda, Ebɔw-Ɔbenem	12	YMD		Monday	1,234,567.89	.	,	1,234.50 GH₵	GHS	A4	metric	Gaana	Akan	+233	
+am_ET	07/03/2026	2:05:00 ከሰዓት	ቅዳሜ, ማርች	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	ኢትዮጵያ	አማርኛ	+251	አቶ
+an_ES.UTF-8	07/03/2026	14:05:00	sabado, marzo	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Espanya	aragonés	+34	
+anp_IN	7/3/26	02:05:00 अपराह्न +07	शनिवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	अंगिका	+91	श्री
+ar_AE.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت , مارس	12	DMY		Saturday	1,234,567.89	.	,	د.إ. 1,234.500	AED	A4	metric	الإمارات العربية المتحدة	العربية	+971	Mr.
+ar_BH.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	د.ب. 1,234.500	BHD	A4	metric	البحرين	العربية	+973	Mr.
+ar_DZ.UTF-8	07 مارس, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	د.ج. 1,234.500	DZD	A4	metric	الجزائر	العربية	+213	Mr.
+ar_EG.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	ج.م. 1,234.500	EGP	A4	metric	مصر	العربية	+20	Mr.
+ar_IN	7/3/26	02:05:00 م +07	السبت, مارس	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	الهند	العربية	+91	Mr.
+ar_IQ.UTF-8	07 آذار, 2026	+07 02:05:00 م	السبت, آذار	12	DMY		Saturday	1,234,567.89	.	,	د.ع. 1,234.500	IQD	A4	metric	العراق	العربية	+964	Mr.
+ar_JO.UTF-8	07 آذار, 2026	+07 02:05:00 م	السبت, آذار	12	DMY		Saturday	1,234,567.89	.	,	د.أ. 1,234.500	JOD	A4	metric	الأردن	العربية	+962	Mr.
+ar_KW.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	د.ك. 1,234.500	KWD	A4	metric	الكويت	العربية	+965	Mr.
+ar_LB.UTF-8	07 آذار, 2026	+07 02:05:00 م	السبت, آذار	12	DMY		Monday	1,234,567.89	.	,	ل.ل. 1,234.500	LBP	A4	metric	لبنان	العربية	+961	Mr.
+ar_LY.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	د.ل. 1,234.500	LYD	A4	metric	ليبيا	العربية	+218	Mr.
+ar_MA.UTF-8	07 مارس, 2026	+07 14:05:00	السبت, مارس	24	DMY		Saturday	1,234,567.89	.	,	د.م. 1,234.500	MAD	A4	metric	المغرب	العربية	+212	Mr.
+ar_OM.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	ر.ع. 1,234.500	OMR	A4	metric	عُمان	العربية	+968	Mr.
+ar_QA.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	ر.ق. 1,234.500	QAR	A4	metric	قطر	العربية	+974	Mr.
+ar_SA.UTF-8	السبت 7 مارس 2026	14:05:00	السبت, مارس	24	DMY		Sunday	1234567.89	.	none	1234.50 ر.س	SAR	A4	metric	المملكة العربية السعودية	العربية	+966	
+ar_SD.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Saturday	1,234,567.89	.	,	ج.س. 1,234.500	SDG	A4	metric	السودان	العربية	+249	Mr.
+ar_SS	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Monday	1,234,567.89	.	,	£ 1,234.500	SSP	A4	metric	جنوب السودان	العربية	+211	Mr.
+ar_SY.UTF-8	07 آذار, 2026	+07 02:05:00 م	السبت, آذار	12	DMY		Saturday	1,234,567.89	.	,	ل.س. 1,234.500	SYP	A4	metric	سوريا	العربية	+963	Mr.
+ar_TN.UTF-8	07 مارس, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Sunday	1,234,567.89	.	,	د.ت. 1,234.500	TND	A4	metric	تونس	العربية	+216	Mr.
+ar_YE.UTF-8	07 مار, 2026	+07 02:05:00 م	السبت, مارس	12	DMY		Sunday	1,234,567.89	.	,	ر.ي. 1,234.500	YER	A4	metric	اليمن	العربية	+967	Mr.
+ayc_PE	07/03/26	14:05:00	sawäru, marsu	24	DMY		Sunday	1.234.567,89	,	.	S/ 1,234.50	PEN	A4	metric	Piruw	Aymar aru	+51	
+az_AZ	07.03.2026	14:05:00	şənbə, mart	24	DMY		Monday	1.234.567,89	,	.	1 234.50 ₼	AZN	A4	metric	Azərbaycan	azərbaycan	+994	
+az_IR	۲۶/۰۳/۰۷	۱۴:۰۵:۰۰	شنبه, مارس	24			Saturday	1,234,567.89	.	,	1٬234 ریال	IRR	A4	metric	ایران	تۆرکجه	+98	آغا
+as_IN	7-03-2026	02.05.00 অপৰাহ্ন	শনিবাৰ, মাৰ্চ	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	ভাৰত	অসমীয়া	+91	শ্ৰী
+ast_ES.UTF-8	07/03/26	14:05:00	sábadu, de marzu	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	España	asturianu	+34	
+be_BY.UTF-8	07.03.2026	14:05:00	Субота, сакавіка	24	DMY		Monday	1.234.567,89	,	.	1 234.50 руб	BYR	A4	metric	Беларусь	беларуская	+375	
+be_BY@latin	07.03.2026	14:05:00	Subota, sakavika	24	DMY		Monday	1.234.567,89	,	.	1 234.50 Rub	BYR	A4	metric	Biełaruś	biełaruskaja	+375	
+bem_ZM	03/07/2026	14:05:00	Pachibelushi, Machi	24	MDY		Monday	1,234,567.89	.	,	K1,234.50	ZMW	A4	metric	Zambia	Ichibemba	+260	Ba
+ber_DZ	07.03.2026	14:05:00	altıncı gün, mart	24	DMY		Saturday	1,234,567.89	.	,	د.ج. 1,234.500	DZD	A4	metric	Lezzayer	Tamaziɣt	+213	Mr.
+ber_MA	07.03.2026	14:05:00	altıncı gün, mart	24	DMY		Saturday	1,234,567.89	.	,	ⴷ.ⵎ. 1,234.500	MAD	A4	metric	ⵜⴰⴳⵍⴷⵉⵜ ⵏ ⵍⵎⵖⵔⵉⴱ	ⵜⴰⵎⴰⵣⵉⵖⵜ	+212	Mr.
+bg_BG.UTF-8	7.03.2026	14:05:00	събота, март	24	DMY		Monday	1234567,89	,	none	1 234,50 €	EUR	A4	metric	България	български	+359	г-дин
+bhb_IN.UTF-8	7/3/26	02:05:00 PM +07	Saturday, March	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	भीली	+91	Mr.
+bho_IN	7/3/26	02:05:00 अपराह्न +07	शनिवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	भोजपुरी	+91	श्री
+bho_NP	7/3/26	02:05:00 अपराह्न +07	शनिवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	रू 1,234.50	NPR	A4	metric	नेपाल	भोजपुरी	+977	श्री
+bi_VU	Sarere 07 Maj 2026	02:05:00 PM +07	Sarere, Maj	12	DMY		Sunday	1,234,567.89	.	,	VT1,234.50	VUV	A4	metric	Vanuatu	Bislama	+678	Mr.
+bn_BD	7/3/26	02:05:00 অপরাহ্ণ +07	শনিবার, মার্চ	12	DMY		Friday	12,34,567.89	.	,	৳ 1,234.50	BDT	A4	metric	বাংলাদেশ	বাংলা	+880	জনাব
+bn_IN	7/3/26	02:05:00 অপরাহ্ণ +07	শনিবার, মার্চ	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	ভারত	বাংলা	+91	শ্রী
+bo_CN	སྤྱི་ལོ26ཟླ03ཚེས07	ཆུ་ཚོད14སྐར་མ05སྐར་ཆ00	གཟའ་སྤེན་པ་, ཟླ་བ་གསུམ་པ་	24	YMD		Monday	1,234,567.89	.	,	￥1,234.50	CNY	A4	metric	རྒྱ་ནག	བོད་སྐད་	+86	
+bo_IN	སྤྱི་ལོ26ཟླ03ཚེས07	ཆུ་ཚོད14སྐར་མ05སྐར་ཆ00	གཟའ་སྤེན་པ་, ཟླ་བ་གསུམ་པ་	24	YMD		Monday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	རྒྱ་གར་	བོད་སྐད་	+91	
+br_FR.UTF-8	07.03.2026	14:05:00	sadorn, Meurzh	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Frañs	brezhoneg	+33	
+brx_IN	3/7/26	02:05:00 बेलासे. +07	सुनिबार, मार्स	12	MDY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	बड़ो	+91	Mr.
+bs_BA.UTF-8	07.03.2026	14:05:00	Subota, Mart	24	DMY		Monday	1234567,89	,	none	KM 1 234,50	BAM	A4	metric	Bosna i Hercegovina	bosanski	+387	
+byn_ER	07/03/2026	2:05:00 ፋዱስ ደምቢ	ሰንበር ሽጓዅ, ክብላ	12	DMY		Monday	1234567.89	.	none	Nfk 1,234	ERN	A4	metric	ኤርትራ	ብሊን	+291	ኣቶ
+C.UTF-8	03/07/26	14:05:00	Saturday, March	24	MDY		Sunday	1234567.89	.	none			A4	metric				
+ca_AD.UTF-8	7/3/26	14:05:00	dissabte, de març	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Andorra	català	+376	
+ca_ES.UTF-8	7/3/26	14:05:00	dissabte, de març	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Espanya	català	+34	
+ca_ES@valencia	7/3/26	14:05:00	dissabte, de març	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Espanya	català	+34	
+ca_FR.UTF-8	7/3/26	14:05:00	dissabte, de març	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	França	català	+33	
+ca_IT.UTF-8	7/3/26	14:05:00	dissabte, de març	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Itàlia	català	+39	
+ce_RU	2026.07.03	14:05:00	Шот де, Март	24	YDM		Monday	1 234 567,89	,		1 234.50 ₽	RUB	A4	metric	Росси	нохчийн	+7	
+chr_US	03/07/2026	02:05:00 ᏒᎯᏱᎢᏗᏢ	ᎤᎾᏙᏓᏈᏕᎾ, ᎠᏅᏱ	12	MDY		Sunday	1,234,567.89	.	,	$1,234.50	USD	Letter	US	ᏌᏊ ᎢᏳᎾᎵᏍᏔᏅ ᏍᎦᏚᎩ	ᏣᎳᎩ	+1	Mr.
+ckb_IQ	شەممە 07 ئاز 2026	+07 02:05:00 دن	شەممە, ئازار	12	DMY		Saturday	1,234,567.89	.	,	+د.ع 1,234.500	IQD	A4	metric	عێراق	کوردیی ناوەندی	+964	كاك
+cmn_TW	2026年03月07號	14點05分00秒	星期六, 三月	24	YMD		Sunday	123,4567.89	.	,	NT$1234.50	TWD	A4	metric	中華民國	漢語官話	+886	先生
+crh_RU	07.03.2026	14:05:00	джумаэртеси, март	24	DMY		Monday	1 234 567,89	,		1 234,50 ₽	RUB	A4	metric	Русие Федерациясы	къырымтатар тили	+7	
+crh_UA	07.03.2026	14:05:00	Cumaertesi, Mart	24	DMY		Monday	1.234.567,89	,	.	1 234.50 ₴	UAH	A4	metric		qırımtatar tili	+380	
+cs_CZ.UTF-8	7.3.2026	14:05:00	sobota, března	24	DMY		Monday	1 234 567,89	,		1 234,50 Kč	CZK	A4	metric	Česká republika	čeština	+420	Pan
+csb_PL	2026-03-07	14:05:00	sobòta, strëmiannika	24	YMD		Monday	1 234 567,89	,		1 234,50 zł	PLN	A4	metric	Pòlskô	kaszëbsczi jãzëk	+48	
+cv_RU	07.03.2026	14:05:00	шӑматкун, пуш	24	DMY		Monday	1 234 567,89	,		1 234,50 ₽	RUB	A4	metric		чӑваш	+7	
+cy_GB.UTF-8	07.03.26	14:05:00	Sadwrn, Mawrth	24	DMY		Monday	1,234,567.89	.	,	£1,234.50	GBP	A4	metric	Y Deyrnas Unedig	Cymraeg	+44	Mr.
+da_DK.UTF-8	07-03-2026	14:05:00	lørdag, marts	24	DMY		Monday	1.234.567,89	,	.	kr. 1.234,50	DKK	A4	metric	Danmark	dansk	+45	
+de_AT.UTF-8	2026-03-07	14:05:00	Samstag, März	24	YMD		Monday	1.234.567,89	,	.	€ 1 234,50	EUR	A4	metric	Österreich	Deutsch	+43	Herr
+de_BE.UTF-8	2026-03-07	14:05:00	Samstag, März	24	YMD		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Belgien	Deutsch	+32	
+de_CH.UTF-8	07.03.2026	14:05:00	Samstag, März	24	DMY		Monday	1’234’567.89	.	’	CHF 1’234.50	CHF	A4	metric	Schweiz	Deutsch	+41	Herr
+de_DE.UTF-8	07.03.2026	14:05:00	Samstag, März	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Deutschland	Deutsch	+49	Herr
+de_IT.UTF-8	07.03.2026	14:05:00	Samstag, März	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Italien	Deutsch	+39	Herr
+de_LI.UTF-8	07.03.2026	14:05:00	Samstag, März	24	DMY		Monday	1’234’567.89	.	’	CHF 1’234.50	CHF	A4	metric	Liechtenstein	Deutsch	+423	Herr
+de_LU.UTF-8	2026-03-07	14:05:00	Samstag, März	24	YMD		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Luxemburg	Deutsch	+352	
+doi_IN	7/3/26	02:05:00 सबेर +07	श्नीचरबार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	डोगरी	+91	Mr.
+dsb_DE	07.03.2026	14:05:00	Sobota, měrca	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Nimska	dolnoserbšćina	+49	kněz
+dv_MV	07/03/2026	14:05:00	ހޮނިހިރު, މާރޗް	24	DMY		Friday	1,234,567.89	.	,	ރ. 1,234.50	MVR	A4	metric	ދިވެހިރާއްޖެ	ދިވެހި	+960	
+dz_BT	སྤྱི་ལོ26ཟླ03ཚེས07	ཆུ་ཚོད14སྐར་མ05སྐར་ཆ00	གཟའ་ཉི་མ་, ཟླ་བ་གསུམ་པ་	24	YMD		Sunday	12,34,567.89	.	,	Nu. 1,234.500	BTN	A4	metric	འབྲུག	རྫོང་ཁ	+975	ཕོ
+el_GR.UTF-8	07/03/2026	14:05:00	Σάββατο, Μαρτίου	24	DMY		Monday	1234567,89	,	.	1.234,50€	EUR	A4	metric	Ελλάδα	Ελληνικά	+30	
+el_CY.UTF-8	07/03/2026	02:05:00 μμ	Σάββατο, Μαρτίου	12	DMY		Monday	1234567,89	,	.	1.234,50€	EUR	A4	metric	Κύπρος	Ελληνικά	+357	
+en_AG	07/03/26	14:05:00	Saturday, March	24	DMY		Sunday	1,234,567.89	.	,	$1,234.50	XCD	A4	metric	Antigua & Barbuda	English	+1	Mr.
+en_AU.UTF-8	07/03/26	14:05:00	Saturday, March	24	DMY		Monday	1,234,567.89	.	,	$1,234.50	AUD	A4	metric	Australia	English	+61	
+en_BW.UTF-8	07/03/2026	14:05:00	Saturday, March	24	DMY		Sunday	1,234,567.89	.	,	P1,234.50	BWP	A4	metric	Botswana	English	+267	
+en_CA.UTF-8	2026-03-07	02:05:00 PM	Saturday, March	12	YMD		Sunday	1,234,567.89	.	,	$1,234.50	CAD	Letter	metric	Canada	English	+1	
+en_DK.UTF-8	2026-03-07	14:05:00	Saturday, March	24	YMD		Monday	1.234.567,89	,	.	kr.1.234,50	DKK	A4	metric	Denmark	English	+45	
+en_GB.UTF-8	07/03/26	14:05:00	Saturday, March	24	DMY		Monday	1,234,567.89	.	,	£1,234.50	GBP	A4	metric	United Kingdom	English	+44	Mr.
+en_HK.UTF-8	Saturday, March 07, 2026	02:05:00 PM +07	Saturday, March	12	MDY		Sunday	1,234,567.89	.	,	HK$1,234.50	HKD	A4	metric	Hong Kong SAR China	English	+852	Mr.
+en_IE.UTF-8	07/03/26	14:05:00	Saturday, March	24	DMY		Monday	1,234,567.89	.	,	€1,234.50	EUR	A4	metric	Ireland	English	+353	
+en_IL	07/03/26	14:05:00	Saturday, March	24	DMY		Sunday	1,234,567.89	.	,	₪ 1,234.50	ILS	A4	metric	Israel	English	+972	Mr.
+en_IN	07/03/26	02:05:00 PM +07	Saturday, March	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	India	English	+91	Mr.
+en_NG	07/03/2026	14:05:00	Saturday, March	24	DMY		Monday	1,234,567.89	.	,	₦1,234.50	NGN	A4	metric	Nigeria	English	+234	
+en_NZ.UTF-8	07/03/26	14:05:00	Saturday, March	24	DMY		Monday	1,234,567.89	.	,	$1,234.50	NZD	A4	metric	New Zealand	English	+64	
+en_PH.UTF-8	Saturday, 07 March, 2026	02:05:00 PM +07	Saturday, March	12	DMY		Sunday	1,234,567.89	.	,	₱1,234.50	PHP	Letter	metric	Philippines	English	+63	Mr.
+en_SC.UTF-8	07/03/26	14:05:00	Saturday, March	24	DMY		Monday	1,234,567.89	.	,	SR1,234.50	SCR	A4	metric	Seychelles	English	+248	Mr.
+en_SE.UTF-8	2026-03-07	14:05:00	Saturday, March	24	YMD		Monday	1 234 567,89	,		1 234,50 kr	SEK	A4	metric	Sverige	English	+46	
+en_SG.UTF-8	07/03/2026	14:05:00	Saturday, March	24	DMY		Sunday	1,234,567.89	.	,	$1,234.50	SGD	A4	metric	Singapore	English	+65	Mr.
+en_US.UTF-8	03/07/2026	02:05:00 PM	Saturday, March	12	MDY		Sunday	1,234,567.89	.	,	$1,234.50	USD	Letter	US	United States	English	+1	Mr.
+en_ZA.UTF-8	07/03/2026	14:05:00	Saturday, March	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	South Africa	English	+27	Mr
+en_ZM	07/03/26	14:05:00	Saturday, March	24	DMY		Monday	1,234,567.89	.	,	K1,234.50	ZMW	A4	metric	Zambia	English	+260	Mr.
+en_ZW.UTF-8	07/03/2026	14:05:00	Saturday, March	24	DMY		Sunday	1,234,567.89	.	,	$1,234.50	USD	A4	metric	Zimbabwe	English	+263	
+eo	2026-03-07	14:05:00	sabato, Marto	24	YMD		Monday	1234567,89	,	none	¤ 1 234,50	XDR	A4	metric		esperanto		s-ro
+es_AR.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1.234.567,89	,	.	$ 1.234,50	ARS	A4	metric	Argentina	español	+54	
+es_BO.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Monday	1.234.567,89	,	.	Bs 1.234,50	BOB	Letter	metric	Bolivia	español	+591	
+es_CL.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Monday	1.234.567,89	,	.	$ 1.234,50	CLP	Letter	metric	Chile	español	+56	
+es_CO.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1.234.567,89	,	.	$ 1.234,50	COP	Letter	metric	Colombia	español	+57	
+es_CR.UTF-8	07/03/2026	14:05:00	sábado, marzo	24	DMY		Monday	1 234 567,89	,		₡ 1 234,50	CRC	Letter	metric	Costa Rica	español	+506	Sr.
+es_CU	07/03/26	14:05:00	sábado, marzo	24	DMY		Monday	1234567,89	,	.	1.234,50 $	CUP	A4	metric	Cuba	español	+53	
+es_DO.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	RD$ 1,234.50	DOP	A4	metric	República Dominicana	español	+1	
+es_EC.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Monday	1.234.567,89	,	.	$ 1.234,50	USD	A4	metric	Ecuador	español	+593	
+es_ES.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	España	español	+34	
+es_GT.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	Q 1,234.50	GTQ	Letter	metric	Guatemala	español	+502	
+es_HN.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	L 1,234.50	HNL	A4	metric	Honduras	español	+504	
+es_MX.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1 234 567.89	.		$ 1,234.50	MXN	Letter	metric	México	español	+52	
+es_NI.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	C$ 1,234.50	NIO	Letter	metric	Nicaragua	español	+505	
+es_PA.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	B/. 1,234.50	PAB	Letter	metric	Panamá	español	+507	
+es_PE.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1.234.567,89	,	.	S/ 1,234.50	PEN	A4	metric	Perú	español	+51	
+es_PR.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	$ 1,234.50	USD	Letter	metric	Puerto Rico	español	+1	
+es_PY.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1.234.567,89	,	.	Gs. 1.234,50	PYG	A4	metric	Paraguay	español	+595	
+es_SV.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	$ 1,234.50	USD	Letter	metric	El Salvador	español	+503	
+es_US.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1,234,567.89	.	,	$1,234.50	USD	Letter	US	Estados Unidos	español	+1	
+es_UY.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Monday	1.234.567,89	,	.	$ 1.234,50	UYU	A4	metric	Uruguay	español	+598	
+es_VE.UTF-8	07/03/26	14:05:00	sábado, marzo	24	DMY		Sunday	1.234.567,89	,	.	Bs. 1.234,50	VEF	Letter	metric	Venezuela	español	+58	
+et_EE.UTF-8	07.03.2026	14:05:00	laupäev, märts	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Eesti	eesti	+372	
+eu_ES.UTF-8	lr., 2026.eko marren 07a	14:05:00	larunbata, martxoa	24	YMD		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Espainia	euskara	+34	
+fa_IR	۲۶/۰۳/۰۷	۱۴:۰۵:۰۰	شنبه, مارس	24			Saturday	1,234,567.89	.	,	1٬234 ریال	IRR	A4	metric	ایران	فارسی	+98	آقای
+ff_SN	07/03/2026	14:05	hoore-biir, mbooy	24	DMY		Monday	1.234.567,89	,	.	1,234.50 CFA	XOF	A4	metric	Senegaal	Pulaar	+221	ceerno
+fi_FI.UTF-8	07.03.2026	14.05.00	lauantai, maaliskuu	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Suomi	suomi	+358	
+fil_PH	03/07/26	02:05:00 N.H.	Sabado, Marso	12	MDY		Sunday	1,234,567.89	.	,	₱1,234.50	PHP	Letter	metric	Pilipinas	Filipino	+63	G.
+fo_FO.UTF-8	07/03-2026	14:05:00	leygardagur, mars	24	DMY		Monday	1.234.567,89	,	.	kr. 1.234,50	DKK	A4	metric	Føroyar	føroyskt	+298	
+fr_BE.UTF-8	07/03/26	14:05:00	samedi, mars	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Belgique	français	+32	
+fr_CA.UTF-8	2026-03-07	14:05:00	samedi, mars	24	YMD		Sunday	1 234 567,89	,		1 234,50 $	CAD	Letter	metric	Canada	français	+1	
+fr_CH.UTF-8	07. 03. 26	14:05:00	samedi, mars	24	DMY		Monday	1’234’567.89	.	’	CHF 1’234.50	CHF	A4	metric	Suisse	français	+41	
+fr_FR.UTF-8	07/03/2026	14:05:00	samedi, mars	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	France	français	+33	
+fr_LU.UTF-8	07.03.2026	14:05:00	samedi, mars	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Luxembourg	français	+352	
+fur_IT	07. 03. 26	14:05:00	Sabide, Març	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Italie	furlan	+39	
+fy_NL	07-03-26	14:05:00	Sneon, Maart	24	DMY		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Nederlân	West-Frysk	+31	heer
+fy_DE	07.03.2026	14:05:00	Sneon, Maart	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Dútslân	West-Frysk	+49	Herr
+ga_IE.UTF-8	07/03/26	14:05:00	Dé Sathairn, Márta	24	DMY		Monday	1,234,567.89	.	,	€1,234.50	EUR	A4	metric	Éire	Gaeilge	+353	
+gbm_IN	छनछर 07 मार्च 2026	02:05:00 +07	छनछर, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	गढ़वळि	+91	श्रीमान
+gd_GB.UTF-8	07/03/26	02:05:00 f	DiSathairne, dhen Mhàrt	12	DMY		Monday	1,234,567.89	.	,	£1,234.50	GBP	A4	metric	An Rìoghachd Aonaichte	Gàidhlig	+44	Mr.
+gez_ER	07/03/2026	2:05:00፡ምሴት	ቀዳሚት, መገበ	12	DMY		Monday	1234567.89	.	none	Nfk 1,234	ERN	A4	metric	ኤርትራ	ግዕዝ	+291	ኣቶ
+gez_ER@abegede	07/03/2026	2:05:00፡ምሴት	ቀዳሚት, መገበ	12	DMY		Monday	1234567.89	.	none	Nfk 1,234	ERN	A4	metric	ኤርትራ	ግዕዝ	+291	ኣቶ
+gez_ET	07/03/2026	2:05:00፡ምሴት	ቀዳሚት, ማርች	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	ኢትዮጵያ	ግዕዝ	+251	አቶ
+gez_ET@abegede	07/03/2026	2:05:00፡ምሴት	ቀዳሚት, ማርች	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	ኢትዮጵያ	ግዕዝ	+251	አቶ
+gl_ES.UTF-8	07/03/26	14:05:00	Sábado, Marzo	24	DMY		Monday	1234567,89	,	none	€ 1.234,50	EUR	A4	metric	España	galego	+34	
+gu_IN	7/3/26	02:05:00 સાંજે +07	શનિવાર, માર્ચ	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	ભારત	ગુજરાતી	+91	શ્રીમાન
+gv_GB.UTF-8	07/03/26	14:05:00	Jesarn, Mayrnt	24	DMY		Monday	1,234,567.89	.	,	£1,234.50	GBP	A4	metric	Rywvaneth Unys	Gaelg	+44	
+ha_NG	07/03/26	02:05:00 PM	Asabar, Maris	12	DMY		Monday	1,234,567.89	.	,	₦1,234.50	NGN	A4	metric	Najeriya	Hausa	+234	
+hak_TW	2026年03月07日	14點05分00秒	禮拜六, 三月	24	YMD		Sunday	123,4567.89	.	,	NT$1234.50	TWD	A4	metric	中華民國	客家話	+886	先生
+he_IL.UTF-8	07/03/26	14:05:00	שבת, מרץ	24	DMY		Sunday	1,234,567.89	.	,	₪ 1,234.50	ILS	A4	metric	ישראל	עברית	+972	
+hi_IN	7/3/26	02:05:00 अपराह्न +07	शनिवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	हिन्दी	+91	श्रीमान्
+hif_FJ	Shanivar 07 Mar 2026	02:05:00 Aparaahna +07	Shanivar, March	12	DMY		Sunday	1,234,567.89	.	,	FJ$ 1,234.50	FJD	A4	metric	Fiji	हिन्दी	+679	Shree
+hne_IN	7/3/26	02:05:00 मंझनियाँ +07	सनिवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	छत्तीसगढ़ी	+91	सिरीमान
+hr_HR.UTF-8	07.03.2026	14:05:00	subota, ožujka	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Hrvatska	hrvatski	+385	gosp.
+hrx_BR.UTF-8	07/03/2026	14:05:00	Samstach, Merz	24	DMY		Sunday	1.234.567,89	,	.	R$ 1.234,50	BRL	A4	metric	Brasilje	Hunsrickisch	+55	Herr
+hsb_DE.UTF-8	07.03.2026	14:05:00	Sobota, měrca	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Němska	hornjoserbšćina	+49	knjez
+ht_HT	07/03/2026	14:05:00	samdi, mas	24	DMY		Monday	1 234 567,89	,		1 234,50 g	HTG	A4	metric	Ayiti	Kreyòl ayisyen	+509	
+hu_HU.UTF-8	2026-03-07	14:05:00	szombat, március	24	YMD		Monday	1.234.567,89	,	.	1.234,50 Ft	HUF	A4	metric	Magyarország	magyar	+36	
+hy_AM	03/07/26	02:05:00	Շաբաթ, մարտի	12	MDY		Monday	1,234,567.89	.	,	֏1,234.50	AMD	A4	metric	Հայաստան	հայերեն	+374	պրն
+ia_FR	07.03.2026	14:05:00	sabbato, martio	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Francia	interlingua	+33	
+id_ID.UTF-8	07/03/26	14:05:00	Sabtu, Maret	24	DMY		Sunday	1.234.567,89	,	.	Rp1.234,50	IDR	A4	metric	Indonesia	Indonesia	+62	
+ig_NG	07/03/26	02:05:00 PM	satọde, Maachị	12	DMY		Monday	1,234,567.89	.	,	₦1,234.50	NGN	A4	metric	Naịjịrịa	Asụsụ Igbo	+234	
+ik_CA	07/03/26	02:05:00 PM	Maqinġuoiq, Paniqsiqsiivik	12	DMY		Sunday	1,234,567.89	.	,	$1,234.50	CAD	Letter	metric	Kanada	Iñupiatun	+1	
+is_IS.UTF-8	lau 7.mar 2026	14:05:00	laugardagur, mars	24	DMY		Monday	1.234.567,89	,	.	1.234 kr	ISK	A4	metric	Ísland	íslenska	+354	
+it_CH.UTF-8	07.03.2026	14:05:00	sabato, marzo	24	DMY		Monday	1’234’567.89	.	’	CHF 1’234.50	CHF	A4	metric	Svizzera	italiano	+41	
+it_IT.UTF-8	07/03/2026	14:05:00	sabato, marzo	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Italia	italiano	+39	
+iu_CA	03/07/26	02:05:00 PM	ᓯᕙᑖᕕᒃ, ᒪᔅᓯ	12	MDY		Sunday	1,234,567.89	.	,	$1,234.50	CAD	Letter	metric	ᑲᓇᑕ	ᐃᓄᒃᑎᑐᑦ	+1	
+ja_JP.UTF-8	2026年03月07日	14時05分00秒	土曜日, 3月	24	YMD		Sunday	1,234,567.89	.	,	￥1,234	JPY	A4	metric	日本	日本語	+81	Mr.
+ka_GE.UTF-8	03/07/2026	14:05:00	შაბათი, მარტი	24	MDY		Monday	1.234.567,89	,	.	₾1.234,50	GEL	A4	metric	საქართველო	ქართული	+995	
+kab_DZ	07/03/2026	14:05:00	Sed, Meɣres	24	DMY		Saturday	1234567,89	,	none	1234,50 DA	DZD	A4	metric	Lezzayer	Taqbaylit	+213	Mas
+kk_KZ.UTF-8	07.03.2026	14:05:00	Сенбі, Наурыз	24	DMY		Monday	1 234 567,89	,		1 234,50 ₸	KZT	A4	metric	Қазақстан	қазақ тілі	+7	
+kl_GL.UTF-8	mar 07 2026	14:05:00	arfininngorneq, marsip	24	MDY		Monday	1.234.567,89	,	.	kr. 1.234,50	DKK	A4	metric	Kalaallit Nunaat	kalaallisut	+299	
+km_KH	7 មីនា 2026	14:05:00	ថ្ងៃ​សៅរ៍, មីនា	24	DMY		Sunday	1,234,567.89	.	,	1,234.50៛	KHR	A4	metric	កម្ពុជា	ខ្មែរ	+855	
+kn_IN	7/3/26	02:05:00 ಅಪರಾಹ್ನ +07	ಶನಿವಾರ, ಮಾರ್ಚ್	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	ಭಾರತ	ಕನ್ನಡ	+91	Mr.
+ko_KR.UTF-8	2026년 03월 07일	14시 05분 00초	토요일, 3월	24	YMD		Sunday	1,234,567.89	.	,	₩1,234	KRW	A4	metric	대한민국	한국어	+82	
+kok_IN	7-3-26	02:05:00 म.नं. +07	शेनवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	कोंकणी	+91	श्री
+ks_IN	3/7/26	02:05:00 دوپھرپتھ +07	بٹوار, مارٕچ	12	MDY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	ہِندوستان	کٲشُر	+91	جناب
+ks_IN@devanagari	3/7/26	02:05:00 अपराह्न +07	बटुवार, मार्च	12	MDY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	कॉशुर	+91	श्री.
+ku_TR.UTF-8	07/03/2026	14:05:00	sept, Adar	24	DMY		Monday	1.234.567,89	,	.	1.234,50 ₺	TRY	A4	metric	Tirkiye	kurdî	+90	M.
+kv_RU	2026-03-07	14:05:00	Субӧта, рака т.	24	YMD		Monday	1 234 567,89	,		1 234.50 ₽	RUB	A4	metric		коми кыв	+7	
+kw_GB.UTF-8	07/03/26	14:05:00	De Sadorn, mis Meurth	24	DMY		Monday	1,234,567.89	.	,	£1,234.50	GBP	A4	metric	Rywvaneth Unys	kernewek	+44	
+ky_KG	07.03.2026	14:05:00	ишемби, март	24	DMY		Monday	1 234 567,89	,		1 234.50 сом	KGS	A4	metric	Кыргызстан	кыргызча	+996	
+lb_LU	07.03.2026	14:05:00	Samschdeg, Mäerz	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Lëtzebuerg	Lëtzebuergesch	+352	Här
+lg_UG.UTF-8	07/03/26	14:05:00	Lwamukaaga, Marisi	24	DMY		Monday	1,234,567.89	.	,	1,234.50USh	UGX	A4	metric	Yuganda	Luganda	+256	Mw
+li_BE	07.03.2026	14:05:00	zaoterdig, miert	24	DMY		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Bèlsj	Lèmbörgs	+32	heer
+li_NL	07.03.2026	14:05:00	zaoterdig, miert	24	DMY		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Nederland	Lèmbörgs	+31	heer
+lij_IT	07/03/2026	14:05:00	sabbo, marzo	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Italia	Lìgure	+39	
+ln_CD	07/03/2026	14:05:00	Mpɔ́sɔ, sánzá ya mísáto	24	DMY		Monday	1234567,89	,	none	1.234,50 FC	CDF	A4	metric	Repibiki demokratiki ya Kongó	lingála	+243	Tatá
+lo_LA	07/03/2569	14:05:00	ເສົາ, ມີນາ	24	DMY	era	Sunday	1,234,567.89	.	,	₭ 1,234.50	LAK	A4	metric	ລາວ	ລາວ	+856	ທ.
+lt_LT.UTF-8	2026-03-07	14:05:00	Šeštadienis, kovo	24	YMD		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Lietuva	lietuvių	+370	
+ltg_LV.UTF-8	2026.03.07.	14:05:00	sastdīne, marts	24	YMD		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Latvija	latgalīšu	+371	
+lv_LV.UTF-8	2026.03.07.	14:05:00	sestdiena, marts	24	YMD		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Latvija	latviešu	+371	
+lzh_TW	廿廿六年三月七日	十四時五分〇秒	週六, 三月	24			Sunday	123,4567.89	.	,	NT$1234.50	TWD	A4	metric	中華民國	漢語文言	+886	子
+mag_IN	7/3/26	02:05:00 अपराह्न +07	सनिचर, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	मगही	+91	श्री.
+mai_IN	7/3/26	02:05:00 अपराह्न +07	शनीदिन, अषाढ़	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	मैथिली	+91	श्रीमान्
+mai_NP	7/3/26	02:05:00 अपराह्न +07	शनीदिन, अषाढ़	12	DMY		Sunday	1,234,567.89	.	,	रू 1,234.50	NPR	A4	metric	नेपाल	मैथिली	+977	श्रीमान्
+mdf_RU	07.03.2026	14:05:00	Ёткши, март	24	DMY		Monday	1 234 567,89	,		1 234,50 ₽	RUB	A4	metric	Россия мастор	Мокшень кяль	+7	
+mfe_MU	07/03/26	14:05:00	samdi, mars	24	DMY		Sunday	1 234 567.89	.		₨ 1 234.50	MUR	A4	metric	Moris	kreol morisien	+230	Mr.
+mg_MG.UTF-8	07.03.2026	14:05:00	sabotsy, Martsa	24	DMY		Monday	1234567,89	,	none	1 234,50 Ar	MGA	A4	metric	Madagasikara	Malagasy	+261	
+mhr_RU	2026.03.07	14:05:00	Шуматкече, Ӱярня	24	YMD		Monday	1 234 567,89	,		1 234.50 ₽	RUB	A4	metric		марий йылме	+7	
+mi_NZ.UTF-8	07/03/26	14:05:00	Hātarei, Poutū-te-rangi	24	DMY		Monday	1,234,567.89	.	,	$1,234.50	NZD	A4	metric	Aotearoa	Māori	+64	
+miq_NI	07/03/26	14:05:00	satadi, kakamuk kati	24	DMY		Sunday	1,234,567.89	.	,	C$ 1,234.50	NIO	Letter	metric	Nicaragua	Mískitu	+505	
+mjw_IN	7/3/26	02:05:00 PM +07	Bhomti, There	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	Bhorot	Karbi	+91	
+mk_MK.UTF-8	07.03.2026	14:05:00	сабота, март	24	DMY		Monday	1 234 567,89	,		1 234,50 ден	MKD	A4	metric	Македонија	македонски	+389	г-дин
+ml_IN	7/3/26	02:05:00 വൈകു +07	ശനി, മാർച്ച്	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	ഇന്ത്യ	മലയാളം	+91	ശ്രീമാനു്
+mn_MN	2026.03.07	14:05:00	Бямба, Гуравдугаар сар	24	YMD		Monday	1.234.567,89	,	.	1 234.50 ₮	MNT	A4	metric	Монгол	монгол	+976	Ноён
+mni_IN	7/3/26	02:05:00 প.ম. +07	থাংজ, মার্চ	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	ভারত	মৈতৈলোন্	+91	শ্রী
+mnw_MM	၂၀၂၆ မာတ် ၀၇ သ္ၚိသဝ်	၀၂:၀၅:၀၀ တ္ၚဲစေၚ်	သ္ၚိသဝ်, မာတ်ချ်	12			Sunday	1,234,567.89	.	,	1,234.50K	MMK	A4	metric	ဗၟာ	မန်	+95	နာဲ
+mr_IN	7/3/26	02:05:00 म.नं. +07	शनिवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	मराठी	+91	Mr.
+ms_MY.UTF-8	Sabtu 07 Mac 2026	14:05:00 +07	Sabtu, Mac	24	DMY		Monday	1,234,567.89	.	,	RM1,234.50	MYR	A4	metric	Malaysia	Melayu	+60	Eecik
+mt_MT.UTF-8	is-Sibt, 07 ta Mar, 2026	14:05:00 +07	is-Sibt, Marzu	24	DMY		Sunday	1,234,567.89	.	,	€1,234.50	EUR	A4	metric	Malta	Malti	+356	Mr.
+my_MM	၂၀၂၆ မတ် ၀၇ စနေ	၀၂:၀၅:၀၀ ညနေ	စနေ, မတ်	12			Sunday	1,234,567.89	.	,	1,234.50K	MMK	A4	metric	မြန်မာ	မြန်မာ	+95	ဦး
+nan_TW	2026年03月07日	14點05分00秒	禮拜六, 三月	24	YMD		Sunday	123,4567.89	.	,	NT$1234.50	TWD	A4	metric	中華民國	閩南語	+886	先生
+nan_TW@latin	2026-03-07	02:05:00 ē-po͘	pài-la̍k, 3goe̍h	12			Sunday	1,234,567.89	.	,	NT$1,234.50	TWD	A4	metric	Tâi-oân	Bân-lâm-gú	+886	sian-siⁿ
+nb_NO.UTF-8	07. mars 2026	kl. 14.05 +0000	lørdag, mars	24	DMY		Monday	1 234 567,89	,		kr1 234,50	NOK	A4	metric	Norge	norsk bokmål	+47	
+nds_DE	07.03.2026	14:05:00	Sünnavend, März	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Düütschland	Neddersass’sch	+49	Herr
+nds_NL	07.03.2026	14:05:00	Sinnowend, Moaz	24	DMY		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Nedderlannen	Neddersass’sch	+31	heer
+ne_NP	26/3/7	14:05:00	शनिबार, मार्च	24	YMD		Sunday	1,234,567.89	.	,	रू 1,234.50	NPR	A4	metric	नेपाल	नेपाली	+977	श्रीमान्
+nhn_MX	07/03/26	14:05:00	chicuaceilhuitl, marzo	24	DMY		Sunday	1 234 567.89	.		$ 1,234.50	MXN	Letter	metric	Mexihco	Tlahco nāhuatlahtōlli	+52	
+niu_NU	07/03/26	14:05:00	Aho Faiumu, Masi	24	DMY		Monday	1,234,567.89	.	,	$1,234.50	NZD	A4	metric	Niuē	ko e vagahau Niuē	+683	
+niu_NZ	07/03/26	14:05:00	Aho Faiumu, Masi	24	DMY		Monday	1,234,567.89	.	,	$1,234.50	NZD	A4	metric		ko e vagahau Niuē	+64	
+nl_AW	07-03-26	14:05:00	zaterdag, maart	24	DMY		Monday	1.234.567,89	,	.	Afl. 1.234,50	AWG	A4	metric	Aruba	Nederlands	+297	heer
+nl_BE.UTF-8	07-03-26	14:05:00	zaterdag, maart	24	DMY		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	België	Nederlands	+32	heer
+nl_NL.UTF-8	07-03-26	14:05:00	zaterdag, maart	24	DMY		Monday	1.234.567,89	,	.	€ 1.234,50	EUR	A4	metric	Nederland	Nederlands	+31	heer
+nn_NO.UTF-8	07. mars 2026	kl. 14.05 +0000	laurdag, mars	24	DMY		Monday	1 234 567,89	,		kr 1 234,50	NOK	A4	metric	Noreg	nynorsk	+47	
+nr_ZA	07/03/2026	14:05:00	umGqibelo, uMatjhi	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	iSewula Afrika	isiNdebele	+27	
+nso_ZA	07/03/2026	14:05:00	Mokibelo, Matšhe	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	Afrika Borwa	Sesotho sa Leboa	+27	
+oc_FR.UTF-8	07/03/2026	14:05:00	dissabte, de març	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	França	occitan	+33	En
+om_ET	07/03/2026	2:05:00 WB	Sanbata, Bitooteessa	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	Itoophiyaa	Oromoo	+251	Ob
+om_KE.UTF-8	07/03/2026	2:05:00 WB	Sanbata, Bitooteessa	12	DMY		Sunday	1,234,567.89	.	,	Ksh1,234.50	KES	A4	metric	Keeniyaa	Oromoo	+254	Ob
+or_IN	୭-୩-୨୬	୨:୫:୦ PM	ଶନିବାର, ମାର୍ଚ୍ଚ	12			Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	ଭାରତ	ଓଡ଼ିଆ	+91	Mr.
+os_RU	07.03.2026	14:05:00	Сабат, мартъийы	24	DMY		Monday	1 234 567,89	,		1 234,50 ₽	RUB	A4	metric	Уӕрӕсе	ирон	+7	
+pa_IN	7/3/26	02:05:00 ਸ਼ਾਮ +07	ਸ਼ਨਿੱਚਰਵਾਰ, ਮਾਰਚ	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	ਭਾਰਤ	ਪੰਜਾਬੀ	+91	Mr.
+pa_PK	07/03/2026	14:05:00	هفته, مارچ	24	DMY		Sunday	1,234,567.89	.	,	Rs 1,234.50	PKR	A4	metric	پکستان	پنجابی	+92	
+pap_AW	07-03-26	14:05:00	Djasabra, Mart	24	DMY		Monday	1234567,89	,	none	ƒ 1 234,50	AWG	A4	metric	Aruba	Papiamento	+297	
+pap_CW	07-03-26	14:05:00	Djasabra, Mart	24	DMY		Monday	1234567,89	,	none	ƒ 1 234,50	ANG	A4	metric	Kòrsou	Papiamento	+599	
+pl_PL.UTF-8	07.03.2026	14:05:00	sobota, marca	24	DMY		Monday	1 234 567,89	,		1 234,50 zł	PLN	A4	metric	Polska	polski	+48	
+ps_AF	د 2026 د مارچ 7	14:05:00	شنبه, مارچ	24	YMD		Saturday	1٬234٬567٫89	٫	٬	1٬234 ؋	AFN	A4	metric	افغانستان	پښتو	+93	ښاغلې
+pt_BR.UTF-8	07/03/2026	14:05:00	sábado, março	24	DMY		Sunday	1.234.567,89	,	.	R$ 1.234,50	BRL	A4	metric	Brasil	português	+55	
+pt_PT.UTF-8	07/03/2026	14:05:00	sábado, março	24	DMY		Monday	1234567,89	,	none	1.234,50 €	EUR	A4	metric	Portugal	português	+351	
+quz_PE	07/03/26	02:05:00 PM	sawatu, marsu	12	DMY		Sunday	1.234.567,89	,	.	S/ 1,234.50	PEN	A4	metric		Qusqu runasimi	+51	
+raj_IN	7/3/26	02:05:00 अपराह्न +07	शनिवार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	राजस्थानी	+91	श्री
+rif_MA	07/03/26	14:05:00	Ssebt, Mares	24	DMY		Monday	1234567.89	.	none	dh1234.50	MAD	A4	metric	Lmerruk	Tarifit	+212	
+ro_RO.UTF-8	07.03.2026	14:05:00	sâmbătă, martie	24	DMY		Monday	1.234.567,89	,	.	Lei 1.234,50	RON	A4	metric	România	română	+40	Dl.
+ru_RU.UTF-8	07.03.2026	14:05:00	Суббота, марта	24	DMY		Monday	1 234 567,89	,		1 234,50 ₽	RUB	A4	metric	Россия	русский	+7	
+ru_UA.UTF-8	07.03.2026	14:05:00	Суббота, марта	24	DMY		Monday	1.234.567,89	,	.	1 234.50 ₴	UAH	A4	metric	Украина	русский	+380	
+rw_RW	07.03.2026	14:05:00	Kuwa gatandatu, Werurwe	24	DMY		Monday	1234567,89	,	none	1.234,50 FRw	RWF	A4	metric	U Rwanda	Kinyarwanda	+250	
+sa_IN	7-03-26	02:05:00 अपराह्न +07	शनिवासर:, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारतम्	संस्कृतम्	+91	श्री
+sah_RU	2026.03.07	14:05:00	субуота, кулун тутар	24	YMD		Monday	1 234 567,89	,		1 234,50 ₽	RUB	A4	metric	Арассыыйа	саха тыла	+7	
+sat_IN	7/3/26	02:05:00 PM +07	ञुहुममाँहाँ, मार्च	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	ᱥᱤᱧᱚᱛ	ᱥᱟᱱᱛᱟᱲᱤ	+91	मान
+sc_IT	07. 03. 26	14:05:00	Sàbadu, Martzu	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Itàlia	sardu	+39	
+scn_IT	07/03/2026	14:05:00	sàbbatu, marzu	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Italia	sicilianu	+39	
+sd_IN	7/3/26	02:05:00 PM +07	ڇنڇر, مارچ	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	انڊيا	سنڌي	+91	شري
+sd_IN@devanagari	7/3/26	02:05:00 म.नं. +07	छंछस, मार्चि	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	भारत	सिन्धी	+91	श्री.
+se_NO	2026-03-07	14:05:00	lávvardat, njukčamánnu	24	YMD		Monday	1.234.567,89	,	.	kr1.234,50	NOK	A4	metric	Norga	davvisámegiella	+47	
+sgs_LT	2026.03.07	14:05:00	sobata, kuova	24	YMD		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Lietova	Žemaitėškā	+370	
+shn_MM	႒႐႒႖ လိူၼ်သီႇ ႐႗ ဝၼ်းသဝ်	႑႔:႐႕:႐႐ ဝၢႆးဝၼ်း	ဝၼ်းသဝ်, လိူၼ်သီႇ	12			Sunday	1,234,567.89	.	,	1,234.50Ks	MMK	A4	metric	မၢၼ်ႈ	လိၵ်ႈတႆး	+95	
+shs_CA	07/03/26	02:05:00 PM	Stqmekstesq̓t, Pellsqépts	12	DMY		Sunday	1,234,567.89	.	,	$1,234.50	CAD	Letter	metric		Secwepemctsín	+1	
+si_LK	2026-03-07	14:05:00	සෙනසුරාදා, මාර්තු	24	YMD		Monday	1,234,567.89	.	,	රු 1,234.50	LKR	A4	metric	ශ්‍රී ලංකාව	සිංහල	+94	මයා
+sid_ET	07/03/2026	2:05:00 hawwaro	Qidaame, March	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	Itiyoophiya	Sidaamu Afo	+251	Kalaa
+sk_SK.UTF-8	07.03.2026	14:05:00	Sobota, marec	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Slovensko	slovenčina	+421	
+sl_SI.UTF-8	07. 03. 2026	14:05:00	sobota, marec	24	DMY		Monday	1234567,89	,	.	1.234,50 €	EUR	A4	metric	Slovenija	slovenščina	+386	
+sm_WS	07/03/2026	02:05:00	Aso To'ana'i, Mati	12	DMY		Sunday	1,234,567.89	.	,	WS$ 1,234.50	WST	A4	metric	Sāmoa	Gagana faʻa Sāmoa	+685	Mr.
+so_DJ.UTF-8	07.03.2026	2:05:00 galabnimo	Sabti, Bisha Saddexaad	12	DMY		Saturday	1234567.89	.	none	Fdj1 234.50	DJF	A4	metric	Jabuuti	Soomaali	+253	Md
+so_ET	07/03/2026	2:05:00 galabnimo	Sabti, Bisha Saddexaad	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	Itoobiya	Soomaali	+251	Md
+so_KE.UTF-8	07/03/2026	14:05:00	Sabti, Bisha Saddexaad	24	DMY		Sunday	1,234,567.89	.	,	Ksh1,234.50	KES	A4	metric	Kiiniya	Soomaali	+254	Md
+so_SO.UTF-8	07/03/2026	2:05:00 galabnimo	Sabti, Bisha Saddexaad	12	DMY		Monday	1,234,567.89	.	,	S1,234.50	SOS	A4	metric	Soomaaliya	Soomaali	+252	Md
+sq_AL.UTF-8	7.3.26	02:05:00.MD +07	e shtunë, mars	12	DMY		Monday	1.234.567,89	,	.	L1.234,500	ALL	A4	metric	Shqipëri	shqip	+355	Z.
+sq_MK	7.3.26	02:05:00.MD +07	e shtunë, mars	12	DMY		Monday	1.234.567,89	,	.	1 234,50 den	MKD	A4	metric	Maqedoni	shqip	+389	Z.
+sr_ME	07.03.2026.	14:05:00	субота, март	24	DMY		Monday	1234567,89	,	none	1.234,50 €	EUR	A4	metric	Црна Гора	српски	+382	г-дин
+sr_RS	07.03.2026.	14:05:00	субота, март	24	DMY		Monday	1234567,89	,	none	1.234,50 дин	RSD	A4	metric	Србија	српски	+381	г-дин
+sr_RS@latin	07.03.2026.	14:05:00	subota, mart	24	DMY		Monday	1234567,89	,	none	din 1.234	RSD	A4	metric	Srbija	srpski	+381	g-din
+ss_ZA	07/03/2026	14:05:00	uMgcibelo, iNdlovulenkhulu	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	iNingizimu Afrika	siSwati	+27	
+ssy_ER	07/03/2026	2:05:00 carra	Qunxa Sambat, Ciggilta Kudo	12	DMY		Monday	1234567.89	.	none	Nfk 1,234	ERN	A4	metric	Eretria	Saho	+291	Saqal
+st_ZA.UTF-8	07/03/2026	14:05:00	Moqebelo, Tlhakubele	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	Afrika Borwa	Sesotho	+27	
+su_ID	07/03/26	14:05:00	Saptu, Maret	24	DMY		Sunday	1.234.567,89	,	.	Rp1.234,50	IDR	A4	metric	Indonesia	Basa Sunda	+62	
+sv_FI.UTF-8	07.03.2026	14.05.00	lördag, mars	24	DMY		Monday	1 234 567,89	,		1 234,50 €	EUR	A4	metric	Finland	svenska	+358	
+sv_SE.UTF-8	2026-03-07	14:05:00	lördag, mars	24	YMD		Monday	1 234 567,89	,		1 234,50 kr	SEK	A4	metric	Sverige	svenska	+46	
+sw_KE	07/03/2026	02:05:00 alasiri	Jumamosi, Machi	12	DMY		Sunday	1,234,567.89	.	,	Ksh1,234.50	KES	A4	metric	Kenya	Kiswahili	+254	Bw.
+sw_TZ	07/03/2026	02:05:00 alasiri	Jumamosi, Machi	12	DMY		Monday	1,234,567.89	.	,	TSh1,234.50	TZS	A4	metric	Tanzania	Kiswahili	+255	Bw.
+syr	07/03/2026	14:05:00	ܫܒܬܐ, ܐܕܪ	24	DMY		Sunday	1,234,567.89	.	,	¤ 1,234.50	XDR	A4	metric		ܣܘܪܝܝܐ		ܡܝܩܪܐ
+szl_PL	07.03.2026	14:05:00	sobota, marca	24	DMY		Monday	1 234 567,89	,		1 234,50 zł	PLN	A4	metric	Polska	ślōnskŏ gŏdka	+48	
+ta_IN	7/3/26	மாலை 02:05:00 +07	சனி, மார்ச்	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	இந்தியா	தமிழ்	+91	திரு
+ta_LK	7/3/26	14:05:00 +07	சனி, மார்ச்	24	DMY		Monday	12,34,567.89	.	,	රු 1,234.50	LKR	A4	metric	இலங்கை	தமிழ்	+94	திரு
+tcy_IN.UTF-8	7/3/26	02:05:00 ಬಯ್ಯ +07	ಶನಿವಾರ, ಮಾರ್ಚ್	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	ಭಾರತ	ತುಳು	+91	ಶ್ರೀ
+te_IN	07-03-26	సా.02.05.00 +07	శనివారం, మార్చి	12	DMY		Sunday	12,34,567.89	.	,	₹1,234.50	INR	A4	metric	భారతదేశం	తెలుగు	+91	శ్రీ
+tg_TJ.UTF-8	07.03.2026	14:05:00	Суббота, Марта	24	DMY		Monday	1.234.567,89	,	.	1 234.50 руб	TJS	A4	metric	Тоҷикистон	тоҷикӣ	+992	
+th_TH.UTF-8	07/03/2569	14:05:00	เสาร์, มีนาคม	24	DMY	era	Sunday	1,234,567.89	.	,	฿ 1,234.50	THB	A4	metric	ไทย	ไทย	+66	นาย
+the_NP	शनिबार 07 मार्च 2026	02:05:00 अपराह्न +07	शनिबार, मार्च	12	DMY		Sunday	1,234,567.89	.	,	रू 1,234.50	NPR	A4	metric	नेपाल	थारु	+977	Mr.
+ti_ER	07/03/2026	2:05:00 ድሕር ሰዓት	ቀዳም, መጋቢት	12	DMY		Monday	1234567.89	.	none	Nfk 1,234	ERN	A4	metric	ኤርትራ	ትግርኛ	+291	ኣቶ
+ti_ET	07/03/2026	2:05:00 ድሕር ሰዓት	ቀዳም, ማርች	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	ኢትዮጵያ	ትግርኛ	+251	አቶ
+tig_ER	07/03/2026	2:05:00 ሓቆ ሰር ምዕል	ሰንበት ንኢሽ, መጋቢት	12	DMY		Monday	1234567.89	.	none	Nfk 1,234	ERN	A4	metric	ኤርትራ	ትግረ	+291	ኣቶ
+tk_TM	07.03.2026	14:05:00	Ýekşenbe, Mart	24	DMY		Monday	1,234,567.89	.	,	1,234.50 MANAT	TMM	A4	metric	Türkmenistan	türkmen dili	+993	
+tl_PH.UTF-8	03/07/26	02:05:00 PM	Sabado, Marso	12	MDY		Sunday	1,234,567.89	.	,	₱1,234.50	PHP	Letter	metric	Pilipinas	Tagalog	+63	Mr.
+tn_ZA	07/03/2026	14:05:00	Lamatlhatso, Mopitlwe	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	Aforika Borwa	Setswana	+27	
+to_TO	Tokonaki 07 Maʻa 2026	02:05:00 efiafi +07	Tokonaki, Maʻasi	12	DMY		Sunday	1,234,567.89	.	,	T$ 1,234.50	TOP	A4	metric	Tonga	lea fakatonga	+676	Mr.
+tok	#2026)#03)#07	14:05:00	tenpo suno esun nanpa 6, tenpo mun nanpa 3	24	YMD		Sunday	1234567.89	.		¤ 1 234,50	XDR	A4	metric		toki pona		jan
+tpi_PG	07/03/2026	02:05:00 apinun +07	Sarere, Mas	12	DMY		Sunday	1,234,567.89	.	,	K 1,234.50	PGK	A4	metric	Papua Niugini	Tok Pisin	+675	Mr.
+tr_CY.UTF-8	07-03-2026	14:05:00	Cumartesi, Mart	24	DMY		Monday	1.234.567,89	,	.	1.234,50 ₺	TRY	A4	metric	Kıbrıs	Türkçe	+357	Bay
+tr_TR.UTF-8	07-03-2026	14:05:00	Cumartesi, Mart	24	DMY		Monday	1.234.567,89	,	.	1.234,50 ₺	TRY	A4	metric	Türkiye	Türkçe	+90	Bay
+ts_ZA	07/03/2026	14:05:00	Mugqivela, Nyenyankulu	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	Afrika Dzonga	Xitsonga	+27	
+tt_RU	07.03.2026	14:05:00	шимбә, март	24	DMY		Monday	1 234 567,89	,		1 234.50 ₽	RUB	A4	metric	Русия	татар	+7	
+tt_RU@iqtelif	07.03.2026	14:05:00	Şimbe, Mart	24	DMY		Monday	1.234.567,89	,	.	1 234.50 ₽	RUB	A4	metric	Urıs Patşahlıq	tatar tele	+7	
+ug_CN	ش، 07-03-2026	14:05:00	شەنبە, مارت	24	DMY		Monday	1,234,567.89	.	,	￥1,234.50	CNY	A4	metric	جۇڭگو	ئۇيغۇرچە	+86	先生
+uk_UA.UTF-8	07.03.26	14:05:00	субота, березня	24	DMY		Monday	1 234 567,89	,		1 234,50 грн.	UAH	A4	metric	Україна	українська	+380	пан
+unm_US	07/03/26	14:05:00	sateteke, xamokhwite	24	DMY		Sunday	1 23 45 67.89	.		$1 234.50	USD	Letter	US	USA	Lenape	+1	
+ur_IN	7/3/26	02:05:00 PM +07	سنیچر, مارچ	12	DMY		Sunday	1,234,567.89	.	,	₹1,234.50	INR	A4	metric	بھارت	اردو	+91	جناب
+ur_PK	07/03/2026	14:05:00	هفته, مارچ	24	DMY		Sunday	1,234,567.89	.	,	Rs 1,234.50	PKR	A4	metric	پاکستان	اردو	+92	
+uz_UZ.UTF-8	07/03/26	14:05:00	Shanba, Mart	24	DMY		Monday	1 234 567,89	,		soʻm1,234.50	UZS	A4	metric	Oʻzbekiston	o‘zbek	+998	Janob
+uz_UZ@cyrillic	07/03/26	14:05:00	Шанба, Март	24	DMY		Monday	1 234 567,89	,		сўм1,234.50	UZS	A4	metric	Ўзбекистон	Ўзбекча	+998	Жаноб
+ve_ZA	07/03/2026	14:05:00	Mugivhela, Ṱhafamuhwe	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	Afurika Tshipembe	Tshivenḓa	+27	
+vi_VN	07/03/2026	14:05:00	Thứ bảy, Tháng 3	24	DMY		Monday	1.234.567,89	,	.	1.234₫	VND	A4	metric	Việt Nam	Tiếng Việt	+84	Ô.
+wa_BE.UTF-8	07/03/2026	14:05:00	semdi, di måss	24	DMY		Monday	1.234.567,89	,	.	1.234,50 €	EUR	A4	metric	Beldjike	walon	+32	M.
+wae_CH	2026-03-07	14:05:00	Samschtag, Märze	24	YMD		Monday	1’234’567.89	.	’	CHF 1’234.50	CHF	A4	metric	Schwiz	Walser	+41	Herr
+wal_ET	07/03/2026	2:05:00 ቃማ	ቄራ, ማርች	12	DMY		Sunday	1,234,567.89	.	,	Br1,234.50	ETB	A4	metric	ኢትዮጵያ	ወላይታቱ	+251	ሚሲያ
+wo_SN	07.03.2026	14:05:00	gaawu, mars	24	DMY		Monday	1234567,89	,	none	1 234,50 CFA	XOF	A4	metric	Senegaal	Wolof	+221	
+xh_ZA.UTF-8	07/03/2026	14:05:00	uMgqibelo, eyoKwindla	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	uMzantsi Afrika	isiXhosa	+27	Mnumzana
+yi_US.UTF-8	07/03/26	14:05:00	שבת, מערץ	24	DMY		Sunday	1,234,567.89	.	,	$ 1,234.50	USD	Letter	US	פֿאַראייניגטע שטאַטן	ייִדיש	+1	Mr.
+yo_NG	07/03/26	02:05:00 PM	Ọjọ́ Àbámẹ́ta, Oṣù Ẹrẹ̀nà	12	DMY		Monday	1,234,567.89	.	,	₦1,234.50	NGN	A4	metric	Orilẹ̀-èdè Nàìjíríà	Èdè Yorùbá	+234	
+yue_HK	2026年03月07日 星期六	14點05分00秒	星期六, 3月	24	YMD		Sunday	1,234,567.89	.	,	HK$1,234.50	HKD	A4	metric	中華人民共和國香港特別行政區	粵語	+852	先生
+yuw_PG	07/03/26	14:05:00	söndanggie, mas	24	DMY		Sunday	1,234,567.89	.	,	K1,234.50	PGK	A4	metric	Papua New Guinea	Uruwa	+675	
+zgh_MA	07/03/2026	14:05:00	ⴰⵙⵉⴹⵢⴰⵙ, ⵎⴰⵕⵚ	24	DMY		Saturday	1234567,89	,	none	ⴷ.ⵎ 1,234.500	MAD	A4	metric	ⵜⴰⴳⵍⴷⵉⵜ ⵏ ⵓⵎⵔⵔⵓⴽ	ⵜⴰⵎⴰⵣⵉⵖⵜ	+212	ⵎⴰⵙⵙ
+zh_CN.UTF-8	2026年03月07日	14时05分00秒	星期六, 三月	24	YMD		Monday	1,234,567.89	.	,	￥1,234.50	CNY	A4	metric	中华人民共和国	中文	+86	先生
+zh_HK.UTF-8	2026年03月07日 星期六	下午 02時05分00秒 +07	星期六, 三月	12	YMD		Sunday	1,234,567.89	.	,	HK$1,234.50	HKD	A4	metric		繁體中文	+852	先生
+zh_SG.UTF-8	2026年03月07日	14时05分00秒 +07	星期六, 三月	24	YMD		Sunday	1,234,567.89	.	,	$1,234.50	SGD	A4	metric	新加坡	简体中文	+65	Mr.
+zh_TW.UTF-8	西元2026年03月07日	14時05分00秒	週六, 三月	24	YMD		Sunday	1,234,567.89	.	,	NT$1,234.50	TWD	A4	metric	中華民國	中文	+886	先生
+zu_ZA.UTF-8	07/03/2026	14:05:00	uMgqibelo, Mashi	24	DMY		Sunday	1,234,567.89	.	,	R1,234.50	ZAR	A4	metric	iNingizimu Afrika	isiZulu	+27	Mnumzane

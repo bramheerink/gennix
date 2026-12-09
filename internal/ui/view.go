@@ -105,9 +105,17 @@ func (m Model) breadcrumb() string {
 			return "My home: " + m.a.HomeUser()
 		}
 		return "My machine: " + m.a.ConfigName
+	case vRegion:
+		return "Language and region"
 	case vPick:
 		if m.pickMode != pickOne {
 			return "Choose " + m.pickOpt.Name + " (several allowed)"
+		}
+		if k, ok := strings.CutPrefix(m.pickOpt.Name, regionPick); ok {
+			if k == "presets" {
+				return "Language and region › ready-made combinations"
+			}
+			return "Language and region › " + aspectOf(k).label
 		}
 		return "Choose " + m.pickOpt.Name
 	case vSearch:
@@ -369,6 +377,20 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		detail = sPeach.Render(e.pkg.Version) + "  " + desc
 	case eHead:
 		label, labelSt = e.chap, sAccent.Bold(true)
+	case eAspect:
+		icon, iconSt = "◦", sSubtle
+		if e.short == "presets" {
+			icon, iconSt, label, labelSt = "◆", sAccent, "Choose a combination…", sAccent
+			detail = m.regionNow()
+			break
+		}
+		label = fmt.Sprintf("%-20s", aspectOf(e.short).label)
+		detail, _ = m.outcome(e.short, m.localeVals(nil))
+		detailSt = sText
+		if m.regionPending(e.short) {
+			icon, iconSt = "●", sYellow
+			detailSt = sYellow
+		}
 	case eChoice:
 		icon, iconSt = "○", sSubtle
 		if m.picked(e.choice) {
@@ -642,7 +664,65 @@ func (m Model) detailLines(w int) []string {
 		} else {
 			out = append(out, keyHint("enter", "edit")+"  "+keyHint("d", "default"))
 		}
+	case eAspect:
+		vals := m.localeVals(nil)
+		if e.short == "presets" {
+			add(sBold, "Ready-made combinations")
+			add(sText, "Language and all formats in one go, e.g. English with European formats.")
+			gap()
+			row("now", m.regionNow(), sGreen)
+		} else {
+			a := aspectOf(e.short)
+			add(sBold, a.label)
+			add(sText, a.about)
+			gap()
+			now, _ := m.outcome(e.short, vals)
+			row("now", now, sGreen)
+			if src := m.regionSource(e.short, vals); src != "" {
+				row("set by", src, sSubtle)
+			}
+			if timeAspects[e.short] {
+				add(sSubtle, "LC_TIME decides clock, dates, years, week start and names together; gennix keeps the others where a locale allows it.")
+			}
+		}
+		if e.short != "tz" {
+			gap()
+			out = append(out, m.regionOverview(w, nil, e.short)...)
+		}
+		gap()
+		add(sSubtle, regionFooter)
+		gap()
+		out = append(out, keyHint("enter", "choose"))
 	case eChoice:
+		if k, ok := strings.CutPrefix(m.pickOpt.Name, regionPick); ok {
+			over := map[string]string{}
+			switch c := e.choice.Value.(type) {
+			case regionChoice:
+				for _, x := range aspectOf(c.key).lc {
+					over[x] = c.loc
+				}
+			case regionProfile:
+				over["LANG"] = c.Lang
+				for _, x := range lcKeys {
+					over[x] = c.Formats
+					if c.Formats == "" {
+						over[x] = c.Lang
+					}
+				}
+			}
+			add(sAccent, e.choice.Label)
+			if e.choice.Note != "" {
+				add(sText, e.choice.Note)
+			}
+			gap()
+			add(sSubtle, "With this choice (changes in yellow):")
+			out = append(out, m.regionOverview(w, over, k)...)
+			gap()
+			add(sSubtle, regionFooter)
+			gap()
+			out = append(out, keyHint("enter", "choose this"))
+			break
+		}
 		add(sBold, m.pickOpt.Name)
 		gap()
 		add(sAccent, e.choice.Label)
@@ -818,6 +898,8 @@ func (m Model) footer() string {
 		hints = []string{keyHint("enter", "install · turn on/off · edit"), keyHint("d", "remove a setting"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vSearch:
 		hints = []string{keyHint("type", "search"), keyHint("enter", "toggle/edit"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+	case vRegion:
+		hints = []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vPick:
 		hints = []string{keyHint("type", "filter"), keyHint("↑↓", "move")}
 		if m.pickMode != pickOne {

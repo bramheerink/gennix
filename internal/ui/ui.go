@@ -44,9 +44,10 @@ const (
 	vOpts
 	vSearch
 	vPkgs
-	vPick // choose a value from a list (enums, locales, time zones, …)
-	vApp  // one program: installed, running, its settings
-	vItem // one item of a collection (a user, a mounted drive, …)
+	vPick   // choose a value from a list (enums, locales, time zones, …)
+	vApp    // one program: installed, running, its settings
+	vItem   // one item of a collection (a user, a mounted drive, …)
+	vRegion // language, time zone and regional formats as what you see
 )
 
 type entryKind int
@@ -74,6 +75,7 @@ const (
 	eRegion   // language and regional formats together (opens the profiles)
 	eAppAll   // in an app: search all its settings
 	eAddItem  // add an item to a collection (a user, a drive, …)
+	eAspect   // a row of the region screen (clock, money, …)
 )
 
 type entry struct {
@@ -390,6 +392,8 @@ func (m *Model) rebuild() {
 		m.buildApp()
 	case vItem:
 		m.buildItem()
+	case vRegion:
+		m.buildRegion()
 	case vPkgs:
 		if q := m.search.Value(); q != "" && m.ix != nil {
 			for _, p := range m.ix.Search(q, 300) {
@@ -855,6 +859,8 @@ func (m *Model) activate() tea.Cmd {
 	case eChoice:
 		m.choose(e.choice)
 		return m.schedulePreview()
+	case eAspect:
+		m.startRegionPick(e.short)
 	case eOpt, eMine, eSuggest:
 		if e.opt.Type == "boolean" || e.opt.Type == "null or boolean" {
 			m.toggleBool(e.opt)
@@ -953,6 +959,10 @@ func (m *Model) togglePkg() {
 
 func (m *Model) startEdit(o optindex.Option) {
 	if !m.editable(o) {
+		return
+	}
+	if (isLocaleOption(o.Name) || o.Name == optFormats) && m.view != vRegion {
+		m.openRegion(o.Name) // one screen for all of them, as what you see
 		return
 	}
 	if set, ok := m.a.Choices(context.Background(), o); ok {
