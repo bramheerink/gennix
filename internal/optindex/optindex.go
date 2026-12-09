@@ -247,62 +247,6 @@ func (ix *Index) Lookup(name string) (Option, bool) {
 	return Option{}, false
 }
 
-// Validate roughly checks a value against the type from the catalogue. The real
-// check is the evaluation; this catches the obvious mistakes early.
-func (o Option) Validate(v any) error {
-	if o.ReadOnly {
-		return fmt.Errorf("%s is read-only in NixOS", o.Name)
-	}
-	t := o.Type
-	nullable := strings.HasPrefix(t, "null or ")
-	if v == nil {
-		if nullable {
-			return nil
-		}
-		return fmt.Errorf("%s cannot be empty (null); type: %s", o.Name, t)
-	}
-	base := strings.TrimPrefix(t, "null or ")
-	bad := func() error { return fmt.Errorf("%s expects %s, got %s", o.Name, t, nixexpr.Value(v)) }
-	switch {
-	case base == "boolean":
-		if _, ok := v.(bool); !ok {
-			return bad()
-		}
-	case strings.Contains(base, "integer") && !strings.Contains(base, " or "):
-		f, ok := v.(float64)
-		if !ok || f != float64(int64(f)) {
-			return bad()
-		}
-	case strings.HasPrefix(base, "one of "):
-		allowed := strings.Split(strings.TrimPrefix(base, "one of "), ", ")
-		got := nixexpr.Value(v)
-		for _, a := range allowed {
-			if a == got {
-				return nil
-			}
-		}
-		return fmt.Errorf("%s must be one of: %s", o.Name, strings.TrimPrefix(base, "one of "))
-	case base == "string" || strings.HasPrefix(base, "string matching") || base == "non-empty string" ||
-		base == "absolute path" || strings.HasPrefix(base, "strings concatenated"):
-		if _, ok := v.(string); !ok {
-			return bad()
-		}
-	case base == "string without spaces":
-		s, ok := v.(string)
-		if !ok {
-			return bad()
-		}
-		if strings.ContainsAny(s, " \t") {
-			return fmt.Errorf("%s cannot contain spaces (e.g. America/New_York, not \"New York\")", o.Name)
-		}
-	case strings.HasPrefix(base, "list of "):
-		if _, ok := v.([]any); !ok {
-			return bad()
-		}
-	}
-	return nil
-}
-
 // Age returns a human-readable age, e.g. "3 days".
 func (ix *Index) Age() string {
 	d := time.Since(ix.Updated)
