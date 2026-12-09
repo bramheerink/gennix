@@ -204,7 +204,7 @@ func History(dir string, n int) ([]Version, error) {
 		}
 		msg := strings.TrimSpace(c.Message)
 		msg = strings.TrimPrefix(msg, "["+prefix+"] ")
-		out = append(out, Version{c.Hash.String()[:8], c.Author.When, msg, c.Hash})
+		out = append(out, Version{c.Hash.String()[:8], c.Author.When.Local(), msg, c.Hash})
 		return nil
 	})
 	if err != nil && !errors.Is(err, errStop) {
@@ -369,7 +369,7 @@ func ShowVersion(dir, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	header := fmt.Sprintf("%s  %s  %s\n\n", c.Hash.String()[:8], c.Author.When.Format("2006-01-02 15:04"), strings.TrimSpace(c.Message))
+	header := fmt.Sprintf("%s  %s  %s\n\n", c.Hash.String()[:8], c.Author.When.Local().Format("2006-01-02 15:04"), strings.TrimSpace(c.Message))
 	if c.NumParents() == 0 {
 		return header + "(first version)\n", nil
 	}

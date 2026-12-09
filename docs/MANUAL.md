@@ -111,7 +111,7 @@ does it in six steps, and stops at the first one that fails:
 | 1/6 Check | syntax of every file, full NixOS evaluation, every value checked | no |
 | 2/6 Build | builds the complete system | no |
 | 3/6 Safety checks | can you still log in and use sudo? Do the disks and the boot loader match this machine? Is there room in `/boot`? | no |
-| 4/6 Compare | what changes compared with the running system (services, kernel) | no |
+| 4/6 Compare | what changes compared with the running system (services, installed software, kernel) | no |
 | 5/6 Trial | activates the new system with an automatic way back after **120 seconds** | yes (sudo) |
 | 6/6 Keep | adds it to the boot menu as the new default | yes (sudo) |
 

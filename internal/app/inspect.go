@@ -328,11 +328,20 @@ func (a *App) Inspect(ctx context.Context, src, host string) (string, error) {
 
 	// 4. hardware it assumes
 	var hw []string
+	// a configuration read on its own machine (/etc/nixos) names disks that
+	// are here: its hardware settings are this machine's, not someone else's
+	disks, here := 0, 0
 	for _, p := range in.order {
 		bd := in.bindings[p]
 		switch {
 		case strings.HasPrefix(p, "fileSystems.") && strings.HasSuffix(p, ".device"):
-			hw = append(hw, fmt.Sprintf("disk partition for %s: %s (exists only on the original machine)", strings.TrimSuffix(strings.TrimPrefix(bd.Path, "fileSystems."), ".device"), oneLine(strings.Trim(bd.Value, `"`), 60)))
+			dev := strings.Trim(bd.Value, `"`)
+			where := "exists only on the original machine"
+			disks++
+			if strings.HasPrefix(dev, "/dev/") && fileExists(dev) {
+				where, here = "on this machine", here+1
+			}
+			hw = append(hw, fmt.Sprintf("disk partition for %s: %s (%s)", strings.TrimSuffix(strings.TrimPrefix(bd.Path, "fileSystems."), ".device"), oneLine(dev, 60), where))
 		case p == "boot.initrd.availableKernelModules" || p == "boot.kernelModules":
 			hw = append(hw, fmt.Sprintf("drivers %s: %s", p, oneLine(strings.Join(strings.Fields(bd.Value), " "), 70)))
 		case strings.HasPrefix(p, "hardware.cpu."):
@@ -346,8 +355,13 @@ func (a *App) Inspect(ctx context.Context, src, host string) (string, error) {
 			hw = append(hw, "hardware profile from nixos-hardware: "+oneLine(e, 80))
 		}
 	}
-	if len(hw) > 0 {
+	switch {
+	case len(hw) > 0 && disks > 0 && here == disks:
+		b.WriteString("\nMade for specific hardware: this machine's own (its disks are here); on another machine, replace it\n")
+	case len(hw) > 0:
 		b.WriteString("\nMade for specific hardware (replace with your own before using it)\n")
+	}
+	if len(hw) > 0 {
 		for _, h := range dedupe(hw) {
 			fmt.Fprintf(&b, "  ! %s\n", h)
 		}

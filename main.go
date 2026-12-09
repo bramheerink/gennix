@@ -191,7 +191,7 @@ func listConfigs(store *configs.Store) (string, error) {
 		}
 		state := ""
 		if c.Deployed != nil {
-			state = fmt.Sprintf("  deployed %s (version %s)", c.Deployed.When.Format("2006-01-02 15:04"), c.Deployed.Version)
+			state = fmt.Sprintf("  deployed %s (version %s)", c.Deployed.When.Local().Format("2006-01-02 15:04"), c.Deployed.Version)
 		}
 		if c.Name == running {
 			state += fmt.Sprintf("  ← running (version %s)", runningVer)

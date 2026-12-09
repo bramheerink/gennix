@@ -997,4 +997,31 @@ nixpkgs (cached per NixOS code, no longer per channel name).
 Tested: `TestPrepareUpgrade` builds a made-up next release (the real NixOS
 code with another version, a renamed option and a release note) and checks
 the renames, the notes, the check with the new code, stateVersion and undo.
-Not yet tested in a VM: the channel step after keep.
+The channel step after keep was tested on real hardware on 2026-12-09 (below).
+
+## Status: tested on real hardware (2026-12-09)
+
+On a spare Intel NUC (NUC5i5RYB, BIOS boot with GRUB, NixOS 26.11.937 freshly
+installed from the graphical ISO with "No desktop"), as its user over SSH:
+
+| Step | Result |
+|---|---|
+| `inspect /etc/nixos` | reads it; now says its hardware is this machine's own |
+| `new nuc`, `pkg add htop`, `set time.timeZone …` | each verified (about 6 s) and a version |
+| `apply`, trial declined | switched back; the old system runs, nothing left over |
+| `apply`, keep | GRUB menu updated; after a reboot the kept system runs, no failed units |
+| `rollback`, keep | back on the previous generation |
+| `update` while another system runs | refused, with the command to deploy first |
+| `update` 26.11.937 → 26.11.1344, keep | built, trial (NetworkManager restarted; the SSH session survived), kept, root's channel set; after a reboot `status --fresh` says up to date |
+| `upgrade --check` | 27.05 not out yet, support until 30 June 2027 |
+| `undo` + `apply` | the time zone back, deployed |
+
+Found and fixed there: `inspect` called a machine's own disks "only on the
+original machine"; the deploy preview said "no services change" when software
+was added (it now lists software added, removed and updated); `history` showed
+times in the zone each version was saved in (now local time).
+
+Also since the review: `tests/e2e.nix` runs the CLI test offline in a fresh
+NixOS VM, which found that gennix could not change anything without internet
+(the option catalogue is now read from the NixOS code itself when it cannot
+be downloaded), and CI runs the unit and VM tests on every push.

@@ -287,7 +287,7 @@ func ConfigList(store *configs.Store, cur string) (string, error) {
 			line += " [selected]"
 		}
 		if c.Deployed != nil {
-			line += fmt.Sprintf(" [deployed %s]", c.Deployed.When.Format("2006-01-02 15:04"))
+			line += fmt.Sprintf(" [deployed %s]", c.Deployed.When.Local().Format("2006-01-02 15:04"))
 			if c.Name == deployed {
 				line += " [running]"
 			}

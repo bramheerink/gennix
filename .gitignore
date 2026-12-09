@@ -2,3 +2,6 @@
 /gennix
 result
 result-*
+
+# local secrets (test machine logins)
+.env

@@ -493,7 +493,7 @@ func (m Model) detailLines(w int) []string {
 		row("created", c.Created.Format("2006-01-02"), sText)
 		row("folder", c.Dir, sSubtle)
 		if c.Deployed != nil {
-			row("deployed", c.Deployed.When.Format("2006-01-02 15:04")+" · version "+c.Deployed.Version, sGreen)
+			row("deployed", c.Deployed.When.Local().Format("2006-01-02 15:04")+" · version "+c.Deployed.Version, sGreen)
 		} else {
 			row("deployed", "never", sSubtle)
 		}

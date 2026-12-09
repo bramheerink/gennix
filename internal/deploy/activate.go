@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
@@ -24,6 +25,9 @@ type Preview struct {
 	Added          []string // systemd units
 	Removed        []string
 	Changed        []string
+	// installed software (environment.systemPackages): names, and
+	// "name 1.2 → 1.3" for another version
+	PkgAdded, PkgRemoved, PkgUpdated []string
 	// DataUpgrades: services that keep data and get another version
 	// ("postgresql 15.4 → 16.2"); switching back does not undo what they
 	// convert on start
@@ -94,6 +98,7 @@ func MakePreview(newSystem string) Preview {
 			p.Removed = append(p.Removed, n)
 		}
 	}
+	p.PkgAdded, p.PkgRemoved, p.PkgUpdated = diffPackages(swPackages(cur), swPackages(newSystem))
 	sort.Strings(p.Added)
 	sort.Strings(p.Removed)
 	sort.Strings(p.Changed)
@@ -125,8 +130,11 @@ func (p Preview) String() string {
 	list("added", p.Added)
 	list("removed", p.Removed)
 	list("changed", p.Changed)
-	if len(p.Added)+len(p.Removed)+len(p.Changed) == 0 {
-		b.WriteString("  no services change\n")
+	list("software +", p.PkgAdded)
+	list("software -", p.PkgRemoved)
+	list("updated", p.PkgUpdated)
+	if len(p.Added)+len(p.Removed)+len(p.Changed)+len(p.PkgAdded)+len(p.PkgRemoved)+len(p.PkgUpdated) == 0 {
+		b.WriteString("  no services or software change; other settings do (files in /etc and the like)\n")
 	}
 	for _, u := range p.DataUpgrades {
 		fmt.Fprintf(&b, "  ! %s: it may convert its data on start, and switching back does not undo that; back up its data first\n", u)
@@ -200,4 +208,69 @@ func dataUpgrades(oldUnit, newUnit string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// swPackages: the software a system installs (what environment.systemPackages
+// puts in its sw), name → version, read from the store without root.
+func swPackages(sys string) map[string]string {
+	// the sw store path itself: asked about a path inside the system,
+	// nix-store answers for the whole system
+	sw := realpath(filepath.Join(sys, "sw"))
+	if sw == "" {
+		return nil
+	}
+	out, err := exec.Command("nix-store", "--query", "--references", sw).Output()
+	if err != nil {
+		return nil
+	}
+	m := map[string]string{}
+	for _, p := range strings.Fields(string(out)) {
+		base := filepath.Base(p)
+		if len(base) < 34 || base[32] != '-' {
+			continue
+		}
+		name, ver := splitName(base[33:])
+		if strings.HasPrefix(name, "nixos-") || strings.HasSuffix(name, "-man") || name == "" {
+			continue // NixOS's own tools carry its version; manual outputs follow their package
+		}
+		m[name] = ver
+	}
+	return m
+}
+
+var versionStart = regexp.MustCompile(`-[0-9]`)
+
+var outputSuffix = regexp.MustCompile(`-(bin|lib|dev|doc|man|info|out|env|debug|terminfo|devdoc|devman|modules)$`)
+
+// splitName: "htop-3.4.1" → ("htop", "3.4.1"), as Nix splits a name; an
+// output's suffix is dropped ("acl-2.4.0-doc" is acl 2.4.0).
+func splitName(s string) (string, string) {
+	s = outputSuffix.ReplaceAllString(s, "")
+	if loc := versionStart.FindStringIndex(s); loc != nil {
+		return s[:loc[0]], s[loc[0]+1:]
+	}
+	return s, ""
+}
+
+func diffPackages(old, cur map[string]string) (added, removed, updated []string) {
+	if old == nil || cur == nil {
+		return nil, nil, nil // unknown is not "nothing changes"
+	}
+	for n, v := range cur {
+		switch o, ok := old[n]; {
+		case !ok:
+			added = append(added, n)
+		case o != v:
+			updated = append(updated, n+" "+o+" → "+v)
+		}
+	}
+	for n := range old {
+		if _, ok := cur[n]; !ok {
+			removed = append(removed, n)
+		}
+	}
+	sort.Strings(added)
+	sort.Strings(removed)
+	sort.Strings(updated)
+	return added, removed, updated
 }
