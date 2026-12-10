@@ -1081,6 +1081,7 @@ command.**
 | `option search <words…>` | search all options |
 | `option info <option>` | docs, type and default of one option |
 | `help secrets` | why a password in a setting is readable by everyone, and the safe ways |
+| `version` | which gennix this is: version, build (commit) and date, also shown at the bottom right of the TUI |
 | `settings [set <name> on\|off]` | gennix's own settings, such as `confirm-readable` |
 | `pkg search <words…>` | search software |
 | `pkg info <name>` | version, description and homepage |

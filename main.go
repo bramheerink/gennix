@@ -18,6 +18,7 @@ import (
 	"golang.org/x/term"
 
 	"gennix/internal/app"
+	"gennix/internal/buildinfo"
 	"gennix/internal/configs"
 	"gennix/internal/deploy"
 	"gennix/internal/mcpserver"
@@ -28,7 +29,7 @@ import (
 	"gennix/internal/workspace"
 )
 
-const version = "0.4.0"
+var version = buildinfo.String()
 
 func usage() {
 	fmt.Fprint(os.Stderr, `Usage: gennix [flags] <command> [arguments]
@@ -57,6 +58,7 @@ Understand (read-only)
   option search <words…>      search all NixOS options
   option info <option>        docs, type and default of one option
   help secrets                why a password in a setting is readable by everyone, and the safe ways
+  version                     which gennix this is (version, build, date)
   settings [set <name> on|off] gennix's own settings (e.g. confirm-readable)
   pkg search <words…>         search software (with descriptions)
   pkg info <name>             version, description and homepage
@@ -362,6 +364,9 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return err
 		}
 		fmt.Print(settings.Show())
+		return nil
+	case "version", "--version", "-version":
+		fmt.Println("gennix " + buildinfo.String())
 		return nil
 	case "help", "-h", "--help":
 		if len(rest) > 0 && rest[0] == "secrets" {

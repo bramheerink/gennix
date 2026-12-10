@@ -2,7 +2,7 @@
 { pkgs ? import <nixpkgs> { } }:
 pkgs.buildGoModule {
   pname = "gennix";
-  version = "0.4.0";
+  version = "0.9alpha";
   src = pkgs.lib.cleanSourceWith {
     src = ./.;
     # the catalogue tool (its own module, with its downloaded sources) is not

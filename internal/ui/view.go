@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"gennix/internal/buildinfo"
 	"gennix/internal/nixexpr"
 	"gennix/internal/nixsrc"
 	"gennix/internal/optindex"
@@ -982,12 +983,17 @@ func (m Model) footer() string {
 		hints = []string{keyHint("enter", "open"), keyHint("space", "toggle"), keyHint("/", "search"), keyHint("p", "software"),
 			keyHint("s", "apply"), keyHint("u", "undo"), keyHint("a", "advanced"), keyHint("H", "home"), keyHint("I", "explain"), keyHint("C", "configs"), keyHint("V", "vm"), keyHint("A", "deploy"), keyHint("R", "refresh"), keyHint("q", "quit")}
 	}
+	// which gennix this is, at the bottom right
+	ver := sSubtle.Render(buildinfo.String() + " ")
 	keys := " "
 	for _, h := range hints {
-		if lipgloss.Width(keys)+lipgloss.Width(h)+2 > m.width {
+		if lipgloss.Width(keys)+lipgloss.Width(h)+2+lipgloss.Width(ver) > m.width {
 			break
 		}
 		keys += h + "  "
+	}
+	if pad := m.width - lipgloss.Width(keys) - lipgloss.Width(ver); pad > 0 {
+		keys += strings.Repeat(" ", pad) + ver
 	}
 	return line1 + "\n" + keys
 }
