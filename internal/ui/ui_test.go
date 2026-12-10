@@ -20,6 +20,7 @@ import (
 	"gennix/internal/flow"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
+	"gennix/internal/settings"
 	"gennix/texts"
 	"gennix/themes"
 )
@@ -1517,5 +1518,166 @@ func TestExpandCollapse(t *testing.T) {
 	m, _ = m.Update(key("enter"))
 	if len(m.(Model).entries) != n || !strings.Contains(m.View(), "▸ steam") {
 		t.Fatalf("enter again closes them\n%s", m.View())
+	}
+}
+
+// TestApplyKeyWhereYouType: in the software list a letter goes into the
+// search, so every hint says ctrl+s and ctrl+r, and those keys work.
+func TestApplyKeyWhereYouType(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = [ ];\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", nil)
+	ix := pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "mosh", Version: "1.4.0", Desc: "Mobile shell"}})
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.open(vPkgs, nil, nil)
+	mm.addPkgs = []string{"mosh"}
+	mm.recount()
+	m = mm
+	v := m.View()
+	if !strings.Contains(v, "ctrl+s to apply") || strings.Contains(v, "  s to apply") {
+		t.Errorf("the header must say ctrl+s where you type:\n%s", v)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	if len(m.(Model).addPkgs) != 0 {
+		t.Error("ctrl+r discards the pending changes")
+	}
+}
+
+// TestOneKeyModel: in the search field letters type; in the list they are
+// commands; ? lists what can be done and runs it; tab reaches the buttons of
+// the Changes panel. The footer only names keys that work there.
+func TestOneKeyModel(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = [ ];\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	ix := pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "mosh", Version: "1.4.0", Desc: "Mobile shell"}, {Attr: "ripgrep", Version: "14", Desc: "Search tool"}})
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: optindex.FromOptions("test", nil), ix: ix})
+	mm := m.(Model)
+	mm.open(vPkgs, nil, nil)
+	mm.addPkgs = []string{"mosh"}
+	mm.recount()
+	m = mm
+	pending := func() int { return len(m.(Model).addPkgs) }
+
+	// typing: r is a letter of the search
+	m, _ = m.Update(key("r"))
+	if pending() != 1 || m.(Model).search.Value() != "r" || !strings.Contains(m.View(), "typing") {
+		t.Fatalf("in the search field r types: %q, %d pending", m.(Model).search.Value(), pending())
+	}
+	// to the list: now r discards
+	m, _ = m.Update(key("down"))
+	if mm := m.(Model); mm.typing() || strings.Contains(m.View(), "ctrl+s to apply") {
+		t.Fatal("down moves to the list, and the hints say s there")
+	}
+	m, _ = m.Update(key("r"))
+	if pending() != 0 {
+		t.Fatal("in the list r discards")
+	}
+
+	// the actions menu runs what you choose, on the screen you came from
+	mm = m.(Model)
+	mm.addPkgs = []string{"mosh"}
+	mm.recount()
+	m = mm
+	m, _ = m.Update(key("?"))
+	if m.(Model).view != vActions || !strings.Contains(m.View(), "Discard the pending changes") {
+		t.Fatalf("? lists the actions: view %v typing %v\n%s", m.(Model).view, m.(Model).listFocus, m.View())
+	}
+	for _, k := range "discard" {
+		m, _ = m.Update(key(string(k)))
+	}
+	m, _ = m.Update(key("enter"))
+	if m.(Model).view != vPkgs || pending() != 0 {
+		t.Fatalf("choosing discard runs it back in the software list: view %v, %d pending", m.(Model).view, pending())
+	}
+
+	// tab reaches the buttons; the second one (discard) runs with enter
+	mm = m.(Model)
+	mm.addPkgs = []string{"mosh"}
+	mm.recount()
+	mm.focusList()
+	m = mm
+	m, _ = m.Update(key("tab"))
+	if m.(Model).panelFocus != 1 || !strings.Contains(m.View(), "run it") {
+		t.Fatal("tab moves to the Changes panel")
+	}
+	m, _ = m.Update(key("right"))
+	m, _ = m.Update(key("enter"))
+	if pending() != 0 {
+		t.Fatal("enter on the discard button discards")
+	}
+}
+
+// TestSettingsScreen: the theme, every color and the safety and motion
+// settings are managed in gennix itself.
+func TestSettingsScreen(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("GENNIX_HOME", t.TempDir())
+	defer func() {
+		if th, err := themes.Load(themes.Default); err == nil {
+			applyTheme(th)
+		}
+	}()
+	m0, _ := New(&app.App{ConfirmReadable: true}, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	m, _ = m.Update(loadedMsg{ox: optindex.FromOptions("test", nil), ix: pkgindex.FromPkgs("test", nil)})
+	m, _ = m.Update(key(","))
+	if m.(Model).view != vSettings {
+		t.Fatal(", opens the settings")
+	}
+	pick := func(id string) {
+		t.Helper()
+		mm := m.(Model)
+		for i, e := range mm.entries {
+			if e.kind == eSetting && e.short == id {
+				mm.cursor = i
+				m = mm
+				m, _ = m.Update(key("enter"))
+				return
+			}
+		}
+		t.Fatalf("no row %s", id)
+	}
+	pick("theme:pride")
+	if themeID != "pride" || themes.Chosen() != "pride" || !strings.Contains(m.View(), "▂") && !strings.Contains(m.View(), "▃") {
+		t.Fatalf("choosing Pride uses and remembers it, with its flag: %s", themeID)
+	}
+	pick("color:accent")
+	if !m.(Model).editing {
+		t.Fatal("enter on a color asks for it")
+	}
+	mm := m.(Model)
+	mm.input.SetValue("#112233")
+	m = mm
+	m, _ = m.Update(key("enter"))
+	if got, _ := themes.Load("pride"); got.Color["accent"] != [2]string{"#112233", "#112233"} || !themes.Own("pride") {
+		t.Fatalf("the color is saved as your version: %v", got.Color["accent"])
+	}
+	pick("reset")
+	if themes.Own("pride") {
+		t.Fatal("reset gives the built-in colors back")
+	}
+	pick("animations")
+	if !m.(Model).animOff || settings.Load().Animations {
+		t.Fatal("animations can be turned off")
+	}
+	pick("confirm-readable")
+	if m.(Model).a.ConfirmReadable || settings.Load().ConfirmReadable {
+		t.Fatal("the safety question can be turned off here too")
 	}
 }

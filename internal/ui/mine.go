@@ -233,7 +233,7 @@ func (m *Model) mineKey(key string) (tea.Cmd, bool) {
 		}
 		parent := e.opt.Name[:strings.LastIndex(e.opt.Name, ".")]
 		m.setPending(parent, &app.Change{Option: parent, Unset: true})
-		m.setStatus(stWarn, "All of "+parent+" goes back to the NixOS default (s applies, r discards)")
+		m.setStatus(stWarn, "All of "+parent+" goes back to the NixOS default ("+m.cmdKey("s")+" applies, "+m.cmdKey("r")+" discards)")
 		m.rebuildKeep()
 		return m.schedulePreview(), true
 	case "+":

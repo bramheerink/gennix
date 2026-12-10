@@ -29,6 +29,7 @@ type Theme struct {
 	Name  string
 	Color map[string][2]string
 	Code  [2]string // Chroma styles for code blocks
+	Flag  []string  // optional: colors of a small waving flag in the header (flag: #E40303 …)
 }
 
 var hex = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
@@ -53,6 +54,13 @@ func Parse(id string, b []byte) (Theme, error) {
 		switch {
 		case k == "name":
 			t.Name = v
+		case k == "flag":
+			for _, f := range strings.Fields(v) {
+				if !hex.MatchString(f) {
+					return t, fmt.Errorf("%s.theme:%d: flag wants colors like #E40303, got %q", id, i+1, f)
+				}
+			}
+			t.Flag = strings.Fields(v)
 		case k == "code":
 			if len(vals) != 2 {
 				return t, fmt.Errorf("%s.theme:%d: code wants one or two style names", id, i+1)
@@ -171,4 +179,83 @@ func writeFile(p string, b []byte) error {
 		return err
 	}
 	return os.WriteFile(p, b, 0o644)
+}
+
+// Own reports whether you have your own version of the theme (a file in
+// ~/.config/gennix/themes), which is used instead of the built-in one.
+func Own(id string) bool {
+	d := Dir()
+	if d == "" || strings.ContainsAny(id, `/\`) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(d, "themes", id+".theme"))
+	return err == nil
+}
+
+// Builtin reports whether gennix comes with this theme.
+func Builtin(id string) bool {
+	_, err := builtin.ReadFile(id + ".theme")
+	return err == nil
+}
+
+// SetColor changes one color of a theme and saves it as your own version of
+// that theme. A color is "#RRGGBB" (both backgrounds) or "#RRGGBB #RRGGBB"
+// (light, dark).
+func SetColor(t Theme, key, value string) (Theme, error) {
+	known := false
+	for _, k := range Keys {
+		known = known || k == key
+	}
+	if !known {
+		return t, fmt.Errorf("unknown color %q", key)
+	}
+	vals := strings.Fields(value)
+	if len(vals) == 1 {
+		vals = append(vals, vals[0])
+	}
+	if len(vals) != 2 || !hex.MatchString(vals[0]) || !hex.MatchString(vals[1]) {
+		return t, fmt.Errorf("a color is like #7EBAE4, or two (light and dark background): #3B6CB5 #7EBAE4")
+	}
+	c := map[string][2]string{}
+	for k, v := range t.Color {
+		c[k] = v
+	}
+	c[key] = [2]string{strings.ToUpper(vals[0]), strings.ToUpper(vals[1])}
+	t.Color = c
+	return t, Write(t)
+}
+
+// Write saves a theme as your own file (~/.config/gennix/themes/<id>.theme).
+func Write(t Theme) error {
+	d := Dir()
+	if d == "" {
+		return fmt.Errorf("no config folder")
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s: your own version (gennix settings). Delete this file for the built-in colors.\n", t.Name)
+	fmt.Fprintf(&b, "name: %s\n", t.Name)
+	for _, k := range Keys {
+		c := t.Color[k]
+		fmt.Fprintf(&b, "%-12s %s %s\n", k+":", c[0], c[1])
+	}
+	if t.Code[0] != "" {
+		fmt.Fprintf(&b, "code: %s %s\n", t.Code[0], t.Code[1])
+	}
+	if len(t.Flag) > 0 {
+		fmt.Fprintf(&b, "flag: %s\n", strings.Join(t.Flag, " "))
+	}
+	return writeFile(filepath.Join(d, "themes", t.ID+".theme"), []byte(b.String()))
+}
+
+// Reset removes your own version of a built-in theme: its colors are the
+// built-in ones again.
+func Reset(id string) error {
+	if !Builtin(id) {
+		return fmt.Errorf("%s is your own theme; there is no built-in version to go back to", id)
+	}
+	err := os.Remove(filepath.Join(Dir(), "themes", id+".theme"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
 }

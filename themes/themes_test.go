@@ -58,3 +58,29 @@ func TestOwnTheme(t *testing.T) {
 		t.Errorf("choice not kept: %v %q", err, Chosen())
 	}
 }
+
+func TestSetColorAndReset(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	th, err := Load(Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetColor(th, "accent", "red"); err == nil {
+		t.Error("a color must be #RRGGBB")
+	}
+	if _, err := SetColor(th, "accent", "#112233 #445566"); err != nil {
+		t.Fatal(err)
+	}
+	if !Own(Default) {
+		t.Fatal("the change is your own version of the theme")
+	}
+	if got, _ := Load(Default); got.Color["accent"] != [2]string{"#112233", "#445566"} || got.Color["red"] != th.Color["red"] {
+		t.Fatalf("own version: %v", got.Color)
+	}
+	if err := Reset(Default); err != nil || Own(Default) {
+		t.Fatalf("reset: %v", err)
+	}
+	if got, _ := Load(Default); got.Color["accent"] != th.Color["accent"] {
+		t.Fatal("after a reset the built-in colors are back")
+	}
+}

@@ -160,7 +160,7 @@ func (m *Model) addItem(c collection, name string) {
 		}
 	}
 	m.openItem(c, name)
-	msg := fmt.Sprintf("New %s %s: set it up below; s applies", c.noun, name)
+	msg := fmt.Sprintf("New %s %s: set it up below; %s applies", c.noun, name, m.cmdKey("s"))
 	if c.after != nil {
 		msg += " · " + c.after(name)
 	}

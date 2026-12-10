@@ -15,14 +15,18 @@ type Settings struct {
 	// ConfirmReadable: ask before writing text typed into a setting, since
 	// every user on the machine can read it (the Nix store is world-readable).
 	ConfirmReadable bool
+	// Animations: moving decorations (the waving flag of a theme). Off for
+	// people who prefer no motion.
+	Animations bool
 }
 
 // Known lists the settings with what they do, for "gennix settings".
 var Known = map[string]string{
 	"confirm-readable": "on: ask for confirmation before writing text you typed into a setting, because every user on this machine can read it (the Nix store is world-readable). off: only warn.",
+	"animations":       "on: decorations may move (the waving flag of the Pride theme). off: everything stands still.",
 }
 
-var defaults = map[string]string{"confirm-readable": "on"}
+var defaults = map[string]string{"confirm-readable": "on", "animations": "on"}
 
 // Path is the settings file ("" when there is no home directory).
 func Path() string {
@@ -36,7 +40,7 @@ func Path() string {
 // Load reads the settings; a missing or unreadable file gives the defaults.
 func Load() Settings {
 	v := values()
-	return Settings{ConfirmReadable: v["confirm-readable"] != "off"}
+	return Settings{ConfirmReadable: v["confirm-readable"] != "off", Animations: v["animations"] != "off"}
 }
 
 func values() map[string]string {

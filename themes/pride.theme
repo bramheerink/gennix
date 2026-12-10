@@ -1,0 +1,20 @@
+# Pride: the six colors of the rainbow flag, one per role (blue for headings
+# and focus, violet for the logo, green for on, yellow for pending, red for
+# errors, orange for notices). Deeper tones on a light terminal.
+name: Pride
+accent:      #0047D6 #5C9BFF
+accent-deep: #750787 #8E1FA3
+mauve:       #750787 #D36BEA
+green:       #007A2B #3DD877
+yellow:      #8A6D00 #FFED00
+red:         #D10000 #FF5A5A
+peach:       #B85400 #FF8C00
+text:        #1E1A26 #F4F1F8
+subtle:      #615A70 #A59DB5
+border:      #D6CCE4 #4A3F5C
+surface:     #F0EAF7 #2C2436
+selection:   #E3D5F2 #3F3152
+on-color:    #1E1A26
+code:        github monokai
+# a small flag in the header that waves (Settings: Animations)
+flag:        #E40303 #FF8C00 #FFED00 #008026 #004DFF #750787

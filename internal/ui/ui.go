@@ -9,8 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
 	"slices"
 	"sort"
 	"strconv"
@@ -31,6 +29,7 @@ import (
 	"gennix/internal/nixsrc"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
+	"gennix/internal/settings"
 )
 
 type view int
@@ -44,10 +43,12 @@ const (
 	vOpts
 	vSearch
 	vPkgs
-	vPick   // choose a value from a list (enums, locales, time zones, …)
-	vApp    // one program: installed, running, its settings
-	vItem   // one item of a collection (a user, a mounted drive, …)
-	vRegion // language, time zone and regional formats as what you see
+	vPick     // choose a value from a list (enums, locales, time zones, …)
+	vApp      // one program: installed, running, its settings
+	vItem     // one item of a collection (a user, a mounted drive, …)
+	vRegion   // language, time zone and regional formats as what you see
+	vActions  // every action that can be used now, with its key (? or ctrl+p)
+	vSettings // gennix's own settings: safety questions, theme, colors
 )
 
 type entryKind int
@@ -76,6 +77,8 @@ const (
 	eAppAll   // in an app: search all its settings
 	eAddItem  // add an item to a collection (a user, a drive, …)
 	eAspect   // a row of the region screen (clock, money, …)
+	eAction   // an action in the actions menu
+	eSetting  // a row of the settings screen
 )
 
 type entry struct {
@@ -90,6 +93,7 @@ type entry struct {
 	choice optindex.Choice // picker: the value
 	short  string          // a shorter label (app view: the name within its module)
 	nested bool            // software list: a setting shown under its program, opened in place
+	act    int             // actions menu: the index in m.palette
 }
 
 type nav struct {
@@ -102,6 +106,7 @@ type nav struct {
 	itemName       string // vItem: anna
 	cursor, offset int
 	query          string
+	listFocus      bool // the list had the focus, not the search field
 }
 
 type (
@@ -165,9 +170,16 @@ type Model struct {
 	input         textinput.Model
 	editing       bool
 	editOpt       optindex.Option
-	readableAsked string // the typed text whose readability the user is asked to confirm
-	expanded      string // software list: the program whose settings are open under it
-	newFrom       string // when non-empty, the edit field asks for the name of a new configuration
+	readableAsked string   // the typed text whose readability the user is asked to confirm
+	palette       []action // the actions menu: what could be used on the screen it was opened from
+	listFocus     bool     // on a screen with a search field: the list has the focus (letters are commands)
+	panelFocus    int      // 1: the Changes panel and its buttons have the focus
+	wave          int      // the phase of the theme's waving flag
+	waving        bool     // the flag is moving (a tick is on its way)
+	animOff       bool     // the setting animations is off: nothing moves
+	btn           int      // the chosen button there
+	expanded      string   // software list: the program whose settings are open under it
+	newFrom       string   // when non-empty, the edit field asks for the name of a new configuration
 
 	preview    string
 	previewErr string
@@ -234,7 +246,7 @@ func New(a *app.App, store *configs.Store) (Model, error) {
 	s.Placeholder = "type to search"
 	in := textinput.New()
 	in.Prompt = ""
-	m := Model{a: a, store: store, search: s, input: in, optCh: map[string]app.Change{}, statusSt: stDim, openChap: map[string]bool{}}
+	m := Model{a: a, store: store, search: s, input: in, optCh: map[string]app.Change{}, statusSt: stDim, openChap: map[string]bool{}, animOff: !settings.Load().Animations}
 	m.view = vMine
 	m.reloadConfig()
 	if a.SystemConfig == "" {
@@ -248,7 +260,7 @@ func New(a *app.App, store *configs.Store) (Model, error) {
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadCatalogues(&m), spinTick())
+	return tea.Batch(loadCatalogues(&m), spinTick(), m.ensureWave())
 }
 
 func spinTick() tea.Cmd {
@@ -397,6 +409,10 @@ func (m *Model) rebuild() {
 		m.buildItem()
 	case vRegion:
 		m.buildRegion()
+	case vActions:
+		m.buildActions()
+	case vSettings:
+		m.buildSettings()
 	case vPkgs:
 		if q := m.search.Value(); q != "" && m.ix != nil {
 			for _, p := range m.ix.Search(q, 300) {
@@ -411,9 +427,11 @@ func (m *Model) rebuild() {
 }
 
 func (m *Model) open(v view, cat *optindex.Category, g *optindex.Group) {
+	m.nav.listFocus = m.listFocus
 	m.stack = append(m.stack, m.nav)
 	m.nav = nav{view: v, cat: cat, group: g}
-	if v == vSearch || v == vPkgs || v == vPick {
+	m.listFocus = false
+	if v == vSearch || v == vPkgs || v == vPick || v == vActions {
 		m.search.SetValue("")
 		m.search.Focus()
 		if v == vPkgs {
@@ -455,9 +473,14 @@ func (m *Model) back() {
 	}
 	m.nav = m.stack[len(m.stack)-1]
 	m.stack = m.stack[:len(m.stack)-1]
-	if m.view == vSearch || m.view == vPkgs || m.view == vPick {
+	m.listFocus = m.nav.listFocus
+	if m.searching() {
 		m.search.SetValue(m.query)
-		m.search.Focus()
+		if m.listFocus {
+			m.search.Blur()
+		} else {
+			m.search.Focus()
+		}
 	} else {
 		m.search.Blur()
 	}
@@ -466,7 +489,9 @@ func (m *Model) back() {
 	m.cursor, m.offset = min(cursor, max(0, len(m.entries)-1)), offset
 }
 
-func (m *Model) searching() bool { return m.view == vSearch || m.view == vPkgs || m.view == vPick }
+func (m *Model) searching() bool {
+	return m.view == vSearch || m.view == vPkgs || m.view == vPick || m.view == vActions
+}
 
 // ---------------------------------------------------------------------------
 // Update
@@ -491,6 +516,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.input.Width = max(10, m.width-40)
+	case waveMsg:
+		if len(flagColors) > 0 && !m.animOff {
+			m.wave++
+			m.waving = true
+			return waveTick()
+		}
+		m.waving = false
 	case spinMsg:
 		if m.busy != "" {
 			m.spin++
@@ -588,21 +620,30 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 
+	// the Changes panel has the focus: its buttons first
+	if m.panelFocus == 1 {
+		if cmd, ok := m.updatePanel(key); ok {
+			return cmd
+		}
+	}
+
 	if m.view == vMine && m.ox != nil {
 		if cmd, ok := m.mineKey(key); ok {
 			return cmd
 		}
 	}
 
-	// keys that work everywhere
+	// keys that work everywhere, also while typing
 	switch key {
 	case "ctrl+c":
 		return tea.Quit
-	case "up", "ctrl+p":
-		m.cursor = max(0, m.cursor-1)
-		return nil
-	case "down", "ctrl+n":
-		m.cursor = min(max(0, len(m.entries)-1), m.cursor+1)
+	case "?":
+		if !m.typing() {
+			m.openActions()
+			return nil
+		}
+	case "ctrl+p", "f1":
+		m.openActions()
 		return nil
 	case "pgup":
 		m.cursor = max(0, m.cursor-m.listHeight())
@@ -620,20 +661,28 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		m.back()
 		return nil
 	case "enter":
-		return m.activate()
-	case "ctrl+s":
-		return m.applyPending()
-	case "ctrl+t":
-		m.nextTheme()
-		return nil
+		v := m.view
+		cmd := m.activate()
+		// what you searched for is opened in place: on to the list (a picker
+		// keeps typing: you often choose several)
+		if m.view == v && m.searching() && v != vPick {
+			m.focusList()
+		}
+		return cmd
+	case "ctrl+s", "ctrl+r", "ctrl+t":
+		cmd, _ := m.runAction(key)
+		return cmd
 	}
 
-	if m.searching() {
-		// space installs while browsing; once you type, it is a space (a search
-		// for "image editor" must not install the selected package)
-		if key == " " && m.view == vPkgs && m.search.Value() == "" {
-			m.togglePkg()
-			return m.schedulePreview()
+	if m.typing() {
+		switch key {
+		case "down", "tab", "ctrl+n":
+			if len(m.entries) > 0 {
+				m.focusList()
+			}
+			return nil
+		case "up", "ctrl+p":
+			return nil
 		}
 		var cmd tea.Cmd
 		before := m.search.Value()
@@ -646,157 +695,34 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
+	// the list has the focus: moving, then the commands
 	switch key {
-	case "q":
-		if m.pendingCount() > 0 && !m.quitArm {
-			m.quitArm = true
-			m.setStatus(stWarn, "You have changes that are not applied. Press q again to quit anyway, s to apply them.")
+	case "up", "k", "ctrl+p":
+		if m.cursor == 0 && m.searching() {
+			m.focusSearch() // above the first row: the search field
 			return nil
 		}
-		return tea.Quit
-	case "k":
 		m.cursor = max(0, m.cursor-1)
-	case "j":
+		return nil
+	case "down", "j", "ctrl+n":
 		m.cursor = min(max(0, len(m.entries)-1), m.cursor+1)
+		return nil
+	case "tab": // on to the Changes panel and its buttons
+		if len(m.buttons()) > 0 {
+			m.panelFocus, m.btn = 1, 0
+		} else if m.searching() {
+			m.focusSearch()
+		}
+		return nil
 	case "g", "home":
 		m.cursor = 0
+		return nil
 	case "G", "end":
 		m.cursor = max(0, len(m.entries)-1)
-	case "right", "l":
-		return m.activate()
-	case "left", "h", "backspace":
-		m.back()
-	case "a":
-		m.advanced = !m.advanced
-		m.a.Advanced = m.advanced
-		m.rebuild()
-		if m.advanced {
-			m.setStatus(stWarn, "Advanced settings shown: these can make the machine unbootable or lock you out. Try changes in a VM (V) before deploying.")
-		} else {
-			m.setStatus(stDim, "Advanced settings hidden")
-		}
-	case "T":
-		if m.a.Untrusted == "" {
-			m.setStatus(stDim, "This configuration does not need a review (only adopted ones do)")
-			return nil
-		}
-		m.promptKind = "trust"
-		m.editing = true
-		m.input.Placeholder = "yes"
-		m.input.SetValue("")
-		m.input.Focus()
 		return nil
-	case "I":
-		if m.a.SystemConfig == "" {
-			m.setStatus(stWarn, "Pick or create a configuration first (C)")
-			return nil
-		}
-		if key == "A" {
-			return m.startDeploy() // inside the TUI
-		}
-		return m.startInspect(m.a.Dir(), m.a.Host)
-	case "i":
-		if e, ok := m.selected(); ok && e.kind == eConfig {
-			return m.startInspect(e.cfg.Dir, e.cfg.Host)
-		}
-	case "H":
-		if !m.a.HasHome() {
-			m.setStatus(stWarn, "Home Manager is not set up for this configuration. Set it up with: gennix home init")
-			return nil
-		}
-		if m.pendingCount() > 0 {
-			m.setStatus(stWarn, "Apply (s) or discard (r) your pending changes before switching between System and Home")
-			return nil
-		}
-		m.a.SetHome(!m.a.Home)
-		m.stack, m.nav, m.wins = nil, nav{view: vMine}, nil
-		m.ox = nil
-		m.reloadConfig()
-		m.rebuild()
-		m.busy, m.busyStart = "Loading the "+map[bool]string{true: "Home Manager", false: "NixOS"}[m.a.Home]+" catalogue…", time.Now()
-		a := m.a
-		return tea.Batch(spinTick(), func() tea.Msg {
-			ox, err := a.Options(context.Background())
-			if a.Home {
-				ox, err = a.HomeOptions(context.Background())
-			}
-			ix, _ := a.Index(context.Background())
-			return loadedMsg{ox: ox, ix: ix, err: err}
-		})
-	case "C":
-		if m.pendingCount() > 0 {
-			m.setStatus(stWarn, "Apply (s) or discard (r) your pending changes before switching configurations")
-			return nil
-		}
-		m.open(vStart, nil, nil)
-	case "/":
-		m.open(vSearch, nil, nil)
-	case "p":
-		m.open(vPkgs, nil, nil)
-	case " ":
-		if e, ok := m.selected(); ok && (e.kind == eOpt || e.kind == eMine || e.kind == eSuggest) {
-			m.toggleBool(e.opt)
-			m.rebuildKeep()
-			return m.schedulePreview()
-		}
-	case "d":
-		if e, ok := m.selected(); ok && (e.kind == eOpt || e.kind == eMine) {
-			m.unset(e.opt)
-			m.rebuildKeep()
-			return m.schedulePreview()
-		}
-	case "s":
-		return m.applyPending()
-	case "r":
-		if m.pendingCount() > 0 {
-			m.optCh, m.optOrder, m.addPkgs, m.rmPkgs = map[string]app.Change{}, nil, nil, nil
-			m.preview, m.previewErr = "", ""
-			m.recount()
-			m.setStatus(stWarn, "Discarded all pending changes")
-		}
-	case "u":
-		return m.run("Undoing the last version and verifying…", true, false, func(ctx context.Context) (string, error) {
-			return m.a.Undo(ctx)
-		})
-	case "R":
-		if m.busy != "" {
-			return nil
-		}
-		// the model is only changed by the loadedMsg, on the UI goroutine
-		m.busy, m.busyStart = "Refreshing the catalogues from channels.nixos.org…", time.Now()
-		a := m.a
-		return tea.Batch(spinTick(), func() tea.Msg {
-			ctx := context.Background()
-			if _, err := a.Refresh(ctx); err != nil {
-				return loadedMsg{err: err}
-			}
-			ox, err := a.Options(ctx)
-			if err != nil {
-				return loadedMsg{err: err}
-			}
-			ix, err := a.Index(ctx)
-			return loadedMsg{ox: ox, ix: ix, err: err}
-		})
-	case "V", "A":
-		if m.pendingCount() > 0 {
-			m.setStatus(stWarn, "Apply (s) or discard (r) your pending changes first")
-			return nil
-		}
-		sub := map[string]string{"V": "vm", "A": "apply"}[key]
-		self, err := os.Executable()
-		if err != nil {
-			m.setStatus(stErr, err.Error())
-			return nil
-		}
-		if m.a.SystemConfig == "" {
-			m.setStatus(stWarn, "Pick or create a configuration first (C)")
-			return nil
-		}
-		c := exec.Command(self, "-c", m.a.ConfigName, sub)
-		c.Env = append(os.Environ(), "GENNIX_FROM_TUI=1")
-		return tea.ExecProcess(c, func(err error) tea.Msg { return execMsg{err} })
 	}
-	return nil
+	cmd, _ := m.runAction(key)
+	return cmd
 }
 
 func (m *Model) selected() (entry, bool) {
@@ -881,6 +807,11 @@ func (m *Model) activate() tea.Cmd {
 		return m.schedulePreview()
 	case eAspect:
 		m.startRegionPick(e.short)
+	case eAction:
+		return m.runPalette(e.act)
+	case eSetting:
+		m.activateSetting(e.short)
+		return m.ensureWave()
 	case eOpt, eMine, eSuggest:
 		if e.opt.Type == "boolean" || e.opt.Type == "null or boolean" {
 			m.toggleBool(e.opt)
@@ -958,7 +889,7 @@ func (m *Model) togglePkg() {
 	// list: removing it means turning the module off, and back
 	if by := m.installedBy(n); by != "" && !slices.Contains(m.installed, n) && !slices.Contains(m.addPkgs, n) {
 		m.setPending(by, &app.Change{Option: by, Value: false})
-		m.setStatus(stWarn, n+" was installed by "+by+": that is turned off now (pending; s applies, space again undoes it)")
+		m.setStatus(stWarn, n+" was installed by "+by+": that is turned off now (pending; "+m.cmdKey("s")+" applies, space again undoes it)")
 		return
 	}
 	if en := m.programEnable(n); en != "" {
@@ -1062,6 +993,10 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 					m.addItem(c, val)
 				}
 				return m.schedulePreview()
+			}
+			if key, ok := strings.CutPrefix(k, "color:"); ok {
+				m.setColor(key, val)
+				return nil
 			}
 			if k == "source" {
 				return m.startInspect(val, "")
@@ -1259,4 +1194,23 @@ func wrap(s string, w int) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// discardPending throws away every pending change.
+func (m *Model) discardPending() {
+	if m.pendingCount() > 0 {
+		m.optCh, m.optOrder, m.addPkgs, m.rmPkgs = map[string]app.Change{}, nil, nil, nil
+		m.preview, m.previewErr = "", ""
+		m.recount()
+		m.setStatus(stWarn, "Discarded all pending changes")
+	}
+}
+
+// cmdKey is the key to show for a command letter: where you type (searching,
+// picking), a letter goes into the search, so it takes ctrl (s → ctrl+s).
+func (m Model) cmdKey(k string) string {
+	if m.typing() {
+		return "ctrl+" + k
+	}
+	return k
 }

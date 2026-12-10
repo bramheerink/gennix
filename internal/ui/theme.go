@@ -2,12 +2,15 @@ package ui
 
 import (
 	"fmt"
-
-	"gennix/themes"
+	"math"
 	"strings"
+	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+
+	"gennix/themes"
 )
 
 // Palette: NixOS blues with soft pastel accents, readable on dark and light
@@ -105,6 +108,9 @@ func stripANSI(s string) string { return ansi.Strip(s) }
 // codeStyle: the Chroma styles for code blocks in help texts (light, dark).
 var codeStyle = [2]string{"catppuccin-latte", "catppuccin-mocha"}
 
+// flagColors: the colors of the theme's waving flag (none: no flag).
+var flagColors []string
+
 // themeID is the theme in use.
 var themeID = themes.Default
 
@@ -118,6 +124,7 @@ func applyTheme(t themes.Theme) {
 	cMauve, cGreen, cYellow, cRed, cPeach = ac("mauve"), ac("green"), ac("yellow"), ac("red"), ac("peach")
 	cText, cSubtle, cBorder, cSurface, cSelBg, cOnColor = ac("text"), ac("subtle"), ac("border"), ac("surface"), ac("selection"), ac("on-color")
 	codeStyle = t.Code
+	flagColors = t.Flag
 	themeID = t.ID
 	sText = lipgloss.NewStyle().Foreground(cText)
 	sSubtle = lipgloss.NewStyle().Foreground(cSubtle)
@@ -174,4 +181,39 @@ func (m *Model) nextTheme() {
 		m.setStatus(stOK, msg)
 		return
 	}
+}
+
+// waveMsg moves the flag on.
+type waveMsg struct{}
+
+func waveTick() tea.Cmd {
+	return tea.Tick(180*time.Millisecond, func(time.Time) tea.Msg { return waveMsg{} })
+}
+
+// ensureWave starts the flag moving when the theme has one and animations
+// are on (and it is not moving yet).
+func (m *Model) ensureWave() tea.Cmd {
+	if m.waving || len(flagColors) == 0 || m.animOff {
+		return nil
+	}
+	m.waving = true
+	return waveTick()
+}
+
+// flag draws the theme's flag: a short ribbon in its colors whose height
+// waves gently (still when animations are off).
+func (m Model) flag() string {
+	if len(flagColors) == 0 {
+		return ""
+	}
+	const cols = 12
+	levels := []rune("▂▃▄▅▆▇")
+	var b strings.Builder
+	for x := 0; x < cols; x++ {
+		h := 2.5 + 2*math.Sin(float64(m.wave)*0.5-float64(x)*0.6)
+		i := max(0, min(len(levels)-1, int(math.Round(h))))
+		c := flagColors[x*len(flagColors)/cols]
+		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Render(string(levels[i])))
+	}
+	return b.String()
 }

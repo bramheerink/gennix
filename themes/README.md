@@ -32,6 +32,9 @@ starting with `#` are comments.
 | `selection`   | the background of the selected row                           |
 | `on-color`    | text on a colored label                                      |
 | `code`        | the [Chroma style](https://xyproto.github.io/splash/docs/) for code blocks |
+| `flag`        | optional: colors of a small flag next to the logo that waves (Pride), e.g. `flag: #E40303 #FF8C00 #FFED00 #008026 #004DFF #750787`; it stands still when animations are off |
 
-A theme needs every key; the tests check the built-in ones, and gennix tells
+You can also change every color in gennix itself: Settings (`,`) › Colors of this theme. That saves your own version of the theme here.
+
+A theme needs every key except `flag`; the tests check the built-in ones, and gennix tells
 you what is wrong with your own instead of starting with broken colors.

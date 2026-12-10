@@ -471,49 +471,61 @@ Start it with `gennix` (or `gennix tui`). The terminal must be at least
 - **The lower pane** shows pending changes with a live diff, and afterwards
   the result or a plain-language error.
 
-**Keys in lists (settings, categories, groups)**
+**One rule for keys.** Where there is a search field (Software, search,
+choosing a value), the field has the focus at first: what you type goes
+into it, and the field is lit with a `typing` label. Press `↓`, `tab` or
+`enter` to go to the list; the field turns grey. In the list, letters are
+commands, and they are the same on every screen. `/` (or `↑` on the first
+row) goes back to the field. The footer only names keys that work where you
+are, right now.
+
+**Everything is also in a menu.** `?` (or `ctrl+p` while typing) opens the
+actions menu: every action you can use on this screen now, with its key.
+Type to narrow it down and press `enter`: it runs on the screen you came
+from. So you never need to remember a key, and the menu teaches them.
+
+**Buttons.** `tab` from the list moves to the Changes panel at the bottom
+right. Its buttons are **apply** and **discard** when changes are pending,
+otherwise **undo**, **try in VM** and **deploy**. Choose with `←` `→`, run
+with `enter`; `tab` or `esc` goes back. The panel with the focus has a
+colored border.
+
+**Keys in the list**
 
 | Key | Action |
 |---|---|
-| `↑` `↓` (or `k` `j`, `ctrl+p` `ctrl+n`) | move |
+| `↑` `↓` (or `k` `j`) | move |
 | `pgup` `pgdown`, `g`/`home`, `G`/`end` | jump |
-| `enter` or `→`/`l` | open; on an option: toggle on/off, or edit its value |
+| `enter` or `→`/`l` | open; on an option: toggle on/off, or edit its value; on a program with settings (`▸`): open them right under it |
 | `esc`, `←`/`h`, `backspace` | back |
-| `space` | toggle an on/off option |
+| `space` | toggle an on/off option; install or remove a program |
 | `d` | back to the default (removes your setting) |
-| `/` | search all options |
+| `D` | in My machine: remove the whole group a setting belongs to |
+| `/` | search: the field on this screen, or all options |
 | `p` | software: search, install, remove |
-| `s` | apply all pending changes (verified, saved as one version) |
-| `r` | discard all pending changes |
-| `u` | undo the last version (again: one more step back) |
-| `D` | in My machine: remove the whole group a setting belongs to (e.g. all regional formats) |
-| `T` | allow checking an adopted configuration you reviewed (only shown when one is NOT REVIEWED) |
-| `a` | show or hide Advanced settings |
-| `H` | switch between System and Home (after `gennix home init`) |
-| `I` | explain the selected configuration ("what does this do for me?") **(new)** |
-| `C` | configurations: switch, create, look at another one |
+| `s` (`ctrl+s` anywhere) | apply all pending changes (verified, saved as one version) |
+| `r` (`ctrl+r` anywhere) | discard all pending changes |
+| `u` | undo the last version |
 | `V` | try the configuration in a VM (`gennix vm`) |
 | `A` | deploy (`gennix apply`, in the terminal) |
+| `T` | allow checking an adopted configuration you reviewed |
+| `a` | show or hide Advanced settings |
+| `H` | switch between System and Home (after `gennix home init`) |
+| `I` | explain the configuration ("what does this do for me?") |
+| `C` | configurations: switch, create, look at another one |
+| `,` | settings: safety questions, motion, theme and colors |
 | `R` | refresh the catalogues |
+| `?` | all actions |
+| `tab` | to the buttons of the Changes panel |
 | `ctrl+u` / `ctrl+d` | scroll the lower pane |
+| `ctrl+t` | next color theme |
 | `q` | quit (press twice if changes are still pending) |
 | `ctrl+c` | quit immediately |
 
-When you edit a value, the footer shows an input field with the option's
-type. Press `enter` to confirm and `esc` to cancel. An empty value means
-"back to the NixOS default". Write lists as JSON, for example `[22, 443]`.
-
-**Keys in the search views** (`/` for options, `p` for software). Anything
-you type goes into the search field, so letter keys don't work as commands
-here:
-
-| Key | Action |
-|---|---|
-| type | search |
-| `enter` | toggle or edit the option; in software: install/remove |
-| `space` | in software: mark to install or remove |
-| `ctrl+s` | apply pending changes |
-| `esc` | back |
+When you edit a value, the panel at the top right shows an input field with
+the option's type. Press `enter` to confirm and `esc` to cancel. An empty
+value means "back to the NixOS default". Write lists as JSON, for example
+`[22, 443]`.
 
 **The Configurations screen** (`C`) lists your configurations. It also
 offers *Look at a configuration — yours or someone else's* **(new)**, *New
@@ -528,7 +540,7 @@ flake with several machines, pick the machine first. After adopting, press
 
 You can't switch configurations, switch between System and Home, or start a
 VM or deploy while changes are pending. gennix asks you to apply (`s`) or
-discard (`r`) them first.
+discard (`r`) them first, or use the buttons (`tab`).
 
 **Help texts and links (new).** The explanations in the Details panel are
 Markdown files in `texts/` (see `texts/README.md`): `code` is peach, the most
@@ -539,12 +551,25 @@ opens that option or package. `esc` brings you back. Texts are shown in your
 language when someone has translated them (`GENNIX_LANG=nl`, or your `LANG`),
 otherwise in English.
 
-**Color themes (new).** `ctrl+t` switches to the next theme: NixOS (the
-default), Dracula, Gruvbox, High contrast, Nord and Solarized. gennix
-remembers your choice in `~/.config/gennix/theme`; `GENNIX_THEME=nord` picks
-one for a single run. To make your own, copy a file from `themes/` to
-`~/.config/gennix/themes/<name>.theme` and change the colors; see
-`themes/README.md`.
+**Settings and color themes.** `,` (or *Settings* in the `?` menu) opens
+gennix's own settings:
+
+- **Safety:** ask before writing text you typed (see 6.10).
+- **Motion:** animations on or off. Some themes have a small flag next to
+  the logo that waves gently; off, it stands still.
+- **Theme:** NixOS (the default), Dracula, Gruvbox, High contrast, Nord,
+  Pride (the six colors of the rainbow flag, with a waving flag) and
+  Solarized. `enter` uses one at once; `ctrl+t` switches to the next one
+  anywhere. gennix remembers your choice in `~/.config/gennix/theme`, and
+  `GENNIX_THEME=nord` picks one for a single run.
+- **Colors of this theme:** all 13 colors, each with a light and a dark
+  value and where it is used. `enter` changes one (`#7EBAE4`, or two:
+  `#3B6CB5 #7EBAE4`). Your changes are saved as your own version of the
+  theme in `~/.config/gennix/themes/`; *Back to the built-in colors* removes
+  it. A theme file can also be written by hand; see `themes/README.md`.
+
+On the command line, `gennix settings` lists the settings and
+`gennix settings set <name> on|off` changes one.
 
 ## 6. Common tasks
 

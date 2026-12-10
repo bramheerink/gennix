@@ -33,7 +33,7 @@ func (m Model) View() string {
 	lowH := max(8, bodyH*45/100)
 	topH := bodyH - lowH
 
-	left := panel(m.breadcrumb(), m.leftLines(lw-3), lw, bodyH, !m.editing)
+	left := panel(m.breadcrumb(), m.leftLines(lw-3), lw, bodyH, !m.editing && m.panelFocus == 0)
 	detailTitle := "Details"
 	if e, ok := m.selected(); ok && e.kind == eOpt {
 		detailTitle = "Option"
@@ -50,12 +50,15 @@ func (m Model) View() string {
 	}
 	right := lipgloss.JoinVertical(lipgloss.Left,
 		panel(detailTitle, detail, rw, topH, m.editing),
-		panel(lowTitle, m.lowerLines(rw-3, lowH-2), rw, lowH, m.pendingCount() > 0))
+		panel(lowTitle, m.lowerLines(rw-3, lowH-2), rw, lowH, m.panelFocus == 1))
 	return lipgloss.JoinVertical(lipgloss.Left, m.header(), lipgloss.JoinHorizontal(lipgloss.Top, left, right), m.footer())
 }
 
 func (m Model) header() string {
 	logo := lipgloss.NewStyle().Background(cNixDeep).Foreground(lipgloss.Color("#FFFFFF")).Bold(true).Padding(0, 1).Render("◈ gennix")
+	if f := m.flag(); f != "" {
+		logo += " " + f
+	}
 	cfg := softPill("no configuration · press C", cSubtle)
 	if m.a.ConfigName != "" {
 		cfg = softPill("● "+m.a.ConfigName, cNixLight)
@@ -71,7 +74,7 @@ func (m Model) header() string {
 	}
 	state := sSubtle.Render("✓ nothing pending")
 	if n := m.pendingCount(); n > 0 {
-		state = pill(fmt.Sprintf("● %d pending", n), cYellow) + sSubtle.Render("  s to apply")
+		state = pill(fmt.Sprintf("● %d pending", n), cYellow) + sSubtle.Render("  "+m.cmdKey("s")+" to apply")
 	}
 	if m.busy != "" {
 		state = pill(spinFrame[m.spin%len(spinFrame)]+" working", cMauve)
@@ -96,6 +99,10 @@ func (m Model) header() string {
 
 func (m Model) breadcrumb() string {
 	switch m.view {
+	case vActions:
+		return "Actions · what you can do here"
+	case vSettings:
+		return "Settings"
 	case vStart:
 		return "Configurations"
 	case vGroups:
@@ -142,7 +149,14 @@ func (m Model) breadcrumb() string {
 func (m Model) leftLines(w int) []string {
 	var out []string
 	if m.searching() {
-		out = append(out, m.search.View(), sSubtle.Render(strings.Repeat("─", w)))
+		// the mode shows: typing in the field (bright, a heavy line under it)
+		// or in the list (the field greyed out)
+		if m.typing() {
+			mode := pill("typing", cNixLight) + " "
+			out = append(out, mode+m.search.View(), lipgloss.NewStyle().Foreground(cNixLight).Render(strings.Repeat("━", w)))
+		} else {
+			out = append(out, sSubtle.Render(fit(stripANSI(m.search.View()), w-12))+"  "+sSubtle.Render("/: search"), sSubtle.Render(strings.Repeat("─", w)))
+		}
 	}
 	if m.ox == nil && m.view != vStart {
 		if m.loadErr != nil {
@@ -272,6 +286,16 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if c, ok := collectionOf(e.short); ok {
 			label = "  add a " + c.noun + "…"
 			detail = c.prefix + ".<name>"
+		}
+	case eSetting:
+		icon, label, detail = m.settingRow(e.short)
+		iconSt = sAccent
+	case eAction:
+		if e.act < len(m.palette) {
+			a := m.palette[e.act]
+			icon, iconSt = "›", sAccent
+			label = a.label
+			badge = keyHint(a.key, "")
 		}
 	case eAppAll:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
@@ -474,6 +498,9 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 	if e.kind == eMine || e.kind == eSuggest {
 		share = 68 // the setting's name matters more than its value here
 	}
+	if e.kind == eAction || e.kind == eSetting {
+		share = 85 // the action is the row; its key sits at the right
+	}
 	if detail == "" && badge == "" {
 		share = 100 // nothing else on the row: the label may use it all
 	}
@@ -484,6 +511,11 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 	detail = fitANSI(detail, detailW)
 
 	if sel {
+		if m.typing() { // the keys go to the search field: the list is not where you are
+			body := " " + iconSt.Render(icon) + " " + labelSt.Underline(true).Render(label) + "  " + detailSt.Render(detail)
+			pad := max(0, w-lipgloss.Width(body)-badgeW)
+			return body + strings.Repeat(" ", pad) + badge
+		}
 		bar := lipgloss.NewStyle().Foreground(cNixLight).Background(cSelBg).Render("▌")
 		row := lipgloss.NewStyle().Background(cSelBg)
 		body := iconSt.Background(cSelBg).Render(icon) + row.Render(" ") +
@@ -630,9 +662,32 @@ func (m Model) detailLines(w int) []string {
 		}
 		row("NixOS", c.prefix+".<name>", sSubtle)
 		gap()
-		add(sSubtle, "Nothing changes on the machine until you apply (s) and deploy (A).")
+		add(sSubtle, "Nothing changes on the machine until you apply ("+m.cmdKey("s")+") and deploy (A).")
 		gap()
 		out = append(out, keyHint("enter", "choose a name"))
+	case eSetting:
+		title, ls := m.settingHelp(e.short)
+		add(sBold, title)
+		gap()
+		for _, l := range ls {
+			add(sText, l)
+			gap()
+		}
+	case eAction:
+		if e.act < len(m.palette) {
+			a := m.palette[e.act]
+			add(sBold, a.label)
+			gap()
+			keys := []string{a.key}
+			for _, k := range a.alt {
+				if strings.TrimSpace(k) != "" {
+					keys = append(keys, k)
+				}
+			}
+			row("key", strings.Join(keys, " · "), sAccent)
+			gap()
+			add(sSubtle, "Enter runs it on the screen you came from. Next time you can press the key there instead.")
+		}
 	case eAppAll:
 		help(sBold)
 		gap()
@@ -868,6 +923,12 @@ func (m Model) detailLines(w int) []string {
 
 func (m Model) lowerLines(w, h int) []string {
 	var lines []string
+	// the buttons of this panel, always on top: tab reaches them
+	if m.busy == "" {
+		if b := m.buttonLine(); b != "" {
+			lines = append(lines, b, "")
+		}
+	}
 	add := func(st lipgloss.Style, s string) {
 		for _, l := range wrap(s, w) {
 			lines = append(lines, st.Render(l))
@@ -901,7 +962,6 @@ func (m Model) lowerLines(w, h int) []string {
 		for _, l := range strings.Split(strings.TrimRight(m.preview, "\n"), "\n") {
 			addDiff(l)
 		}
-		lines = append(lines, "", keyHint("s", "apply")+"  "+keyHint("r", "discard"))
 	case m.result != "":
 		for i, l := range strings.Split(strings.TrimRight(m.result, "\n"), "\n") {
 			if i == 0 && !m.resultOK {
@@ -918,7 +978,6 @@ func (m Model) lowerLines(w, h int) []string {
 		add(sText, "Nothing pending.")
 		lines = append(lines, "")
 		add(sSubtle, "Changes you make are collected here with a live diff. Applying writes them into the configuration, verifies the whole system and saves one version.")
-		lines = append(lines, "", keyHint("u", "undo last version")+"  "+keyHint("V", "try in VM")+"  "+keyHint("A", "deploy"))
 		if title, cmd := m.updateDue(); cmd != "" {
 			lines = append(lines, "")
 			add(sAccent, title)
@@ -941,6 +1000,8 @@ func (m Model) footer() string {
 		return sBold.Render(" Allow checking "+m.a.ConfigName+"? Its Nix code runs with your permissions. Read it first (esc, then I). Type yes › ") + m.input.View() + "\n " + keyHint("enter", "allow") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   from "+m.a.Untrusted)
 	case m.editing && strings.HasPrefix(m.promptKind, "add:"):
 		return sSubtle.Render(" typing in the panel at the top right") + "\n " + keyHint("enter", "add") + "  " + keyHint("esc", "cancel")
+	case m.editing && strings.HasPrefix(m.promptKind, "color:"):
+		return sBold.Render(" "+strings.TrimPrefix(m.promptKind, "color:")+" › ") + m.input.View() + "\n " + keyHint("enter", "save") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   one color for both backgrounds, or light and dark")
 	case m.editing && m.promptKind == "adoptname":
 		return sBold.Render(" Name for your copy › ") + m.input.View() + "\n " + keyHint("enter", "adopt") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   nothing on your system changes")
 	case m.view == vReport:
@@ -953,32 +1014,7 @@ func (m Model) footer() string {
 	case m.status != "":
 		line1 = m.statusSt.Render(fit(" "+m.status, m.width))
 	}
-	var hints []string
-	switch m.view {
-	case vStart:
-		hints = []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("i", "explain it"), keyHint("esc", "back"), keyHint("q", "quit")}
-	case vPkgs:
-		hints = []string{keyHint("type", "search"), keyHint("enter", "open ▸ · install"), keyHint("space", "install (while browsing)"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
-	case vApp:
-		hints = []string{keyHint("enter", "install · turn on/off · edit"), keyHint("d", "remove a setting"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
-	case vSearch:
-		hints = []string{keyHint("type", "search"), keyHint("enter", "toggle/edit"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
-	case vRegion:
-		hints = []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
-	case vPick:
-		hints = []string{keyHint("type", "filter"), keyHint("↑↓", "move")}
-		if m.pickMode != pickOne {
-			hints = append(hints, keyHint("enter", "add or remove"), keyHint("esc", "done"))
-		} else {
-			hints = append(hints, keyHint("enter", "choose"), keyHint("esc", "cancel"))
-		}
-	case vMine:
-		hints = []string{keyHint("enter", "open/edit"), keyHint("space", "on/off"), keyHint("d", "remove"), keyHint("D", "remove its group"), keyHint("/", "search all"), keyHint("p", "software"),
-			keyHint("s", "apply"), keyHint("u", "undo"), keyHint("V", "try in vm"), keyHint("A", "deploy"), keyHint("B", "browse all"), keyHint("a", "advanced"), keyHint("I", "explain"), keyHint("C", "configs"), keyHint("q", "quit")}
-	default:
-		hints = []string{keyHint("enter", "open"), keyHint("space", "toggle"), keyHint("/", "search"), keyHint("p", "software"),
-			keyHint("s", "apply"), keyHint("u", "undo"), keyHint("a", "advanced"), keyHint("H", "home"), keyHint("I", "explain"), keyHint("C", "configs"), keyHint("V", "vm"), keyHint("A", "deploy"), keyHint("R", "refresh"), keyHint("q", "quit")}
-	}
+	hints := m.footerHints()
 	// which gennix this is, at the bottom right
 	ver := sSubtle.Render(buildinfo.String() + " ")
 	keys := " "
