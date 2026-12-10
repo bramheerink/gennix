@@ -89,6 +89,7 @@ type entry struct {
 	base   optindex.Option // My machine: the catalogue option behind a concrete setting
 	choice optindex.Choice // picker: the value
 	short  string          // a shorter label (app view: the name within its module)
+	nested bool            // software list: a setting shown under its program, opened in place
 }
 
 type nav struct {
@@ -165,6 +166,7 @@ type Model struct {
 	editing       bool
 	editOpt       optindex.Option
 	readableAsked string // the typed text whose readability the user is asked to confirm
+	expanded      string // software list: the program whose settings are open under it
 	newFrom       string // when non-empty, the edit field asks for the name of a new configuration
 
 	preview    string
@@ -403,6 +405,7 @@ func (m *Model) rebuild() {
 		} else {
 			m.buildStore()
 		}
+		m.expandPkgs()
 	}
 	m.cursor = max(0, min(m.cursor, len(m.entries)-1))
 }
@@ -836,7 +839,19 @@ func (m *Model) activate() tea.Cmd {
 		m.wins = nil
 		return m.probeGroup()
 	case ePkg:
-		if a, ok := m.appOf(e.pkg.Attr); ok && m.view != vApp {
+		if _, ok := m.appOf(e.pkg.Attr); ok && m.view == vPkgs && !e.nested {
+			// open (or close) its settings right under it
+			if m.expanded == e.pkg.Attr {
+				m.expanded = ""
+			} else {
+				m.expanded = e.pkg.Attr
+			}
+			cur := m.cursor
+			m.rebuild()
+			m.cursor = cur // the rows open below it
+			return nil
+		}
+		if a, ok := m.appOf(e.pkg.Attr); ok && m.view != vApp && !e.nested {
 			m.openApp(e.pkg, a)
 			return nil
 		}
@@ -850,6 +865,10 @@ func (m *Model) activate() tea.Cmd {
 		return nil
 	case eAppAll:
 		a := m.app
+		if e.nested {
+			a, _ = m.appOf(e.pkg.Attr)
+			m.appPkg = e.pkg
+		}
 		m.open(vSearch, nil, nil)
 		m.app = a
 		m.search.Placeholder = "search the settings of " + m.appTitle()

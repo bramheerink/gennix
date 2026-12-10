@@ -46,6 +46,14 @@ func (m *Model) buildApp() {
 		return
 	}
 	m.entries = append(m.entries, entry{kind: ePkg, pkg: m.appPkg})
+	m.entries = append(m.entries, m.appRows(a)...)
+	m.entries = append(m.entries, entry{kind: eAppAll})
+}
+
+// appRows: per module a heading, its switch, what your configuration sets,
+// the commonly changed settings and its most used on/off settings.
+func (m *Model) appRows(a *apps.App) []entry {
+	var out []entry
 	x := m.appIndex()
 	seen := map[string]bool{}
 	// per module: a heading, its switch, what your configuration sets, the
@@ -95,10 +103,35 @@ func (m *Model) buildApp() {
 		if b, ok := optindex.BlockOf(md.Prefix + ".enable"); ok && b.Whole {
 			title += " · turned off in gennix (security)"
 		}
-		m.entries = append(m.entries, entry{kind: eHead, chap: title})
-		m.entries = append(m.entries, rows...)
+		out = append(out, entry{kind: eHead, chap: title})
+		out = append(out, rows...)
 	}
-	m.entries = append(m.entries, entry{kind: eAppAll})
+	return out
+}
+
+// expandPkgs opens the settings of the expanded program under its row in the
+// software list, instead of on a screen of its own.
+func (m *Model) expandPkgs() {
+	if m.expanded == "" {
+		return
+	}
+	for i, e := range m.entries {
+		if e.kind != ePkg || e.pkg.Attr != m.expanded {
+			continue
+		}
+		a, ok := m.appOf(e.pkg.Attr)
+		if !ok {
+			return
+		}
+		rows := append([]entry{{kind: ePkg, short: "install"}}, m.appRows(a)...)
+		rows = append(rows, entry{kind: eAppAll, pkg: e.pkg})
+		for j := range rows {
+			rows[j].nested = true
+			rows[j].pkg = e.pkg
+		}
+		m.entries = slices.Insert(m.entries, i+1, rows...)
+		return
+	}
 }
 
 // moduleTitle: "services.openssh · runs in the background".

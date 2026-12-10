@@ -770,23 +770,35 @@ func TestAppView(t *testing.T) {
 	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
 	mm := m.(Model)
 	mm.open(vPkgs, nil, nil)
-	mm.entries = []entry{{kind: ePkg, pkg: ix.Pkgs[0]}}
+	m = mm
+	for _, k := range "steam" {
+		m, _ = m.Update(key(string(k)))
+	}
+	mm = m.(Model)
 	mm.cursor = 0
 	m = mm
 	m, _ = m.Update(key("enter"))
 	mm = m.(Model)
-	if mm.view != vApp {
-		t.Fatalf("enter must open the app view, view %v", mm.view)
+	if mm.view != vPkgs || !strings.Contains(m.View(), "▾ steam") {
+		t.Fatalf("enter must open its settings under it, in the same list: view %v\n%s", mm.view, m.View())
 	}
 	var kinds []string
 	for _, e := range mm.entries {
 		kinds = append(kinds, fmt.Sprint(e.kind, ":", e.opt.Name, e.pkg.Attr))
 	}
-	if len(mm.entries) < 4 || mm.entries[0].kind != ePkg || mm.entries[1].kind != eHead || mm.entries[2].opt.Name != "programs.steam.enable" || mm.entries[len(mm.entries)-1].kind != eAppAll {
+	if len(mm.entries) < 5 || mm.entries[0].kind != ePkg || mm.entries[1].short != "install" || mm.entries[2].kind != eHead || mm.entries[3].opt.Name != "programs.steam.enable" || mm.entries[len(mm.entries)-1].kind != eAppAll || !mm.entries[2].nested {
 		t.Fatalf("app view rows: %v", kinds)
 	}
+	// install the program from its own row
+	mm.cursor = 1
+	m = mm
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if !slices.Contains(mm.addPkgs, "steam") {
+		t.Fatalf("enter on the program row installs it: %v", mm.addPkgs)
+	}
 	// turn it on
-	mm.cursor = 2
+	mm.cursor = 3
 	m = mm
 	m, _ = m.Update(key("enter"))
 	mm = m.(Model)
@@ -1464,5 +1476,35 @@ func TestReadableConfirm(t *testing.T) {
 	c, ok := m.(Model).optCh["services.foo.motd"]
 	if !ok || c.Value != "hi" || !c.Confirmed {
 		t.Fatalf("the second enter confirms: %+v", c)
+	}
+}
+
+// TestExpandCollapse: enter on an open program closes it again.
+func TestExpandCollapse(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	a := &app.App{}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "programs.steam.enable", Type: "boolean", Default: "false", Desc: "Whether to enable Steam.", Decl: "programs/steam.nix"},
+		{Name: "programs.steam.package", Type: "package", Default: "pkgs.steam", Desc: "The Steam package.", Decl: "programs/steam.nix"}})
+	ix := pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "steam", Version: "1.0", Desc: "Digital distribution platform"}})
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	mm := m.(Model)
+	mm.open(vPkgs, nil, nil)
+	m = mm
+	for _, k := range "steam" {
+		m, _ = m.Update(key(string(k)))
+	}
+	n := len(m.(Model).entries)
+	m, _ = m.Update(key("enter"))
+	if len(m.(Model).entries) <= n {
+		t.Fatal("enter opens the settings")
+	}
+	m, _ = m.Update(key("enter"))
+	if len(m.(Model).entries) != n || !strings.Contains(m.View(), "▸ steam") {
+		t.Fatalf("enter again closes them\n%s", m.View())
 	}
 }

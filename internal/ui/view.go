@@ -175,6 +175,15 @@ func (m Model) leftLines(w int) []string {
 // entryLine renders one list row: an icon or marker, a label, and a dimmer
 // detail column. The selected row gets an accent bar and a highlighted background.
 func (m Model) entryLine(e entry, idx, w int, sel bool) string {
+	if e.nested { // under its program in the software list
+		const ind = "    "
+		e.nested = false
+		line := m.entryLine(e, idx, w-len(ind), sel)
+		if sel {
+			return lipgloss.NewStyle().Background(cSelBg).Render(ind) + line
+		}
+		return ind + line
+	}
 	icon, iconSt := " ", sSubtle
 	label, labelSt := "", sText
 	detail, detailSt := "", sSubtle
@@ -265,7 +274,14 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		}
 	case eAppAll:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
-		label = fmt.Sprintf("  search all %d settings of %s…", m.appSettingsCount(m.app), m.appTitle())
+		a, title := m.app, m.appTitle()
+		if e.pkg.Attr != "" {
+			a, _ = m.appOf(e.pkg.Attr)
+			title = e.pkg.Attr
+		}
+		if a != nil {
+			label = fmt.Sprintf("  search all %d settings of %s…", m.appSettingsCount(a), title)
+		}
 	case eAddIn:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
 		label = "  search all settings of " + e.chap + "…"
@@ -376,6 +392,13 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			iconSt, labelSt = sYellow, sYellow
 		}
 		label = e.pkg.Attr
+		if _, ok := m.appOf(e.pkg.Attr); ok && m.view == vPkgs && e.short != "install" {
+			if m.expanded == e.pkg.Attr {
+				label = "▾ " + label
+			} else {
+				label = "▸ " + label
+			}
+		}
 		desc := e.pkg.Desc
 		if m.ix != nil {
 			if info, ok := m.ix.Info(e.pkg.Attr); ok && info.Blurb != "" {
@@ -386,6 +409,13 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			label = "  " + label
 		}
 		detail = sPeach.Render(e.pkg.Version) + "  " + desc
+		if e.short == "install" { // the program itself, first under its open row
+			label = "the program " + e.pkg.Attr
+			detail = "not installed · enter installs it"
+			if on {
+				detail = "installed · enter removes it"
+			}
+		}
 		if pkgindex.IsFavorite(e.pkg.Attr) {
 			detail = sYellow.Render("★ ") + detail
 		}
@@ -931,7 +961,7 @@ func (m Model) footer() string {
 	case vStart:
 		hints = []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("i", "explain it"), keyHint("esc", "back"), keyHint("q", "quit")}
 	case vPkgs:
-		hints = []string{keyHint("type", "search"), keyHint("enter", "open · install/remove"), keyHint("space", "install (while browsing)"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
+		hints = []string{keyHint("type", "search"), keyHint("enter", "open ▸ · install"), keyHint("space", "install (while browsing)"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vApp:
 		hints = []string{keyHint("enter", "install · turn on/off · edit"), keyHint("d", "remove a setting"), keyHint("ctrl+s", "apply"), keyHint("esc", "back")}
 	case vSearch:

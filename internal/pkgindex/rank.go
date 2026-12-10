@@ -394,7 +394,7 @@ func isWordByte(c byte) bool {
 func addFavorites(ov map[string]Info, tsv string) {
 	for _, line := range strings.Split(tsv, "\n") {
 		f := strings.Split(line, "\t")
-		if strings.HasPrefix(line, "#") || len(f) < 4 || f[0] == "" {
+		if strings.HasPrefix(line, "#") || len(f) < 3 || f[0] == "" {
 			continue
 		}
 		in := ov[f[0]]
@@ -410,7 +410,7 @@ func addFavorites(ov map[string]Info, tsv string) {
 				in.Keywords = append(in.Keywords, k)
 			}
 		}
-		if f[3] != "" {
+		if len(f) > 3 && f[3] != "" {
 			in.Blurb = f[3]
 		}
 		ov[f[0]] = in
@@ -421,7 +421,7 @@ func addFavorites(ov map[string]Info, tsv string) {
 func Favorites() []string {
 	var out []string
 	for _, line := range strings.Split(favoritesTSV, "\n") {
-		if f := strings.Split(line, "\t"); !strings.HasPrefix(line, "#") && len(f) >= 4 && f[0] != "" {
+		if f := strings.Split(line, "\t"); !strings.HasPrefix(line, "#") && len(f) >= 3 && f[0] != "" {
 			out = append(out, f[0])
 		}
 	}

@@ -132,6 +132,9 @@ func TestFavorites(t *testing.T) {
 	if err != nil {
 		t.Skipf("no cached package list for %s: %v", channel, err)
 	}
+	if n := len(Favorites()); n < 50 {
+		t.Errorf("only %d favorites read from favorites.tsv", n)
+	}
 	for _, a := range Favorites() {
 		if _, ok := ix.Lookup(a); !ok {
 			t.Errorf("favorite %s is not in %s (renamed or removed?)", a, channel)
