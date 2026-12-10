@@ -110,7 +110,8 @@ Try and deploy
   upgrade [--check] [--dry]   move to the next NixOS release (e.g. 26.11 → 27.05): renamed options are
                               renamed, the release notes that concern you are shown, Home Manager
                               moves along, stateVersion stays. --check: only report, change nothing
-  rollback [N] [--test]        go back to an earlier system generation (tried first, like a deploy)
+  rollback [N] [--test]        go back to an earlier system generation (tried first, like a deploy);
+                              for a configuration deployed to another machine: that machine's generations
   boottest                    boot the configuration headless in a VM and check that it comes up
                               (no failed services; screenshot of the login screen for desktops)
 
@@ -292,6 +293,9 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 	// commands that do not need a selected configuration
 	switch cmd {
 	case "rollback":
+		if cfgErr == nil && a.Remote != "" {
+			return runRemoteRollback(ctx, a, rest)
+		}
 		return runRollback(rest)
 	case "activate":
 		return runActivate(rest)

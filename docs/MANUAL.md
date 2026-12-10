@@ -1129,11 +1129,20 @@ this computer. The TUI's header shows the target: `● nuc → root@nuc`.
    off SSH or the network, "keep" can't arrive, and the machine switches
    back. You can't lock yourself out.
 
-Not yet possible for another machine: `update`/`upgrade`, so update its
-channel there (`nix-channel --update`) and then `apply`. `rollback` is also
-not possible yet, so use `restore <version>` and `apply`, or the boot
-menu. Passwords for new users: set them there with `ssh root@nuc passwd
-<user>`.
+**Updating and going back work the same way:**
+
+- `gennix -c nuc update` and `gennix -c nuc upgrade` move the configuration
+  to newer NixOS code, build here, and try and keep it there. Afterwards root's
+  channel *on that machine* is pointed at the new release. If that step fails,
+  gennix keeps building with the new release anyway: it never quietly moves a
+  machine back.
+- `gennix -c nuc rollback [N]` goes back to one of **that machine's own
+  generations** (they are already there: nothing is built or copied). It
+  first shows what changes and checks that you can still reach the machine
+  with that generation. A generation without SSH, or one where root doesn't
+  accept your key yet, is refused.
+
+Passwords for new users: set them there with `ssh root@nuc passwd <user>`.
 
 To use a specific key, use your `~/.ssh/config` (`Host nuc`,
 `IdentityFile …`), or set `NIX_SSHOPTS` as you would for Nix itself. The

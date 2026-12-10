@@ -226,6 +226,11 @@ expect "a target is root on another machine" 1 "as root" -- "$G" -c other target
 expect "a target cannot smuggle ssh options" 1 "not a machine to deploy to" -- "$G" -c other target "root@-oProxyCommand=touch"
 expect "an unknown machine is refused before it is recorded" 1 "cannot find the machine|cannot reach" -- "$G" -c other target root@gennix-test.invalid
 expect "the configuration stays on this machine" 0 "deployed to this machine" -- "$G" -c other target
+# a target that was set while the machine was reachable, and is not now
+sed -i 's|^    "other": {$|    "other": {\n      "target": "root@gennix-test.invalid",|' $GENNIX_HOME/.gennix.json
+expect "rollback goes to the target's generations" 1 "cannot find the machine|cannot reach" -- "$G" -c other rollback --dry
+expect "update reads the target first" 1 "Nothing on gennix-test.invalid was changed" -- "$G" -c other update --check
+"$G" -c other target local >/dev/null 2>&1
 out=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"adopt_config","arguments":{"source":"root@nuc:/etc/nixos","name":"x"}}}')
 if grep -q 'agent cannot take over' <<<"$out"; then ok "an agent cannot adopt another machine over SSH"; else bad "an agent cannot adopt another machine over SSH" "$out"; fi
 

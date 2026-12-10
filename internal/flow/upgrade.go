@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
@@ -31,24 +32,29 @@ type UpgradeOptions struct {
 //
 //	running? → prepare + check (report) → yes? → save → build → guards → trial → keep → channel
 func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOptions, ui UI) error {
+	system := "your system"
+	if a.Remote != "" {
+		system = a.Remote.Host()
+	}
 	fail := func(format string, v ...any) error {
-		return fmt.Errorf(format+"\nNothing on your system was changed.", v...)
+		return fmt.Errorf(format+"\nNothing on "+system+" was changed.", v...)
 	}
 	if a.ConfigName == "system" {
 		return fail("the running system's own configuration (/etc/nixos) is never changed by gennix; make your own copy with: gennix new <name>")
-	}
-	if a.Remote != "" {
-		return fmt.Errorf("configuration %s is deployed to %s: updating another machine's NixOS is not possible yet (it builds with that machine's own channel). Update there with nix-channel --update, then deploy with gennix apply", a.ConfigName, a.Remote)
 	}
 	unlock := a.HoldEdits() // no other change until this is done (the trial is short)
 	defer unlock()
 	if err := workspace.Clean(a.Dir()); err != nil {
 		return fail("%v", err)
 	}
+	// on another machine: read it, and start from the NixOS release it runs
+	if err := ui.onMachine(ctx, a, store); err != nil {
+		return fail("%v", err)
+	}
 	rev := workspace.Head(a.Dir())
-	if name, ver := deploy.RunningConfig(); !o.Check && (name != a.ConfigName || ver != rev) {
-		return fail("An upgrade must be the only change to what runs, but this machine does not run version %s of %q yet.\n"+
-			"Deploy it first with: gennix apply (or see what an upgrade would change with: --check)", rev, a.ConfigName)
+	if name, ver := deploy.ParseRevision(ui.Machine.Revision); !o.Check && (name != a.ConfigName || ver != rev) {
+		return fail("An upgrade must be the only change to what runs, but %s does not run version %s of %q yet.\n"+
+			"Deploy it first with: gennix apply (or see what an upgrade would change with: --check)", ui.where(), rev, a.ConfigName)
 	}
 
 	what := "update"
@@ -60,6 +66,16 @@ func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOpt
 	var up app.ErrUpToDate
 	if errors.As(err, &up) {
 		ui.say("%s", up.Msg)
+		// the configuration is current, but the channel there was left
+		// behind (its last step did not finish): finish it
+		if built := release.Find(a.RemoteNixpkgs); ui.remote() && !o.Check && !o.Dry && built != "" &&
+			a.Target(ctx).Kind == "channel" && ui.Machine.ChannelRelease != built {
+			channel := "nixos-" + release.Version(built)
+			if strings.Contains(built, "pre") {
+				channel = "nixos-unstable"
+			}
+			pointChannel(ctx, a, ui, channel, built)
+		}
 		return nil
 	}
 	if err != nil {
@@ -71,6 +87,10 @@ func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOpt
 			u.Undo()
 		}
 	}()
+	if ui.remote() && ui.Machine.StoreFree >= 0 && uint64(ui.Machine.StoreFree) < app.MinFreeStore/2 {
+		u.Problems = append(u.Problems, fmt.Sprintf("only %.1f GB free in /nix/store on %s; the new system needs room there too. Free space there with: ssh %s nix-collect-garbage --delete-older-than 14d",
+			float64(ui.Machine.StoreFree)/(1<<30), ui.where(), ui.Machine.Remote))
+	}
 	ui.say("\n%s", u)
 	if len(u.Problems) > 0 {
 		return fail("Fix the problems above first; your files were put back as they were.")
@@ -115,36 +135,57 @@ func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOpt
 	}
 	ui.say("      ✓ %s", sys)
 
-	ui.say("\n[3/6] Safety checks against this machine (lockout, disks, boot loader)…")
+	ui.say("\n[3/6] Safety checks against %s (lockout, disks, boot loader)…", ui.where())
 	facts, err := deploy.ReadFacts(ctx, n.Target(ctx))
 	if err != nil {
 		return fail("%v", err)
 	}
-	m := deploy.ThisMachine()
-	findings := deploy.Guards(facts, m)
-	if f := deploy.BootSpace(sys, m); f != nil {
-		findings = append(findings, *f)
-	}
-	for _, f := range findings {
-		ui.say("      %s", f)
+	findings, err := ui.checkMachine(ctx, facts, sys)
+	if err != nil {
+		return fail("%v", err)
 	}
 	if deploy.Blocked(findings, o.Advanced) {
 		return fail("Deploying this would risk locking you out or an unbootable machine.")
 	}
 
-	ui.say("\n[4/6] Comparing with the running system…")
-	pv := deploy.MakePreview(sys)
+	ui.say("\n[4/6] Comparing with what runs on %s…", ui.where())
+	pv := deploy.PreviewOn(ui.Machine, sys)
 	fmt.Fprint(ui.Out, Indent(pv.String()))
 	if pv.BootOnly {
 		return fail("This %s can only take effect at a reboot, which gennix does not do as a trial. Deploy it with: gennix apply after saving it yourself.", what)
 	}
-	err = Activate(sys, pv, o.Dry, false, ui, func() {})
-	if o.Dry {
-		return err
+	if pv.AlreadyRunning {
+		// kept before, but the last step (the channel) did not finish:
+		// finish it now
+		if o.Dry {
+			return nil
+		}
+		ui.say("This system already runs on %s (an earlier %s was kept); finishing the last step…", ui.where(), what)
+		if err := MakeDefault(sys, false, ui); err != nil {
+			return err
+		}
+	} else {
+		if ui.remote() {
+			if err := CopyTo(ctx, ui.Machine.Remote, sys, o.Dry, ui); err != nil {
+				return fail("%v", err)
+			}
+		}
+		err = Activate(sys, pv, o.Dry, false, ui, func() {})
+		if o.Dry {
+			return err
+		}
 	}
 	// what boots decides: a kept system (even with a failed service) keeps
 	// the configuration it was built from
-	kept = deploy.IsDefault(sys)
+	if ui.remote() {
+		s, serr := deploy.RemoteStatus(ctx, ui.Machine.Remote)
+		kept = serr == nil && s.Default == sys
+		if serr != nil {
+			ui.say("! could not read what %s boots now (%v); treating the %s as not kept", ui.where(), serr, what)
+		}
+	} else {
+		kept = deploy.IsDefault(sys)
+	}
 	if !kept {
 		if err == nil {
 			err = fmt.Errorf("the new system was not kept")
@@ -152,26 +193,51 @@ func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOpt
 		return err
 	}
 	store.MarkDeployed(a.ConfigName, newRev)
-	ui.say("\n✓ NixOS %s is running and is the default at boot (configuration %q, version %s).", short(u), a.ConfigName, newRev)
+	on := ""
+	if ui.remote() {
+		on = " on " + ui.where()
+	}
+	ui.say("\n✓ NixOS %s is running%s and is the default at boot (configuration %q, version %s).", short(u), on, a.ConfigName, newRev)
 	ui.say("  Go back at any time with: gennix rollback (or pick the previous entry in the boot menu)")
 	if pv.RebootKernel {
 		ui.say("  The kernel changed: reboot to start the new kernel.")
 	}
-	if u.Kind == "channel" {
-		ui.say("\nLast step: pointing root's nixos channel at %s, so the configuration and the channel agree…", u.Channel)
-		if cerr := ui.runner(false).SetChannel(u.ChannelURL); cerr != nil {
-			ui.say("! %v", cerr)
-		} else if now := a.LocalRelease(ctx); now != "" && now != u.To {
-			if release.Newer(now, u.To) {
-				ui.say("  The channel moved on to %s in the meantime; get that too with: gennix update", now)
-			} else {
-				ui.say("! root's channel still has %s, not %s; download it with: sudo nix-channel --update nixos", now, u.To)
-			}
-		} else {
-			ui.say("  ✓ channel %s", u.Channel)
+	if u.Kind == "channel" && ui.remote() && u.Nixpkgs != "" {
+		// from now on, apply builds with the new release (also when the
+		// channel there cannot follow: gennix never quietly moves back)
+		if err := a.UseRemoteNixpkgs(ctx, store, u.Nixpkgs); err != nil {
+			ui.say("! %v", err)
 		}
 	}
+	if u.Kind == "channel" {
+		pointChannel(ctx, a, ui, u.Channel, u.To)
+	}
 	return err
+}
+
+// pointChannel makes root's nixos channel on the machine deployed to follow
+// channel and download release to, so the configuration and the channel agree.
+func pointChannel(ctx context.Context, a *app.App, ui UI, channel, to string) {
+	on := ""
+	if ui.remote() {
+		on = " on " + ui.where()
+	}
+	ui.say("\nLast step: pointing root's nixos channel%s at %s, so the configuration and the channel agree…", on, channel)
+	if cerr := ui.runner(false).SetChannel(app.ChannelURLBase + "/" + channel); cerr != nil {
+		ui.say("! %v", cerr)
+	} else if now := channelNow(ctx, a, ui); now != "" && now != to {
+		if release.Newer(now, to) {
+			ui.say("  The channel moved on to %s in the meantime; get that too with: gennix update", now)
+		} else {
+			how := "sudo nix-channel --update nixos"
+			if ui.remote() {
+				how = "ssh " + string(ui.Machine.Remote) + " nix-channel --update nixos"
+			}
+			ui.say("! root's channel%s still has %s, not %s; download it with: %s", on, now, to, how)
+		}
+	} else {
+		ui.say("  ✓ channel %s", channel)
+	}
 }
 
 func short(u *app.Upgrade) string {
@@ -190,4 +256,17 @@ func mainRel(a *app.App) string {
 		return "configuration.nix"
 	}
 	return rel
+}
+
+// channelNow is the release root's nixos channel has now, on the machine
+// deployed to.
+func channelNow(ctx context.Context, a *app.App, ui UI) string {
+	if !ui.remote() {
+		return a.LocalRelease(ctx)
+	}
+	m, err := deploy.RemoteMachine(ctx, ui.Machine.Remote, nil)
+	if err != nil {
+		return ""
+	}
+	return m.ChannelRelease
 }

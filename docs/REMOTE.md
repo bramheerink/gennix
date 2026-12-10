@@ -87,8 +87,19 @@ kept; removing root's key was refused before copying; closing the firewall
 for SSH (with --advanced) made keep fail and the NUC switched back by itself;
 answering "no" switched back over a new connection.
 
-Not yet for a remote target: update/upgrade, rollback/restore, and setting
-the target from the TUI.
+`update`/`upgrade` work for a remote target too: the configuration moves to
+newer NixOS code here, is built here, tried and kept there, and then root's
+channel there is pointed at the new release. The configuration keeps building
+with the newest release it was kept with, even if the channel there could not
+follow (gennix never quietly moves a machine back).
+
+`rollback` goes back to one of the machine's own generations (read over SSH;
+nothing is built or copied). Before the trial it reads that generation's
+files there: its SSH server, root's keys, and the sshd port and
+PermitRootLogin. A generation that would cut off the administrator is
+refused; the firewall is covered by the trial (keep cannot arrive).
+
+Not yet for a remote target: setting the target from the TUI.
 
 ## Not now (later steps)
 

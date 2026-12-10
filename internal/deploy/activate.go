@@ -62,7 +62,13 @@ type sysView struct {
 	pkgs                       map[string]string // installed software: name → version
 	// stores: a unit's text (or just the store paths it names, from another
 	// machine), read when the unit changed; nil: read the local file
-	stores map[string]string
+	stores     map[string]string
+	inhibLines []string
+	// SSH access (read on another machine only)
+	sshd       bool
+	rootKeys   []string
+	sshPorts   []int
+	permitRoot string
 }
 
 func (v *sysView) addPkg(p string) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
@@ -125,4 +126,74 @@ func runUpgrade(ctx context.Context, a *app.App, store *configs.Store, major boo
 		return deploy.Ask(deploy.Input) == "yes"
 	}
 	return flow.Upgrade(ctx, a, store, o, ui)
+}
+
+// runRemoteRollback: gennix rollback for a configuration deployed to another
+// machine. It goes back to one of that machine's own generations (already
+// there: nothing is built or copied), with the same trial, the watchdog on
+// the machine and keep over a fresh connection.
+func runRemoteRollback(ctx context.Context, a *app.App, args []string) error {
+	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
+	dry := fs.Bool("dry", false, "show what would run, change nothing")
+	trialOnly := fs.Bool("test", false, "go back only until the next reboot")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	t := a.Remote
+	nothing := "\nNothing on " + t.Host() + " was changed."
+	n := 0
+	if fs.NArg() > 0 {
+		var err error
+		if n, err = strconv.Atoi(fs.Arg(0)); err != nil || n <= 0 {
+			return fmt.Errorf("usage: gennix rollback [generation number]")
+		}
+	}
+	m, err := deploy.RemoteMachine(ctx, t, nil)
+	if err != nil {
+		return err
+	}
+	gens, err := deploy.RemoteGenerations(ctx, t)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "System generations on %s (configuration %s is deployed there; newest first):\n", t, a.ConfigName)
+	fmt.Fprint(os.Stderr, deploy.FormatGenerations(gens, 10))
+	g, err := deploy.PickGeneration(gens, n)
+	if err != nil {
+		return err
+	}
+	if g.Running {
+		return fmt.Errorf("generation %d is what runs on %s now", g.Number, t.Host())
+	}
+	fmt.Fprintf(os.Stderr, "\nGoing back to generation %d on %s; comparing it with what runs there…\n", g.Number, t.Host())
+	pv, access, err := deploy.RemotePreview(ctx, m, g.Path, deploy.OfferedKeys(ctx, t), deploy.SSHPort(ctx, t))
+	if err != nil {
+		return fmt.Errorf("%v%s", err, nothing)
+	}
+	for _, f := range access {
+		f.What = strings.NewReplacer("in this configuration", fmt.Sprintf("in generation %d", g.Number), " (it is not in users.users.root.openssh.authorizedKeys.keys)", "").Replace(f.What)
+		fmt.Fprintf(os.Stderr, "  %s\n", f)
+	}
+	if deploy.Blocked(access, false) {
+		return fmt.Errorf("going back to generation %d would cut off your access to %s.%s", g.Number, t.Host(), nothing)
+	}
+	fmt.Fprint(os.Stderr, flow.Indent(pv.String()))
+	fmt.Fprintf(os.Stderr, "\nGo back to generation %d (%s) on %s? It is tried first, like a deploy, and becomes a new\n"+
+		"generation at the top of its boot menu (a copy of %d). Type \"yes\": ", g.Number, g.When.Format("2006-01-02 15:04"), t.Host(), g.Number)
+	if *dry {
+		fmt.Fprintln(os.Stderr, "yes (dry run)")
+	} else if deploy.Ask(deploy.Input) != "yes" {
+		return fmt.Errorf("not confirmed.%s", nothing)
+	}
+	ui := cliUI()
+	ui.Machine = m
+	return flow.Activate(g.Path, pv, *dry, *trialOnly, ui, func() {
+		fmt.Fprintf(os.Stderr, "\n✓ %s is back on generation %d; it is the default at boot.\n", t.Host(), g.Number)
+		if name, ver := deploy.ParseRevision(g.Revision); name == a.ConfigName {
+			fmt.Fprintf(os.Stderr, "  It runs version %s of %s; your saved configuration is unchanged (gennix status compares them).\n", ver, name)
+		}
+		if pv.RebootKernel {
+			fmt.Fprintln(os.Stderr, "  Its kernel differs: reboot it to start that kernel.")
+		}
+	})
 }

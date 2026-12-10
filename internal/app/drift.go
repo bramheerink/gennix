@@ -116,15 +116,13 @@ func (a *App) DriftText(ctx context.Context, force bool) string {
 	case drift.Testing:
 		b.WriteString("\nKeep it after a restart: gennix apply\n")
 	case drift.Restart:
-		b.WriteString("\nRestart the computer when it suits you.\n")
+		if a.Remote != "" {
+			fmt.Fprintf(&b, "\nRestart %s when it suits you (ssh %s reboot).\n", a.Remote.Host(), a.Remote)
+		} else {
+			b.WriteString("\nRestart the computer when it suits you.\n")
+		}
 	}
-	note := UpdatesNote(s.Updates, time.Now())
-	if a.Remote != "" {
-		// updating another machine's NixOS from here comes later
-		note = strings.NewReplacer(": gennix update\n", ": update root's channel on "+a.Remote.Host()+" (nix-channel --update), then gennix apply\n",
-			"gennix upgrade", "gennix upgrade (not yet for another machine)").Replace(note)
-	}
-	b.WriteString(note)
+	b.WriteString(UpdatesNote(s.Updates, time.Now()))
 	if s.Cached {
 		b.WriteString("(from the last check; gennix status --fresh checks again)\n")
 	}

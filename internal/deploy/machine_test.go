@@ -24,7 +24,7 @@ channel /nix/store/ccc-nixos-26.11/nixos
 chanrel nixos-26.11.1344.c8885d2a398f
 key ` + nucKey + ` deploy
 homekey command="x" ssh-ed25519 AAAAOTHER home
-cur-kernel /nix/store/k1/bzImage
+kernel /nix/store/k1/bzImage
 iface systemd
 unit sshd.service /nix/store/u1-unit-sshd.service
 ustore postgresql.service /nix/store/0123456789abcdfghijklmnpqrsvwxyz-postgresql-15.8

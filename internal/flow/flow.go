@@ -86,21 +86,11 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 	}
 	if a.Remote != "" {
 		ui.say("Deploying configuration %q to %s", a.ConfigName, a.Remote)
-		m, err := deploy.RemoteMachine(ctx, a.Remote, nil)
-		if err != nil {
-			return fmt.Errorf("%v\nNothing on %s was changed.", err, a.Remote.Host())
-		}
-		ui.Machine = m
-		note, err := a.MachineCode(ctx, store, m)
-		if err != nil {
-			return fail("%v", err)
-		}
-		if note != "" {
-			ui.say("%s", note)
-		}
 	} else {
 		ui.say("Deploying configuration %q", a.ConfigName)
-		ui.Machine = deploy.ThisMachine()
+	}
+	if err := ui.onMachine(ctx, a, store); err != nil {
+		return fail("%v", err)
 	}
 
 	// What gets deployed must be a saved version: then the version recorded in
@@ -158,21 +148,9 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 	if err != nil {
 		return fail("%v", err)
 	}
-	if ui.remote() {
-		// read again, now with the disks this configuration needs
-		if ui.Machine, err = deploy.RemoteMachine(ctx, a.Remote, deploy.Devices(facts)); err != nil {
-			return fail("%v", err)
-		}
-	}
-	findings := deploy.Guards(facts, ui.Machine)
-	if ui.remote() {
-		findings = append(findings, deploy.AccessGuards(facts, ui.Machine, deploy.OfferedKeys(ctx, a.Remote), deploy.SSHPort(ctx, a.Remote))...)
-	}
-	if f := deploy.BootSpace(sys, ui.Machine); f != nil {
-		findings = append(findings, *f)
-	}
-	for _, f := range findings {
-		ui.say("      %s", f)
+	findings, err := ui.checkMachine(ctx, facts, sys)
+	if err != nil {
+		return fail("%v", err)
 	}
 	if deploy.Blocked(findings, o.Advanced) {
 		hint := ""
@@ -214,7 +192,7 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 		}
 		ui.say("\n✓ Configuration %q (version %s) is now running%s and is the default at boot.", a.ConfigName, rev, where)
 		if ui.remote() {
-			ui.say("  Go back at any time: gennix restore <version> and gennix apply (or pick the previous entry in its boot menu)")
+			ui.say("  Go back at any time with: gennix rollback (or pick the previous entry in its boot menu)")
 		} else {
 			ui.say("  Go back at any time with: gennix rollback (or pick the previous entry in the boot menu)")
 		}
@@ -356,5 +334,53 @@ func CopyTo(ctx context.Context, t remote.Target, sys string, dry bool, ui UI) e
 		return fmt.Errorf("copying the system to %s failed: %s", t.Host(), strings.TrimSpace(errb.String()))
 	}
 	ui.say("      ✓ copied")
+	return nil
+}
+
+// checkMachine runs the safety checks of a built system against the machine
+// it is deployed to (read again over SSH, now with the disks the
+// configuration needs) and prints them.
+func (ui *UI) checkMachine(ctx context.Context, facts *deploy.Facts, sys string) ([]deploy.Finding, error) {
+	if ui.remote() {
+		t := ui.Machine.Remote
+		m, err := deploy.RemoteMachine(ctx, t, deploy.Devices(facts))
+		if err != nil {
+			return nil, err
+		}
+		ui.Machine = m
+	}
+	findings := deploy.Guards(facts, ui.Machine)
+	if ui.remote() {
+		t := ui.Machine.Remote
+		findings = append(findings, deploy.AccessGuards(facts, ui.Machine, deploy.OfferedKeys(ctx, t), deploy.SSHPort(ctx, t))...)
+	}
+	if f := deploy.BootSpace(sys, ui.Machine); f != nil {
+		findings = append(findings, *f)
+	}
+	for _, f := range findings {
+		ui.say("      %s", f)
+	}
+	return findings, nil
+}
+
+// onMachine reads the machine a's configuration is deployed to into ui, and
+// makes a channel configuration build with that machine's own NixOS release.
+func (ui *UI) onMachine(ctx context.Context, a *app.App, store *configs.Store) error {
+	if a.Remote == "" {
+		ui.Machine = deploy.ThisMachine()
+		return nil
+	}
+	m, err := deploy.RemoteMachine(ctx, a.Remote, nil)
+	if err != nil {
+		return err
+	}
+	ui.Machine = m
+	note, err := a.MachineCode(ctx, store, m)
+	if err != nil {
+		return err
+	}
+	if note != "" {
+		ui.say("%s", note)
+	}
 	return nil
 }

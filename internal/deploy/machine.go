@@ -36,6 +36,7 @@ type Machine struct {
 	users     map[string]bool
 	devices   map[string]bool
 	BootFree  int64 // bytes free in /boot; -1 unknown
+	StoreFree int64 // bytes free in /nix/store; -1 unknown (remote only)
 
 	// remote only
 	Channel        string   // root's nixos channel (the nixpkgs a channel configuration builds with there)
@@ -43,6 +44,7 @@ type Machine struct {
 	RootKeys       []string // keys root accepts now (both authorized_keys files)
 	HomeKeys       []string // of those, the ones in /root/.ssh/authorized_keys
 	cur            *sysView // the running system, for the preview
+	other          *sysView // another system read with it (a generation to go back to)
 }
 
 // UserExists: the account exists on the machine.
@@ -74,7 +76,7 @@ func (m *Machine) Where() string {
 func ThisMachine() *Machine {
 	m := &Machine{
 		Running: realpath("/run/current-system"), Default: realpath(systemProfile), Booted: realpath("/run/booted-system"),
-		Platform: hostPlatform(), CPUVendor: cpuVendor(), BootFree: -1,
+		Platform: hostPlatform(), CPUVendor: cpuVendor(), BootFree: -1, StoreFree: -1,
 	}
 	m.Revision = Revision("/run/current-system")
 	m.StateVersion = RunningStateVersion()
@@ -87,9 +89,30 @@ func ThisMachine() *Machine {
 	return m
 }
 
+// viewFunc reads one system for the preview: `view <prefix> <system>` prints
+// its kernel, units, software and SSH access, each line led by prefix.
+const viewFunc = `
+view() {
+  p=$1; s=$2
+  echo "${p}kernel $(readlink -f $s/kernel)"; echo "${p}initrd $(readlink -f $s/initrd)"
+  echo "${p}iface $(cat $s/init-interface-version 2>/dev/null)"
+  sed "s/^/${p}inhib /" $s/switch-inhibitors 2>/dev/null
+  for u in $s/etc/systemd/system/*; do
+    n=${u##*/}
+    case $n in *.wants|*.requires|*.d) continue;; esac
+    echo "${p}unit $n $(readlink -f $u)"
+    grep -ohE '/nix/store/[0-9a-z]{32}-[A-Za-z][A-Za-z0-9+_.-]*' "$u" 2>/dev/null | sort -u | sed "s|^|${p}ustore $n |"
+  done
+  nix-store --query --references "$(readlink -f $s/sw)" | sed "s/^/${p}pkg /"
+  { [ -e $s/etc/systemd/system/sshd.service ] || [ -e $s/etc/systemd/system/sshd.socket ]; } && echo "${p}sshd yes"
+  sed "s/^/${p}rootkey /" $s/etc/ssh/authorized_keys.d/root 2>/dev/null
+  grep -iE '^[[:space:]]*(Port|PermitRootLogin)[[:space:]]' $s/etc/ssh/sshd_config 2>/dev/null | sed "s/^[[:space:]]*/${p}sshd_config /"
+}
+`
+
 // probeScript reads everything about a remote machine in one connection.
 // Arguments: devices to check.
-const probeScript = `
+const probeScript = viewFunc + `
 cur=$(readlink -f /run/current-system)
 echo "running $cur"
 echo "default $(readlink -f /nix/var/nix/profiles/system)"
@@ -102,23 +125,15 @@ echo "cpu $(sed -n 's/^vendor_id[[:space:]]*: //p' /proc/cpuinfo | head -n1)"
 getent passwd | cut -d: -f1 | sed 's/^/user /'
 for d in "$@"; do [ -e "$d" ] && echo "dev $d"; done
 echo "bootfree $(df -B1 --output=avail /boot 2>/dev/null | tail -n1)"
+echo "storefree $(df -B1 --output=avail /nix/store 2>/dev/null | tail -n1)"
 ch=$(readlink -f /nix/var/nix/profiles/per-user/root/channels/nixos)
 echo "channel $ch"
 [ -n "$ch" ] && echo "chanrel nixos-$(cat $ch/.version 2>/dev/null)$(cat $ch/.version-suffix 2>/dev/null)"
 cat /etc/ssh/authorized_keys.d/root 2>/dev/null | sed 's/^/key /'
 cat /root/.ssh/authorized_keys 2>/dev/null | sed 's/^/homekey /'
-for f in kernel initrd; do
-  echo "cur-$f $(readlink -f $cur/$f)"; echo "booted-$f $(readlink -f /run/booted-system/$f)"
-done
-echo "iface $(cat $cur/init-interface-version 2>/dev/null)"
-sed 's/^/inhib /' $cur/switch-inhibitors 2>/dev/null
-for u in $cur/etc/systemd/system/*; do
-  n=${u##*/}
-  case $n in *.wants|*.requires|*.d) continue;; esac
-  echo "unit $n $(readlink -f $u)"
-  grep -ohE '/nix/store/[0-9a-z]{32}-[A-Za-z][A-Za-z0-9+_.-]*' "$u" 2>/dev/null | sort -u | sed "s|^|ustore $n |"
-done
-nix-store --query --references "$(readlink -f $cur/sw)" | sed 's/^/pkg /'
+echo "booted-kernel $(readlink -f /run/booted-system/kernel)"
+echo "booted-initrd $(readlink -f /run/booted-system/initrd)"
+view "" $cur
 `
 
 // RemoteMachine reads another machine over SSH. devices are the disks and
@@ -132,13 +147,19 @@ func RemoteMachine(ctx context.Context, t remote.Target, devices []string) (*Mac
 }
 
 func parseProbe(t remote.Target, out []byte) *Machine {
-	m := &Machine{Remote: t, users: map[string]bool{}, devices: map[string]bool{}, BootFree: -1}
-	cur := &sysView{units: map[string]string{}, pkgs: map[string]string{}, stores: map[string]string{}}
-	var inhib []string
+	m := &Machine{Remote: t, users: map[string]bool{}, devices: map[string]bool{}, BootFree: -1, StoreFree: -1}
+	cur, nw := newView(), newView()
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
 		k, v, _ := strings.Cut(sc.Text(), " ")
+		if rest, ok := strings.CutPrefix(k, "new-"); ok {
+			nw.take(rest, v)
+			continue
+		}
+		if cur.take(k, v) {
+			continue
+		}
 		switch k {
 		case "running":
 			m.Running, cur.path = v, v
@@ -166,9 +187,13 @@ func parseProbe(t remote.Target, out []byte) *Machine {
 			m.users[v] = true
 		case "dev":
 			m.devices[v] = true
-		case "bootfree":
+		case "bootfree", "storefree":
 			if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
-				m.BootFree = n
+				if k == "bootfree" {
+					m.BootFree = n
+				} else {
+					m.StoreFree = n
+				}
 			}
 		case "channel":
 			m.Channel = v
@@ -181,34 +206,73 @@ func parseProbe(t remote.Target, out []byte) *Machine {
 		case "homekey":
 			m.RootKeys = append(m.RootKeys, v)
 			m.HomeKeys = append(m.HomeKeys, v)
-		case "cur-kernel":
-			cur.kernel = v
-		case "cur-initrd":
-			cur.initrd = v
 		case "booted-kernel":
 			cur.bootedKernel = v
 		case "booted-initrd":
 			cur.bootedInitrd = v
-		case "iface":
-			cur.iface = v
-		case "inhib":
-			inhib = append(inhib, v)
-		case "unit":
-			n, p, _ := strings.Cut(v, " ")
-			cur.units[n] = p
-		case "ustore":
-			n, p, _ := strings.Cut(v, " ")
-			cur.stores[n] += p + "\n"
-		case "pkg":
-			cur.addPkg(v)
 		}
 	}
-	cur.inhib = strings.TrimSpace(strings.Join(inhib, "\n"))
-	if len(cur.pkgs) == 0 {
-		cur.pkgs = nil // unknown, not "nothing installed"
+	m.cur = cur.done()
+	if nw.path != "" || len(nw.units) > 0 {
+		m.other = nw.done()
 	}
-	m.cur = cur
 	return m
+}
+
+func newView() *sysView {
+	return &sysView{units: map[string]string{}, pkgs: map[string]string{}, stores: map[string]string{}}
+}
+
+// take reads one line of viewFunc's output; false: not a view line.
+func (v *sysView) take(k, val string) bool {
+	switch k {
+	case "path":
+		v.path = val
+	case "kernel":
+		v.kernel = val
+	case "initrd":
+		v.initrd = val
+	case "iface":
+		v.iface = val
+	case "inhib":
+		v.inhibLines = append(v.inhibLines, val)
+	case "unit":
+		n, p, _ := strings.Cut(val, " ")
+		v.units[n] = p
+	case "ustore":
+		n, p, _ := strings.Cut(val, " ")
+		v.stores[n] += p + "\n"
+	case "pkg":
+		v.addPkg(val)
+	case "sshd":
+		v.sshd = true
+	case "rootkey":
+		v.rootKeys = append(v.rootKeys, val)
+	case "sshd_config":
+		f := strings.Fields(val)
+		if len(f) < 2 {
+			break
+		}
+		switch strings.ToLower(f[0]) {
+		case "port":
+			if n, err := strconv.Atoi(f[1]); err == nil {
+				v.sshPorts = append(v.sshPorts, n)
+			}
+		case "permitrootlogin":
+			v.permitRoot = f[1]
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (v *sysView) done() *sysView {
+	v.inhib = strings.TrimSpace(strings.Join(v.inhibLines, "\n"))
+	if len(v.pkgs) == 0 {
+		v.pkgs = nil // unknown, not "nothing installed"
+	}
+	return v
 }
 
 // Devices lists the disks and partitions a configuration's file systems and

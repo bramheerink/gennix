@@ -171,7 +171,9 @@ func indent(s, pre string) string {
 // fresh is a.App for other NixOS code: same configuration, its own caches.
 func (a *App) fresh(nixpkgs, channel string) *App {
 	return &App{Nixpkgs: nixpkgs, Channel: channel, SystemConfig: a.SystemConfig, ConfigName: a.ConfigName,
-		Untrusted: a.Untrusted, Advanced: a.Advanced, Agent: a.Agent, Host: a.Host, Root: a.Root}
+		Untrusted: a.Untrusted, Advanced: a.Advanced, Agent: a.Agent, Host: a.Host, Root: a.Root,
+		// deployed to another machine: a flake's host is not guessed from this one
+		Remote: a.Remote}
 }
 
 // MinFreeStore is the free space an upgrade wants in /nix/store.

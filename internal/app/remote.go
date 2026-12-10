@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gennix/internal/configs"
@@ -74,9 +75,18 @@ func (a *App) MachineCode(ctx context.Context, store *configs.Store, m *deploy.M
 			"gennix cannot tell which NixOS code to build with. Use a flake, or set the channel there: nix-channel --add https://channels.nixos.org/nixos-<version> nixos && nix-channel --update",
 			m.Where(), m.Channel)
 	}
-	if a.RemoteNixpkgs != "" && release.Find(a.RemoteNixpkgs) == rel {
+	old := release.Find(a.RemoteNixpkgs)
+	if old != "" {
 		if _, err := os.Stat(a.RemoteNixpkgs); err == nil {
-			return "", nil
+			if old == rel {
+				return "", nil
+			}
+			// never quietly back: an update that was kept while the channel
+			// there could not follow (or a channel set back by hand)
+			if laterRelease(old, rel) {
+				return fmt.Sprintf("root's channel on %s (%s) is older than what this configuration was last built with (%s); gennix keeps building with %s. Point the channel there at it with: gennix update",
+					m.Where(), rel, old, old), nil
+			}
 		}
 	}
 	url := release.URL(rel)
@@ -87,22 +97,57 @@ func (a *App) MachineCode(ctx context.Context, store *configs.Store, m *deploy.M
 	if err != nil {
 		return "", err
 	}
-	// keep it from the garbage collector while the configuration uses it
-	roots := filepath.Join(store.Root, ".gennix-roots")
-	if err := os.MkdirAll(roots, 0o755); err == nil {
-		exec.CommandContext(ctx, "nix-store", "--realise", "--add-root", filepath.Join(roots, a.ConfigName+"-nixpkgs"), p).Run()
-	}
-	old := release.Find(a.RemoteNixpkgs)
-	if err := store.SetNixpkgs(a.ConfigName, p); err != nil {
+	if err := a.UseRemoteNixpkgs(ctx, store, p); err != nil {
 		return "", err
 	}
-	a.mu.Lock()
-	a.RemoteNixpkgs = p
-	a.mu.Unlock()
 	if old != "" && old != rel {
 		return fmt.Sprintf("%s's channel moved from %s to %s; building with that", m.Where(), old, rel), nil
 	}
 	return fmt.Sprintf("builds with %s's own NixOS release (%s)", m.Where(), rel), nil
+}
+
+// laterRelease: release a comes after b (a later build of the same version,
+// or a later version).
+func laterRelease(a, b string) bool {
+	va, vb := release.Version(a), release.Version(b)
+	if va == "" || vb == "" {
+		return false
+	}
+	if va != vb {
+		return versionLess(vb, va)
+	}
+	return release.Newer(a, b)
+}
+
+// versionLess compares NixOS versions such as 26.11 and 27.05.
+func versionLess(a, b string) bool {
+	pa, pb := strings.SplitN(a, ".", 2), strings.SplitN(b, ".", 2)
+	for i := 0; i < 2 && i < len(pa) && i < len(pb); i++ {
+		x, _ := strconv.Atoi(pa[i])
+		y, _ := strconv.Atoi(pb[i])
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+
+// UseRemoteNixpkgs makes the selected configuration build with p (a NixOS
+// release downloaded for the machine it is deployed to) from now on, and
+// keeps p from the garbage collector while it does.
+func (a *App) UseRemoteNixpkgs(ctx context.Context, store *configs.Store, p string) error {
+	roots := filepath.Join(store.Root, ".gennix-roots")
+	if err := os.MkdirAll(roots, 0o755); err == nil {
+		exec.CommandContext(ctx, "nix-store", "--realise", "--add-root", filepath.Join(roots, a.ConfigName+"-nixpkgs"), p).Run()
+	}
+	if err := store.SetNixpkgs(a.ConfigName, p); err != nil {
+		return err
+	}
+	// not a.mu: an update calls this while it holds the edit lock (HoldEdits)
+	a.cacheMu.Lock()
+	a.RemoteNixpkgs = p
+	a.cacheMu.Unlock()
+	return nil
 }
 
 // remoteSource recognizes root@host:/path.
