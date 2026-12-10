@@ -455,6 +455,9 @@ func (s *Store) NewFromSource(name, src, mainRel, host, from, unreviewed string)
 		if err := os.WriteFile(filepath.Join(dir, UnreviewedFile), []byte(unreviewed+"\n"), 0o644); err != nil {
 			return Config{}, err
 		}
+		if err := keepTracked(dir, UnreviewedFile); err != nil {
+			return Config{}, err
+		}
 		if err := workspace.Commit(dir, "Not reviewed yet: "+unreviewed); err != nil {
 			return Config{}, err
 		}
@@ -515,4 +518,26 @@ func (s *Store) SetUntrusted(name, src string) error {
 	}
 	c.Untrusted = src
 	return s.save(st)
+}
+
+// keepTracked makes sure git records name even when the configuration's own
+// .gitignore (copied from someone else's repository) lists it: the last rule
+// wins, so a negation at the end keeps it in the history.
+func keepTracked(dir, name string) error {
+	p := filepath.Join(dir, ".gitignore")
+	b, err := os.ReadFile(p)
+	if os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	rule := "!/" + name
+	if lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n"); lines[len(lines)-1] == rule {
+		return nil
+	}
+	if len(b) > 0 && b[len(b)-1] != '\n' {
+		b = append(b, '\n')
+	}
+	b = append(b, []byte("# gennix: the not-reviewed mark is always recorded\n"+rule+"\n")...)
+	return os.WriteFile(p, b, 0o644)
 }

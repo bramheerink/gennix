@@ -343,7 +343,7 @@ unpinned `fetchGit`. That can deploy a system that was never tested [V].
   At build time gennix generates a wrapper that imports the config, this
   machine's hardware file, and this machine's host name and `stateVersion`.
 - **New machine.** `gennix clone`, then pick a config. gennix says "made on
-  lamport (ThinkPad T480s); this computer needs its own hardware file",
+  laptop (a ThinkPad); this computer needs its own hardware file",
   generates the file, and lists the mismatches: nixos-hardware imports,
   kvm-intel vs kvm-amd, GPU, LUKS, interface names, `resumeDevice`, and
   ThinkPad-only services.

@@ -222,7 +222,7 @@ func (ix *Index) build() {
 }
 
 // Lookup finds an option, also when a concrete name fills in a
-// placeholder (users.users.aph.isNormalUser -> users.users.<name>.isNormalUser).
+// placeholder (users.users.alice.isNormalUser -> users.users.<name>.isNormalUser).
 func (ix *Index) Lookup(name string) (Option, bool) {
 	if i, ok := ix.byName[name]; ok {
 		return ix.Opts[i], true
@@ -294,7 +294,14 @@ var advancedPrefixes = []string{
 	"environment.shellInit", "environment.loginShellInit", "environment.interactiveShellInit",
 	"programs.bash.shellInit", "programs.bash.loginShellInit", "programs.bash.interactiveShellInit",
 	"programs.zsh.shellInit", "programs.zsh.loginShellInit",
+	// a second system inside this one (its own users, sudo, boot entry), a
+	// module or nixpkgs from a path, and Nix itself (who may build as root)
+	"specialisation.", "containers.", "virtualisation.vmVariant", "nixpkgs.flake.", "nixpkgs.pkgs", "nix.",
 }
+
+// advancedExempt: everyday settings below an Advanced prefix (cleaning up
+// the Nix store).
+var advancedExempt = []string{"nix.gc.", "nix.optimise."}
 
 // advancedParts are option name parts that make an option Advanced wherever
 // they appear (e.g. users.users.<name>.openssh.authorizedKeys.keys).
@@ -311,6 +318,8 @@ func (o Option) AdvancedWhy() string {
 		return "it decides who can log in or become root"
 	case strings.HasPrefix(o.Name, "environment.etc") || strings.HasPrefix(o.Name, "services.cron."):
 		return "it can change any system file or run commands as root"
+	case strings.HasPrefix(o.Name, "specialisation.") || strings.HasPrefix(o.Name, "containers.") || strings.HasPrefix(o.Name, "virtualisation.vmVariant"):
+		return "it is a second system inside this one, with its own users, sudo and boot entry or root container"
 	case strings.HasPrefix(o.Name, "nix."):
 		return "it changes how Nix builds as root (hooks, trusted users, sandbox)"
 	case strings.Contains(o.Name, "extraRules") || strings.Contains(o.Name, "extraCommands") || strings.Contains(o.Name, "extraConfig") || strings.Contains(o.Name, "ShellInit") || strings.HasSuffix(o.Name, "ruleset"):
@@ -325,6 +334,11 @@ func (o Option) AdvancedWhy() string {
 func (o Option) Advanced() bool {
 	if o.Source == "home" {
 		return o.Name == "home.stateVersion" || o.Name == "home.username" || o.Name == "home.homeDirectory"
+	}
+	for _, p := range advancedExempt {
+		if strings.HasPrefix(o.Name, p) {
+			return false
+		}
 	}
 	for _, p := range advancedPrefixes {
 		if strings.HasPrefix(o.Name, p) {
@@ -452,6 +466,8 @@ func writeSynced(path string, data []byte) error {
 // shell. An agent proposes these; you make them.
 var (
 	agentPrefixes = []string{
+		// a second system inside this one, code from a path, Nix itself
+		"specialisation.", "containers.", "virtualisation.vmVariant", "nixpkgs.flake.", "nixpkgs.pkgs", "nix.",
 		// remote access and exposure
 		"services.openssh.", "services.tailscale.", "services.zerotierone.", "services.xrdp.", "services.teamviewer.",
 		"services.rustdesk-server.", "services.sunshine.", "services.x2goserver.", "services.netbird.",

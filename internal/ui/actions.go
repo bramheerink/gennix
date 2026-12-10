@@ -58,12 +58,6 @@ func hasConfig(m *Model) bool { return m.a.SystemConfig != "" }
 
 func hasPending(m *Model) bool { return m.pendingCount() > 0 }
 
-// selectedSetting: the cursor is on a setting that can be changed.
-func selectedSetting(m *Model) bool {
-	e, ok := m.selected()
-	return ok && (e.kind == eOpt || e.kind == eMine || e.kind == eSuggest)
-}
-
 // actions lists every command, in the order of the menu.
 func (m *Model) actions() []action {
 	return []action{
@@ -117,7 +111,7 @@ func (m *Model) actions() []action {
 		{key: "V", label: "Try this configuration in a virtual machine (nothing on this machine changes)", short: "try in VM", essential: true, when: func(m *Model) bool { return hasConfig(m) && !hasPending(m) },
 			run: func(m *Model) tea.Cmd { return m.runOutside("vm") }},
 		{key: "A", label: "Apply to this machine (deploy): build your saved configuration and run it, with a trial and a way back", short: "apply to machine", essential: true, when: func(m *Model) bool { return hasConfig(m) && !hasPending(m) },
-			run: func(m *Model) tea.Cmd { return m.runOutside("apply") }},
+			run: func(m *Model) tea.Cmd { return m.deployHere() }},
 		{key: "a", label: "Show or hide Advanced settings (boot, users, security)", short: "advanced", when: func(m *Model) bool { return m.ox != nil },
 			run: func(m *Model) tea.Cmd { m.toggleAdvanced(); return nil }},
 		{key: "I", label: "Explain this whole configuration in plain words", short: "explain", when: hasConfig,
@@ -215,9 +209,14 @@ func (m *Model) runOutside(sub string, args ...string) tea.Cmd {
 }
 
 func (m *Model) quit() tea.Cmd {
+	if m.busy != "" {
+		m.ask("gennix is still busy: "+m.busy+" Quitting now stops it halfway; your files may keep edits that are not saved as a version (gennix save or discard sorts that out). Quit anyway?",
+			[]string{"q", "ctrl+c"}, func(*Model) tea.Cmd { return tea.Quit })
+		return nil
+	}
 	if hasPending(m) {
 		m.ask(fmt.Sprintf("Quit gennix? Your %d waiting changes are not saved and will be lost. (No: stay; then s saves them.)", m.pendingCount()),
-			[]string{"q"}, func(*Model) tea.Cmd { return tea.Quit })
+			[]string{"q", "ctrl+c"}, func(*Model) tea.Cmd { return tea.Quit })
 		return nil
 	}
 	return tea.Quit
@@ -588,4 +587,19 @@ func (m *Model) firstRow() int {
 		}
 	}
 	return 0
+}
+
+// deployHere applies the saved configuration to this machine inside gennix
+// (the same steps as gennix apply): sudo's password in a hidden field, the
+// trial with "keep it?", and the passwords of users added in this session.
+func (m *Model) deployHere() tea.Cmd {
+	if hasPending(m) {
+		m.setStatus(stWarn, "Save ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your waiting changes first")
+		return nil
+	}
+	if m.a.SystemConfig == "" {
+		m.setStatus(stWarn, "Pick or create a configuration first (C)")
+		return nil
+	}
+	return m.startDeploy()
 }

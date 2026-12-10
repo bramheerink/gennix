@@ -22,7 +22,7 @@ const maxSuggest = 8
 
 // resolve finds the catalogue option behind a setting in your file. A setting
 // can be the option itself, an item of a per-item option
-// (users.users.aph.isNormalUser -> users.users.<name>.isNormalUser), or a value
+// (users.users.alice.isNormalUser -> users.users.<name>.isNormalUser), or a value
 // below a freeform option (programs.dconf.profiles.user.databases).
 func (m *Model) resolve(path string) (optindex.Option, bool) {
 	if r, ok := m.resolved[path]; ok {
@@ -68,7 +68,7 @@ func (m *Model) buildMine() {
 			base = optindex.Option{Name: path}
 		}
 		o := base
-		o.Name = path // the concrete setting, e.g. users.users.aph.isNormalUser
+		o.Name = path // the concrete setting, e.g. users.users.alice.isNormalUser
 		mine[chap] = append(mine[chap], entry{kind: eMine, opt: o, base: base, chap: chap})
 	}
 	for path := range m.cur {

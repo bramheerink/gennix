@@ -177,30 +177,6 @@ func (m *Model) appTitle() string {
 	return m.appPkg.Attr
 }
 
-// appState sums up a program: installed and/or running.
-func (m *Model) appState(a *apps.App, attr string) string {
-	var parts []string
-	if m.isInstalled(attr) {
-		parts = append(parts, "installed")
-	}
-	on := 0
-	for _, md := range a.Modules {
-		if md.Enable == "" {
-			continue
-		}
-		if v, _ := m.effective(optindex.Option{Name: md.Enable}); strings.TrimSpace(v) == "true" {
-			on++
-		}
-	}
-	if on > 0 {
-		parts = append(parts, fmt.Sprintf("%d of its NixOS modules on", on))
-	}
-	if len(parts) == 0 {
-		return "not installed"
-	}
-	return strings.Join(parts, " · ")
-}
-
 // installedBy: the option that installs a package through its NixOS program
 // module, when that is on (programs.firefox.enable installs firefox), after
 // the pending changes. See apps.Index.InstalledBy.

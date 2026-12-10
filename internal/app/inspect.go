@@ -179,7 +179,7 @@ func firstSentence(s string) string {
 
 // Inspect explains the configuration at src (a directory, a file, or a git
 // URL such as github:owner/repo) and compares it with the selected one.
-func (a *App) Inspect(ctx context.Context, src, host string) (string, error) {
+func (a *App) inspect(ctx context.Context, src, host string) (string, error) {
 	dir, label, err := resolveSource(ctx, src)
 	if err != nil {
 		return "", err

@@ -7,7 +7,7 @@ need a rebuild, or a restart?
 $ nixos-uptodate
 ✓ up to date (the next start uses new early boot files)
   checked   channel configuration /etc/nixos/configuration.nix
-  running   /nix/store/cpfz65…-nixos-system-lamport-26.11.937.dd3cfcafd316
+  running   /nix/store/cpfz65…-nixos-system-laptop-26.11.937.dd3cfcafd316
   booted    /nix/store/vjwnhf…-nixos-system-nixos-26.11.937.dd3cfcafd316
 ```
 
@@ -56,9 +56,9 @@ hour, and writes the answer to `/run/nixos-uptodate`; the bash and zsh
 prompts only read that file:
 
 ```
-⟳ rebuild [aph@lamport:~]$     your configuration differs from what runs
-↻ restart [aph@lamport:~]$     another kernel runs than the system has
-⬆ update  [aph@lamport:~]$     a newer NixOS release is out
+⟳ rebuild [alice@laptop:~]$     your configuration differs from what runs
+↻ restart [alice@laptop:~]$     another kernel runs than the system has
+⬆ update  [alice@laptop:~]$     a newer NixOS release is out
 ```
 
 ```nix

@@ -22,7 +22,7 @@
   documentation.info.enable = false;
   documentation.doc.enable = false;
   documentation.nixos.enable = false;
-  time.timeZone = "Asia/Bangkok";
+  time.timeZone = "America/Chicago";
   users.users.alice = {
     isNormalUser = true;
     extraGroups = [ "wheel" ];

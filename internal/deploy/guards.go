@@ -278,14 +278,6 @@ func CurrentStateVersion(systemConfig string) string {
 	return ""
 }
 
-func lastLines(s string, n int) string {
-	lines := strings.Split(strings.TrimSpace(s), "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	return strings.Join(lines, "\n")
-}
-
 // RunningStateVersion is the stateVersion of the running system: recorded in
 // it when gennix built it, else read from /etc/nixos (may be stale or empty).
 func RunningStateVersion() string {

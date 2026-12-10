@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"gennix/internal/app"
 	"gennix/internal/buildinfo"
 	"gennix/internal/nixexpr"
 	"gennix/internal/nixsrc"
@@ -348,7 +349,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			name = strings.TrimSuffix(name, ".enable") // on/off says it already
 		}
 		label = "  " + name
-		detail = strings.Join(strings.Fields(val), " ")
+		detail = app.CleanText(strings.Join(strings.Fields(val), " "))
 		switch {
 		case isBool && val == "true":
 			icon, iconSt, detail = "◉", sGreen, "on"
@@ -400,7 +401,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			label = strings.TrimPrefix(label, m.group.Key+".")
 		}
 		val, state := m.effective(e.opt)
-		detail = strings.Join(strings.Fields(val), " ") // one line, also for [\n  22\n]
+		detail = app.CleanText(strings.Join(strings.Fields(val), " ")) // one line, also for [\n  22\n]
 		isBool := e.opt.Type == "boolean" || e.opt.Type == "null or boolean"
 		switch {
 		case isBool && val == "true":
@@ -786,7 +787,7 @@ func (m Model) detailLines(w int) []string {
 			row("default", o.Default, sSubtle)
 		}
 		if b, ok := m.cur[o.Name]; ok {
-			row("yours", fmt.Sprintf("%s  (line %d, %s)", strings.Join(strings.Fields(b.Value), " "), b.Line, b.Kind), sGreen)
+			row("yours", fmt.Sprintf("%s  (line %d, %s)", app.CleanText(strings.Join(strings.Fields(b.Value), " ")), b.Line, b.Kind), sGreen)
 		} else {
 			row("yours", "not set · the default applies", sSubtle)
 		}

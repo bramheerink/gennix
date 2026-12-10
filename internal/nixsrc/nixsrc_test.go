@@ -13,7 +13,7 @@ let
   extra = fetchTarball "https://example.org/x.tar.gz";
 in
 {
-  imports = [ "${nixos-hardware}/lenovo/thinkpad/t480s" ];
+  imports = [ "${nixos-hardware}/lenovo/thinkpad/x1/6th-gen" ];
   networking.hostName = "box";
 }
 `)

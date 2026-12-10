@@ -15,7 +15,7 @@ func TestPlainSecretsNote(t *testing.T) {
 	os.WriteFile(main, []byte(`{ ... }: {
   imports = [ ./wifi.nix ];
   networking.wireless.networks."Home".pskFile = "/run/keys/home";
-  users.users.aph.hashedPassword = "$y$j9T$abc";
+  users.users.alice.hashedPassword = "$y$j9T$abc";
   services.foo.settings.api_key = "sk-123";
 }
 `), 0o644)

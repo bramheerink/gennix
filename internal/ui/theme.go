@@ -87,10 +87,6 @@ func panel(title string, body []string, w, h int, focused bool) string {
 	return b.String()
 }
 
-// catIcon: a colored dot per category. Only glyphs that every common monospace
-// font has, so nothing renders as an empty box.
-var catIcon = map[string]string{}
-
 const dot = "●"
 
 var catColor = []lipgloss.TerminalColor{cNixLight, cMauve, cGreen, cPeach, cYellow, cRed}
@@ -135,7 +131,7 @@ func applyTheme(t themes.Theme) {
 	sYellow = lipgloss.NewStyle().Foreground(cYellow)
 	sRed = lipgloss.NewStyle().Foreground(cRed)
 	sPeach = lipgloss.NewStyle().Foreground(cPeach)
-	stTitle, stDim, stOK, stErr, stWarn = sBold, sSubtle, sGreen, sRed, sYellow
+	stDim, stOK, stErr, stWarn = sSubtle, sGreen, sRed, sYellow
 	catColor = []lipgloss.TerminalColor{cNixLight, cMauve, cGreen, cPeach, cYellow, cRed}
 	mdMu.Lock()
 	mdStyle = nil

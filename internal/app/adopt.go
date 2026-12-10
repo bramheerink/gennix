@@ -26,7 +26,7 @@ import (
 // the copy is marked as not reviewed and nothing evaluates its code until a
 // person allows it with Trust: evaluating Nix code can read files on this
 // machine and send them anywhere.
-func (a *App) Adopt(ctx context.Context, store *configs.Store, src, name, host string, trust bool) (string, error) {
+func (a *App) adopt(ctx context.Context, store *configs.Store, src, name, host string, trust bool) (string, error) {
 	dir, label, err := resolveSource(ctx, src)
 	if err != nil {
 		return "", err

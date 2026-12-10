@@ -188,7 +188,7 @@ configuration to a flake whenever you want to.
 
 ## 4. A guided first session
 
-This session uses real output from a ThinkPad T480s called `lamport` running
+This session uses real output from a ThinkPad laptop called `laptop` running
 GNOME. Long lines are shortened with `…`.
 
 ### 4.1 Understand your current system
@@ -209,7 +209,7 @@ What it sets up
     ✓ fwupd, a DBus service that allows applications to update firmware  (services.fwupd)
     ✓ printing support through the CUPS daemon  (services.printing)
   Language, Time & Keyboard
-    · time.timeZone = "Asia/Bangkok" — The time zone used when displaying times and dates.
+    · time.timeZone = "Europe/Amsterdam" — The time zone used when displaying times and dates.
   …
 Software (9 packages)
   vim — Most popular clone of the VI editor
@@ -217,7 +217,7 @@ Software (9 packages)
   …
 Made for specific hardware (replace with your own before using it)
   ! disk partition for "/": /dev/disk/by-uuid/41eaa98d-… (exists only on the original machine)
-  ! hardware profile from nixos-hardware: "${nixos-hardware}/lenovo/thinkpad/t480s"
+  ! hardware profile from nixos-hardware: "${nixos-hardware}/lenovo/thinkpad/x1/6th-gen"
 
 Things to be careful with
   ! boot.kernelPackages = pkgs.linuxPackages_latest: uses a different kernel than the NixOS default
@@ -252,8 +252,8 @@ Now see what your configuration sets, file by file:
 $ gennix overview
 /home/you/nixos/laptop/configuration.nix
   l16   boot.loader.systemd-boot.enable              true                         on/off
-  l33   networking.hostName                          "lamport"                    text
-  l37   time.timeZone                                "Asia/Bangkok"               text
+  l33   networking.hostName                          "laptop"                    text
+  l37   time.timeZone                                "Europe/Amsterdam"               text
   l104  environment.systemPackages                   vim wget vlc wl-clipboard …  package list (9)
   l116  system.stateVersion                          "26.11"                      text
   …
@@ -278,15 +278,15 @@ NixOS says:
   The time zone used when displaying times and dates. …
 
 Type:     null or string without spaces
-Value:    "Asia/Bangkok"
+Value:    "Europe/Amsterdam"
 Default:  null
 
 Where it comes from:
-  /home/you/nixos/laptop/configuration.nix:37  time.timeZone = "Asia/Bangkok"
+  /home/you/nixos/laptop/configuration.nix:37  time.timeZone = "Europe/Amsterdam"
     → fixed value: gennix can change this
 
 Who wins:
-  Effective: "Asia/Bangkok"  (a plain value, from configuration.nix)
+  Effective: "Europe/Amsterdam"  (a plain value, from configuration.nix)
 ```
 
 "Who wins" matters when several files set the same option. If another file
@@ -299,15 +299,15 @@ On the command line:
 
 ```
 $ gennix set time.timeZone America/New_York
-• time.timeZone: "Asia/Bangkok" → "America/New_York"
+• time.timeZone: "Europe/Amsterdam" → "America/New_York"
 
 ── configuration.nix
   …
     # Tijdzone & Lokalisatie
--   time.timeZone = "Asia/Bangkok";
+-   time.timeZone = "Europe/Amsterdam";
 +   time.timeZone = "America/New_York";
     i18n.defaultLocale = "en_US.UTF-8";
-✓ verified in 6.9s (…-nixos-system-lamport-26.11.937.dd3cfcafd316.drv)
+✓ verified in 6.9s (…-nixos-system-laptop-26.11.937.dd3cfcafd316.drv)
   Try it: gennix vm   ·   deploy: gennix apply
 ```
 
@@ -369,10 +369,10 @@ Deploying configuration "laptop"
       ✓ valid
 
 [2/6] Building the complete system (no root needed)…
-      ✓ /nix/store/470kj2kf…-nixos-system-lamport-26.11.937.dd3cfcafd316
+      ✓ /nix/store/470kj2kf…-nixos-system-laptop-26.11.937.dd3cfcafd316
 
 [3/6] Safety checks against this machine (lockout, disks, boot loader)…
-      ✓ you (aph) can still log in
+      ✓ you (alice) can still log in
       ✓ you keep admin rights (wheel + sudo)
       ✓ all disks and partitions exist on this machine
       ✓ the boot loader matches this machine (EFI)
@@ -428,7 +428,7 @@ There are two kinds of "going back":
   $ gennix history
   fff263a5  2026-12-06 15:47  installed: gimp
   7c4e60d5  2026-12-06 15:47  services.openssh.enable = true (new)
-  088d15c4  2026-12-06 15:47  time.timeZone: "Asia/Bangkok" → "America/New_York"
+  088d15c4  2026-12-06 15:47  time.timeZone: "Europe/Amsterdam" → "America/New_York"
   7e95cb7c  2026-12-06 15:46  Copy of the current system (/etc/nixos)
 
   $ gennix undo
@@ -436,7 +436,7 @@ There are two kinds of "going back":
   ✓ verified
 
   $ gennix restore 088d15c4
-  Restored to version 088d15c4 (time.timeZone: "Asia/Bangkok" → "America/New_York")
+  Restored to version 088d15c4 (time.timeZone: "Europe/Amsterdam" → "America/New_York")
   ✓ verified
   ```
 
@@ -801,7 +801,7 @@ $ gennix -advanced set boot.loader.timeout 3
 
 ```
 $ gennix home init
-Home Manager (release-26.11, matching NixOS 26.11) is set up for aph.
+Home Manager (release-26.11, matching NixOS 26.11) is set up for alice.
   Your own settings live in home.nix; the system settings stay in configuration.nix.
   ✓ verified: the whole system, including your home, evaluates.
 ```
@@ -824,7 +824,7 @@ In the TUI, press `H` to switch between System and Home.
 
 ```
 $ gennix flake init
-Configuration "laptop" is now a flake (host "lamport").
+Configuration "laptop" is now a flake (host "laptop").
   nixpkgs is pinned to dd3cfcafd316, the exact version of your channel.
   nixos-hardware (configuration.nix:4) → flake input github:NixOS/nixos-hardware/master
   ✓ all 57 settings have the same value as before, and the whole system evaluates.
@@ -852,7 +852,7 @@ Nothing on NixOS updates by itself. There are two kinds of newer NixOS:
 
 ```
 $ gennix update
-Preparing the update of "t480s": downloading the new NixOS code and checking your configuration with it…
+Preparing the update of "laptop": downloading the new NixOS code and checking your configuration with it…
 
 Update: NixOS 26.11.937.dd3cfcafd316 → 26.11.1344.c8885d2a398f
 
@@ -920,7 +920,7 @@ Compared with your configuration "demo"
   + it turns on: services.desktopManager.plasma6, services.displayManager.sddm
   - you would lose: programs.firefox, services.desktopManager.gnome, services.printing, …
   + new software: htop, krita
-  ~ networking.hostName: yours "lamport", theirs "zen"
+  ~ networking.hostName: yours "laptop", theirs "zen"
   ~ system.stateVersion: yours "26.11", theirs "24.05"
 ```
 
@@ -951,9 +951,9 @@ whole flake is copied. `adopt`:
 $ gennix adopt ~/Downloads/theirs zen
 Created configuration "zen", adopted from /home/you/Downloads/theirs, and selected it.
   ✓ replaced their hardware settings with this machine's (hardware-configuration.nix)
-  ✓ set the host name to this machine's (lamport)
+  ✓ set the host name to this machine's (laptop)
   ✓ keep this machine's system.stateVersion (26.11)
-  ✓ add you (aph) as an administrator, so you can still log in
+  ✓ add you (alice) as an administrator, so you can still log in
   ! it imports the hardware profile "${nixos-hardware}/common/cpu/amd"; remove it if it does not match your machine
 
 Checking it on this machine…
@@ -1255,7 +1255,7 @@ channels.nixos.org (for releases, updates and the catalogues).
   machine was *first installed* with, so that stored data stays compatible.
   It's not a version to upgrade. Keep your machine's own value.
 - **nixos-hardware**: a public collection of settings for specific hardware
-  (for example `lenovo/thinkpad/t480s`, or AMD CPU modules). It's useful
+  (for example `lenovo/thinkpad/x1/6th-gen`, or AMD CPU modules). It's useful
   when it matches your machine, and wrong when it doesn't.
 
 ## 10. Limitations and known gaps

@@ -7,5 +7,5 @@
     LC_TIME = "th_TH.UTF-8";
   };
 
-  time.timeZone = "Asia/Bangkok";
+  time.timeZone = "Europe/Amsterdam";
 }

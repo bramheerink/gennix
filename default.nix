@@ -14,7 +14,7 @@ pkgs.buildGoModule {
   };
   # proxyVendor keeps the C headers of go-tree-sitter, which go mod vendor drops
   proxyVendor = true;
-  vendorHash = "sha256-oAFg/GI2Jx9n+fxw9Kkldp5tDaSjS4ruGn158oz5N98=";
+  vendorHash = "sha256-QcbO7oUY0lpxA3IDQiGDQLOUDObnb/O0wAuon62cSI4=";
   subPackages = [ "." "cmd/nixos-uptodate" ];
   # which commit and date it was built from (shown at the bottom right)
   ldflags = pkgs.lib.optionals (rev != "") [ "-X gennix/internal/buildinfo.commit=${rev}" ]

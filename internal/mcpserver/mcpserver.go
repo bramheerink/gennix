@@ -24,8 +24,9 @@ from another configuration, or clean; select_config picks the one the other tool
 2. Change: apply_changes (several changes at once, verified once — preferred), or set_option / unset_option / add_packages /
    remove_packages. Every change is type-checked, written in place (comments and formatting preserved), verified by a full
    NixOS evaluation (rolled back automatically if NixOS rejects it) and recorded as a new version. Use dry_run=true to preview.
-3. history / show_version / restore_version / undo_last manage versions. Deploying is NOT available here: tell the user to run
-   "gennix vm" to try the configuration in a VM and "gennix apply" to deploy it.`
+3. history / show_version show versions. Going back to a version and deploying are NOT available here (a version can bring
+   back settings an agent may not change): tell the user which version and why; they go back in gennix (u) and try it with
+   "gennix vm" or deploy it with "gennix apply".`
 
 type noArgs struct{}
 type upgradeArgs struct {
@@ -225,10 +226,6 @@ func Run(ctx context.Context, a *app.App, store *configs.Store, version string) 
 		func(ctx context.Context, _ noArgs) (string, error) { return a.History(20) })
 	tool(srv, "show_version", "Show what one version changed (diff).",
 		func(ctx context.Context, in versionArgs) (string, error) { return a.ShowVersion(in.Version) })
-	tool(srv, "restore_version", "Set the configuration back to an earlier version (recorded as a new version, so it can be undone).",
-		func(ctx context.Context, in versionArgs) (string, error) { return a.Restore(ctx, in.Version) })
-	tool(srv, "undo_last", "Go back to the version before the latest one.",
-		func(ctx context.Context, _ noArgs) (string, error) { return a.Undo(ctx) })
 
 	// Checking
 	mcp.AddTool(srv, &mcp.Tool{Name: "verify_system",

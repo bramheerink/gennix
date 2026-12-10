@@ -160,16 +160,7 @@ func (m Model) histLine(r histRow) (icon, label, detail, badge string) {
 	return
 }
 
-func slicesContain(s []string, x string) bool {
-	for _, y := range s {
-		if y == x {
-			return true
-		}
-	}
-	return false
-}
-
-// revisionLabel: "from t480s e810b03a" for gennix:t480s:e810b03a.
+// revisionLabel: "from laptop e810b03a" for gennix:laptop:e810b03a.
 func revisionLabel(rev string) string {
 	f := strings.Split(rev, ":")
 	if len(f) == 3 && f[0] == "gennix" {
@@ -277,7 +268,7 @@ func (m *Model) activateHist(i int) tea.Cmd {
 			if !runs {
 				acts = append(acts, action{key: "enter", label: "Apply it to this machine: run this version (sudo, with a trial and a way back)", when: always,
 					explain: "Builds this version and runs it: like A. sudo asks your password, you see what changes, it runs on trial, and without your OK it goes back by itself.",
-					run:     func(m *Model) tea.Cmd { return m.runOutside("apply") }})
+					run:     func(m *Model) tea.Cmd { return m.deployHere() }})
 			}
 			if i+1 < len(m.hist) && !m.hist[i+1].gen {
 				prev := m.hist[i+1].ver

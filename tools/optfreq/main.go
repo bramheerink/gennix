@@ -50,7 +50,7 @@ func main() {
 				return nil
 			}
 			for _, b := range f.Bindings {
-				name := strings.Join(b.Segs, ".")
+				var name string
 				// the binding itself, or the option it belongs to (a value
 				// below an attribute-set option)
 				for n := len(b.Segs); n >= 2; n-- {

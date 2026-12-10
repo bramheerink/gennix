@@ -128,14 +128,21 @@ func notAModule(c Change, o optindex.Option) error {
 	}
 	t := o.Type
 	item := false
-	if o.Name != c.Option {
+	// the same option when the names have as many parts: o may be the
+	// catalogue's pattern (specialisation.<name>.configuration) of c
+	if n, m := len(nixsrc.SplitPath(c.Option)), len(nixsrc.SplitPath(o.Name)); n != m {
 		// c is below o: an item of an attribute set of submodules
-		item = len(nixsrc.SplitPath(c.Option)) == len(nixsrc.SplitPath(o.Name))+1 &&
-			strings.Contains(t, "attribute set of") && strings.Contains(t, "submodule")
+		item = n == m+1 && strings.Contains(t, "attribute set of") && strings.Contains(t, "submodule")
 	} else {
-		item = strings.HasPrefix(strings.TrimPrefix(t, "null or "), "submodule") || t == "module" || strings.Contains(t, "module") && !strings.Contains(t, "list of") && !strings.Contains(t, "attribute set of")
+		base := strings.TrimPrefix(t, "null or ")
+		item = strings.HasPrefix(base, "submodule") || base == "module" || strings.Contains(base, "NixOS config") ||
+			strings.Contains(base, "module") && !strings.Contains(base, "list of") && !strings.Contains(base, "attribute set of")
 	}
-	if item && c.Value != nil {
+	// text there is read as the path of a module file to import: never; a union
+	// with a number (a port or a submodule) may still take the number
+	_, text := c.Value.(string)
+	union := strings.Contains(strings.TrimPrefix(t, "null or "), " or ")
+	if item && c.Value != nil && (text || !union) {
 		return fmt.Errorf("%s takes a set of settings (an object such as {\"isNormalUser\": true}), not %s", c.Option, describe(c.Value))
 	}
 	return nil

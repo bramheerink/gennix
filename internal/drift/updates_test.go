@@ -52,7 +52,7 @@ func TestChannelUpdate(t *testing.T) {
 }
 
 // TestStaleAnswer: after an update the remembered "newest" is older than
-// what runs; that must not be reported as an update (lamport, 2026-12-08).
+// what runs; that must not be reported as an update (laptop, 2026-12-08).
 func TestStaleAnswer(t *testing.T) {
 	old, newest := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

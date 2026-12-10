@@ -14,7 +14,6 @@ import (
 	"gennix/internal/nixexpr"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -501,10 +500,8 @@ func hasKind(n *sitter.Node, kind string) bool {
 	return false
 }
 
-var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_'-]*$`)
-
 // attrpath returns the unquoted segments of an attribute path:
-// users.users."aph".x -> [users users aph x].
+// users.users."alice".x -> [users users alice x].
 func (w *walker) attrpath(ap *sitter.Node) []string {
 	var segs []string
 	for i := uint(0); i < ap.NamedChildCount(); i++ {

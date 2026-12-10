@@ -1,8 +1,9 @@
 // Package ui is the bubbletea TUI. On the left you browse all NixOS options by
 // category › group › option (or search them, or the software catalogue); on the
 // right you see the docs of the selected item and, below that, the changes you
-// have queued with a live diff. Press s to apply them all at once: they are
-// written in place, verified with a full NixOS evaluation and saved as one version.
+// have queued with a live diff. s saves them all at once: they are written in
+// place, verified with a full NixOS evaluation and kept as one version; A then
+// applies the configuration to this machine (inside the TUI, with a trial).
 package ui
 
 import (
@@ -139,11 +140,11 @@ type (
 )
 
 type Model struct {
+	dep      *deployState // a deploy running inside the TUI (A)
+	synced   bool         // the background catalogue check has been started
+	syncing  bool         // the lists are being compared (or fetched) in the background
+	newUsers []string     // users added in this session: their password is asked after a deploy
 	// does the running system match this configuration (checked in the background)
-	dep       *deployState // a deploy running inside the TUI
-	synced    bool         // the background catalogue check has been started
-	syncing   bool         // the lists are being compared (or fetched) in the background
-	newUsers  []string     // users added in this session: their password is asked after a deploy
 	drift     *drift.Status
 	driftGen  int
 	driftBusy bool
@@ -206,7 +207,6 @@ type Model struct {
 
 	status   string
 	statusSt lipgloss.Style
-	quitArm  bool
 
 	// the report screen (inspect / adopt)
 	reportTitle string
@@ -244,7 +244,6 @@ type Model struct {
 
 // status styles (see theme.go for the palette)
 var (
-	stTitle   = sBold
 	stDim     = sSubtle
 	stOK      = sGreen
 	stErr     = sRed
@@ -651,9 +650,6 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 	if cmd, ok := m.answer(key); ok {
 		return cmd
 	}
-	if key != "q" {
-		m.quitArm = false
-	}
 	m.status = ""
 
 	if n := m.linkKey(key); n > 0 && m.followLink(n) {
@@ -675,8 +671,8 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 
 	// keys that work everywhere, also while typing
 	switch key {
-	case "ctrl+c":
-		return tea.Quit
+	case "ctrl+c": // asks first when something would be lost
+		return m.quit()
 	case "?":
 		if !m.typing() {
 			m.openActions()

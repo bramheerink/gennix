@@ -113,15 +113,6 @@ func (m *Model) regionIs(p regionProfile) bool {
 
 const regionChap = "Language, Time & Keyboard"
 
-func (m *Model) langOption() optindex.Option {
-	if m.ox != nil {
-		if o, ok := m.ox.Lookup(optLang); ok {
-			return o
-		}
-	}
-	return optindex.Option{Name: optLang, Type: "string", Default: `"en_US.UTF-8"`}
-}
-
 // regionNow names the profile the configuration matches, or describes it.
 func (m *Model) regionNow() string {
 	for _, r := range regionProfiles {

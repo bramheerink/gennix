@@ -361,7 +361,9 @@ func (ix *Index) attachFTS(path string) {
 		return
 	}
 	hay := ix.hay
+	builds.Add(1)
 	go func() {
+		defer builds.Done()
 		if fts.Build(file, sig, hay) != nil {
 			return
 		}
@@ -405,3 +407,7 @@ func Release(channel string) string {
 	p, _ := CachePath(channel)
 	return release.Of(p)
 }
+
+// builds counts full-text indexes being built in the background (tests wait
+// for them before their temporary folder is removed).
+var builds sync.WaitGroup

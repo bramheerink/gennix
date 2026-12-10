@@ -585,16 +585,16 @@ func TestPicker(t *testing.T) {
 	mm := m.(Model)
 	mm.startEdit(ox.Opts[0])
 	m = mm
-	for _, k := range []string{"b", "a", "n", "g", "k"} {
+	for _, k := range []string{"t", "o", "k", "y"} {
 		m, _ = m.Update(key(k))
 	}
-	if v := m.View(); !strings.Contains(v, "Asia/Bangkok") {
-		t.Fatalf("filtering for bangk does not show Asia/Bangkok:\n%s", v)
+	if v := m.View(); !strings.Contains(v, "Asia/Tokyo") {
+		t.Fatalf("filtering for toky does not show Asia/Tokyo:\n%s", v)
 	}
 	m, _ = m.Update(key("enter"))
 	mm = m.(Model)
-	if c, ok := mm.optCh["time.timeZone"]; !ok || c.Value != "Asia/Bangkok" || mm.view == vPick {
-		t.Fatalf("enter must set Asia/Bangkok and close the picker: %+v, view %v", c, mm.view)
+	if c, ok := mm.optCh["time.timeZone"]; !ok || c.Value != "Asia/Tokyo" || mm.view == vPick {
+		t.Fatalf("enter must set Asia/Tokyo and close the picker: %+v, view %v", c, mm.view)
 	}
 	// a list: us stays, th is added (the layouts come from xkeyboard-config
 	// in the Nix store, always there on NixOS)
@@ -1886,5 +1886,56 @@ func TestFocusRoute(t *testing.T) {
 	_, cmd := m.Update(key("esc"))
 	if cmd == nil {
 		t.Fatal("esc on the first screen quits (nothing waits)")
+	}
+}
+
+// TestQuitWhileBusy: quitting while gennix saves asks first (it would stop
+// halfway); ctrl+c too.
+func TestQuitWhileBusy(t *testing.T) {
+	m0, _ := New(&app.App{}, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	mm := m.(Model)
+	mm.busy = "Saving 1 change(s) and checking the whole system…"
+	m = mm
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd != nil || !strings.Contains(m.View(), "still busy") {
+		t.Fatalf("ctrl+c while saving must ask:\n%s", m.View())
+	}
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd == nil {
+		t.Fatal("a second ctrl+c quits")
+	}
+}
+
+// TestADeploysHere: A applies to this machine inside gennix (sudo's password,
+// keep it?, new users' passwords), not by leaving the TUI for gennix apply,
+// which has no step for new users' passwords.
+func TestADeploysHere(t *testing.T) {
+	old := runDeploy
+	defer func() { runDeploy = old }()
+	called := make(chan bool, 1)
+	runDeploy = func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error {
+		called <- true
+		return nil
+	}
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: { }\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m, _ = m.Update(loadedMsg{ox: optindex.FromOptions("test", nil), ix: pkgindex.FromPkgs("test", nil)})
+	m, _ = m.Update(key("A"))
+	if m.(Model).dep == nil {
+		t.Fatal("A must deploy inside gennix")
+	}
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the deploy steps did not start")
 	}
 }

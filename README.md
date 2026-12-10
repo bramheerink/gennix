@@ -13,6 +13,35 @@ from the command line, a colorful TUI, or through an AI agent (MCP).
 - Explains any configuration, yours or someone else's, in plain language, and
   can adopt it for your machine.
 
+> **Alpha.** gennix works and is tested on real machines and in NixOS VMs, but
+> things may still change between versions. It never changes your running
+> system without asking, and every change can be undone.
+
+## Install
+
+Try it without installing (on NixOS; flakes are switched on for this one
+command):
+
+```sh
+nix run --extra-experimental-features 'nix-command flakes' github:bramheerink/gennix/v0.9-alpha
+```
+
+Install it for your user, without flakes:
+
+```sh
+nix-env -if https://github.com/bramheerink/gennix/archive/refs/tags/v0.9-alpha.tar.gz
+```
+
+Or in a NixOS configuration that is a flake:
+
+```nix
+inputs.gennix.url = "github:bramheerink/gennix/v0.9-alpha";
+# …
+environment.systemPackages = [ inputs.gennix.packages.${pkgs.system}.default ];
+```
+
+Then run `gennix`. From a checkout:
+
 ```sh
 nix-build                        # build (runs the tests)
 ./result/bin/gennix inspect /etc/nixos

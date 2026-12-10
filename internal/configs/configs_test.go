@@ -63,3 +63,29 @@ func TestUndoKeepsUnreviewed(t *testing.T) {
 		t.Fatal("undo or restore made an unreviewed configuration trusted")
 	}
 }
+
+// TestUnreviewedNotIgnored: the adopted repository's own .gitignore cannot
+// keep the not-reviewed mark out of the history (security audit).
+func TestUnreviewedNotIgnored(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("GENNIX_HOME", home)
+	src := filepath.Join(t.TempDir(), "theirs")
+	os.MkdirAll(src, 0o755)
+	os.WriteFile(filepath.Join(src, "configuration.nix"), []byte("{ ... }: { }\n"), 0o644)
+	os.WriteFile(filepath.Join(src, ".gitignore"), []byte(".gennix-unreviewed\n.gennix-*"), 0o644)
+	c, err := Open().NewFromSource("adopted", src, "configuration.nix", "", "adopted from them", "github:them/config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the mark must be a recorded file: gone from disk, discard brings it back
+	mark := filepath.Join(c.Dir, UnreviewedFile)
+	if err := os.Remove(mark); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := workspace.Discard(c.Dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatal("the not-reviewed mark was not recorded: their .gitignore hid it")
+	}
+}

@@ -807,6 +807,9 @@ func (a *App) verifyAfter(ctx context.Context, what string) string {
 }
 
 func (a *App) Undo(ctx context.Context) (string, error) {
+	if a.Agent {
+		return "", errAgentVersions
+	}
 	if err := a.writable(); err != nil {
 		return "", err
 	}
@@ -819,6 +822,9 @@ func (a *App) Undo(ctx context.Context) (string, error) {
 }
 
 func (a *App) Restore(ctx context.Context, id string) (string, error) {
+	if a.Agent {
+		return "", errAgentVersions
+	}
 	if err := a.writable(); err != nil {
 		return "", err
 	}
@@ -1579,7 +1585,8 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 
 // adminGroups names a group in an extraGroups value that amounts to root
 // (wheel, or control over containers/VMs that can mount the host).
-var rootGroups = map[string]bool{"wheel": true, "docker": true, "lxd": true, "incus-admin": true, "libvirtd": true, "podman": true, "root": true, "sudo": true, "adm": true}
+var rootGroups = map[string]bool{"wheel": true, "docker": true, "lxd": true, "incus-admin": true, "libvirtd": true, "podman": true, "root": true, "sudo": true, "adm": true,
+	"disk": true, "shadow": true, "kmem": true} // disk: raw block devices; shadow: password hashes; kmem: kernel memory
 
 // adminGroups: the group giving root rights that a change adds a user to, if
 // any: through a user's extraGroups or primary group, or through a group's
@@ -1706,3 +1713,7 @@ func (a *App) Versions(n int) ([]workspace.Version, error) {
 	}
 	return workspace.History(a.Dir(), n)
 }
+
+// errAgentVersions: going back to a version can bring back settings an agent
+// may not change itself (Advanced ones, who can log in), so only people do it.
+var errAgentVersions = fmt.Errorf("an agent cannot go back to a version on its own: that can bring back settings an agent may not change. Tell the user which version and why; they can go back in gennix (u, the history) or with gennix restore <version>")

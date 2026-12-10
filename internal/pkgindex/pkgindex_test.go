@@ -11,6 +11,7 @@ import (
 // older gennix, without the marks, is still read.
 func TestCutShort(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Cleanup(builds.Wait) // the background index writes into the folder
 	path, _ := CachePath("test")
 	os.MkdirAll(filepath.Dir(path), 0o755)
 	full := headMark + "\na\t1\tA\t\nb\t2\tB\t\n" + endMark + "\t2\n"

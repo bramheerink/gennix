@@ -9,9 +9,9 @@
 # when /etc/nixos changes, and every hour; it writes its answer to
 # /run/nixos-uptodate. The prompt only reads that file, so it costs nothing:
 #
-#   ⟳ rebuild [aph@lamport:~]$      your configuration differs from what runs
-#   ↻ restart [aph@lamport:~]$      another kernel runs than the system has
-#   ⬆ update  [aph@lamport:~]$      a newer NixOS release is out
+#   ⟳ rebuild [alice@laptop:~]$      your configuration differs from what runs
+#   ↻ restart [alice@laptop:~]$      another kernel runs than the system has
+#   ⬆ update  [alice@laptop:~]$      a newer NixOS release is out
 { config, lib, pkgs, ... }:
 let
   cfg = config.programs.nixos-uptodate;
