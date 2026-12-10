@@ -145,7 +145,7 @@ func runCollection(ctx context.Context, a *app.App, rest []string, out func(stri
 			a.ReadableOK = true
 		}
 		busy("Changing and verifying…")
-		return out(a.ApplyCollection(ctx, id, take))
+		return out(a.ApplyCollection(ctx, id, take, a.ReadableOK))
 	}
 	return fmt.Errorf("unknown collection command %q", sub)
 }

@@ -169,7 +169,8 @@ func (a *App) notCopyable(ctx context.Context, option string) string {
 // ApplyCollection copies collection id into the configuration: everything
 // it adds or joins, and of the items with another value only those in take.
 // One verified version, with the provenance in its message.
-func (a *App) ApplyCollection(ctx context.Context, id string, take []string) (string, error) {
+// confirmed: the user agreed that text in it is readable by every user.
+func (a *App) ApplyCollection(ctx context.Context, id string, take []string, confirmed bool) (string, error) {
 	c, offers, err := a.PlanCollection(ctx, id)
 	if err != nil {
 		return "", err
@@ -191,7 +192,9 @@ func (a *App) ApplyCollection(ctx context.Context, id string, take []string) (st
 			pkgs = append(pkgs, o.Item.Pkgs...)
 			continue
 		}
-		changes = append(changes, o.Change())
+		ch := o.Change()
+		ch.Confirmed = confirmed
+		changes = append(changes, ch)
 		written = append(written, o.Item)
 	}
 	if len(pkgs) > 0 {

@@ -20,7 +20,11 @@ type driftMsg struct {
 	s   drift.Status
 }
 
-func (m *Model) checkDrift() tea.Cmd {
+func (m *Model) checkDrift() tea.Cmd { return m.driftCheck(false) }
+
+// driftCheck: fresh asks channels.nixos.org again instead of using the answer
+// remembered for up to six hours (R).
+func (m *Model) driftCheck(fresh bool) tea.Cmd {
 	if m.a.Home || m.a.ConfigName == "" {
 		return nil
 	}
@@ -28,7 +32,7 @@ func (m *Model) checkDrift() tea.Cmd {
 	m.driftBusy = true
 	gen, a := m.driftGen, m.a
 	return func() tea.Msg {
-		return driftMsg{gen: gen, s: a.Drift(context.Background(), false)}
+		return driftMsg{gen: gen, s: a.Drift(context.Background(), fresh)}
 	}
 }
 

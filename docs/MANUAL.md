@@ -548,6 +548,7 @@ colored border.
 | `s` (`ctrl+s` anywhere) | save the waiting changes (checked, kept as one version; the machine does not change yet) |
 | `r` (`ctrl+r` anywhere) | discard all pending changes |
 | `u` | history: the versions of your configuration and the NixOS generations (the boot menu); go back to one from there, after a question |
+| `K` | collections: copy a named set of software and settings onto this configuration, or save one from it (§6.11) |
 | `V` | try the configuration in a VM (`gennix vm`) |
 | `A` | apply to this machine (`gennix apply`): build and run it, with a trial and a way back |
 | `T` | allow checking an adopted configuration you reviewed (asks in a popup) |
@@ -556,7 +557,7 @@ colored border.
 | `I` | explain the configuration ("what does this do for me?") |
 | `C` | configurations: switch, create, look at another one |
 | `,` | settings: safety questions, motion, theme and colors |
-| `R` | refresh the catalogues |
+| `R` | refresh: check again for NixOS updates and whether this machine runs your configuration, and refresh the lists of settings and software (the header warns, in orange, when the lists are not for your NixOS) |
 | `?` | all actions |
 | `tab` | to the buttons of the Changes panel |
 | `ctrl+u` / `ctrl+d` | scroll the lower pane |
@@ -1031,6 +1032,50 @@ safe way to pass the secret, please open an issue at
 for encrypted secrets in git). An overview of the tools:
 <https://wiki.nixos.org/wiki/Comparison_of_secret_managing_schemes>.
 
+### 6.11 Collections: the same setup on several machines
+
+A **collection** is a named set of software and settings, such as "Office
+laptop" or "Media server", that you can copy onto any configuration. It is a
+plain `.nix` file in `~/nixos/collections/`, readable without gennix.
+
+**Copying, not linking.** Applying a collection copies its items into the
+configuration once. After that the configuration owns them: changing the
+machine never changes the collection, and changing the collection never
+changes a machine that already got it. To bring a machine up to date with a
+changed collection, apply it again; you see every difference first.
+
+In the TUI, press `K`:
+
+- **Save this configuration as a new collection…** lists what can be shared,
+  ticked (users are not ticked at first: a collection is often for other
+  people's machines). Space or enter ticks; the top row asks a name and what
+  it is for.
+- **Enter on a collection** shows, per item, what copying it would do:
+  `+` added (a list gets the entries it misses), `=` already like this,
+  `?` your value is different and is **kept** unless you choose the
+  collection's with enter or space, `·` your configuration computes it,
+  `✗` not written, with the reason (an Advanced setting, a blocked service).
+  The top row copies, after one question.
+
+On the command line:
+
+```sh
+gennix collection save office -title "Office laptop" -desc "What every desk has" -all
+gennix collection show office
+gennix -c laptop collection apply office                     # different values stay yours
+gennix -c laptop collection apply office -take time.timeZone # … except this one
+```
+
+Applying is **one version**, checked by NixOS like every change, and undone
+from the history (`u`) like every version. The version also records which
+collection it came from and what it wrote. Nothing on the machine changes
+until you apply the configuration to it (`A`).
+
+What never goes into a collection: hardware, disks and the boot loader, the
+machine's name, `system.stateVersion`, file paths, computed values (code),
+secrets and services gennix turns off. The design and why it works this way:
+[COLLECTIONS.md](COLLECTIONS.md).
+
 ## 7. When something goes wrong
 
 **Errors are explained.** gennix translates Nix errors into what is wrong,
@@ -1191,6 +1236,14 @@ command.**
 | `set <option> <value>` | set an option (JSON value, otherwise text) |
 | `unset <option>` | remove an option; the NixOS default applies again |
 | `pkg add <name…>` / `pkg rm <name…>` | install / remove software |
+
+**Collections**
+
+| Command | What it does |
+|---|---|
+| `collection list` · `show <name>` | your collections, and what one holds |
+| `collection save <name> [-title T] [-desc D] (-all \| <option>… pkg:<name>…)` | make a collection from this configuration |
+| `collection apply <name> [-take <option>]…` | copy a collection into this configuration (§6.11) |
 
 **Versions**
 

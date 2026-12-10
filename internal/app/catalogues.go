@@ -89,3 +89,11 @@ func (a *App) SyncCatalogues(ctx context.Context) (changed bool, note string) {
 	}
 	return false, fmt.Sprintf("catalogues are from %s, your channel is %s; they update when online", have, local)
 }
+
+// UseCatalogues sets the catalogues instead of loading them (tests, and a
+// UI that already has them).
+func (a *App) UseCatalogues(ix *pkgindex.Index, ox *optindex.Index) {
+	a.catMu.Lock()
+	defer a.catMu.Unlock()
+	a.ix, a.opts, a.ownFor, a.withOwn = ix, ox, a.SystemConfig, ox
+}

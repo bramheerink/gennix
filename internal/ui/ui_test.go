@@ -1099,7 +1099,7 @@ func TestNewUserPassword(t *testing.T) {
 // TestItemsExplained: every "add a …" row explains in the detail panel what
 // the item is.
 func TestItemsExplained(t *testing.T) {
-	for _, c := range collections {
+	for _, c := range itemSets {
 		if _, body := texts.UI(c.text); len(body) < 80 {
 			t.Errorf("%s: no texts/en/ui/%s.md for the detail panel", c.prefix, c.text)
 		}
@@ -1937,5 +1937,137 @@ func TestADeploysHere(t *testing.T) {
 	case <-called:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the deploy steps did not start")
+	}
+}
+
+// TestCollections walks the collection screens: the plan keeps a different
+// value of yours until you choose the collection's, and saving ticks what
+// can be shared (not users) and leaves out what belongs to one machine.
+func TestCollections(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte(`{ pkgs, ... }: {
+  time.timeZone = "UTC";
+  networking.hostName = "desk";
+  users.users.anna.isNormalUser = true;
+  environment.systemPackages = with pkgs; [ hello ];
+}
+`), 0o644)
+	os.MkdirAll(filepath.Join(dir, "collections"), 0o755)
+	os.WriteFile(filepath.Join(dir, "collections", "office.nix"), []byte(`# Office
+# What every desk has.
+{ ... }: {
+  services.printing.enable = true;
+  time.timeZone = "Europe/Amsterdam";
+}
+`), 0o644)
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "time.timeZone", Type: "null or string"},
+		{Name: "services.printing.enable", Type: "boolean"},
+		{Name: "networking.hostName", Type: "string"},
+		{Name: "users.users.<name>.isNormalUser", Type: "boolean"},
+	})
+	ix := pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "hello"}})
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	a.UseCatalogues(ix, ox)
+	m0, _ := New(a, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	m, cmd := m.Update(key("K"))
+	if cmd != nil || m.(Model).view != vColls || !strings.Contains(m.View(), "Office") {
+		t.Fatalf("K opens the collections:\n%s", m.View())
+	}
+	m, _ = m.Update(key("enter")) // the first row: Office
+	mm := m.(Model)
+	if mm.view != vCollPlan {
+		t.Fatalf("enter on a collection shows what copying it does:\n%s", m.View())
+	}
+	if v := m.View(); !strings.Contains(v, "yours is kept") || !strings.Contains(v, "Copy 1 item") {
+		t.Fatalf("the different time zone stays yours, the printer is added:\n%s", v)
+	}
+	for i, e := range mm.entries {
+		if e.kind == eCollOffer && mm.coll.offers[e.act].Item.Option == "time.timeZone" {
+			mm.cursor = i
+		}
+	}
+	m = mm
+	m, _ = m.Update(key(" "))
+	if os.Getenv("GENNIX_SHOW") != "" {
+		t.Log("\n" + m.View())
+	}
+	if v := m.View(); !strings.Contains(v, "replaces yours") || !strings.Contains(v, "Copy 2 items") {
+		t.Fatalf("space chooses the collection's value:\n%s", v)
+	}
+	mm = m.(Model)
+	mm.cursor = 0 // the copy row
+	m = mm
+	m, cmd = m.Update(key("enter"))
+	if cmd != nil || m.(Model).confirmFn == nil || !strings.Contains(m.View(), "Copy 2 items of Office into test?") {
+		t.Fatalf("copying asks first:\n%s", m.View())
+	}
+	m, _ = m.Update(key("esc"))
+	// saving: back to the list, then the last row
+	m, _ = m.Update(key("esc"))
+	mm = m.(Model)
+	if mm.view != vColls {
+		t.Fatalf("esc goes back to the collections, view %v", mm.view)
+	}
+	mm.cursor = len(mm.entries) - 1
+	m = mm
+	m, _ = m.Update(key("enter"))
+	mm = m.(Model)
+	if mm.view != vCollPick {
+		t.Fatalf("the last row starts saving:\n%s", m.View())
+	}
+	v := m.View()
+	for _, want := range []string{"☑ time.timeZone", "☑ software: hello", "☐ users.users.anna.isNormalUser", "networking.hostName: belongs to one machine"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("saving lists %q:\n%s", want, v)
+		}
+	}
+	m, _ = m.Update(key("enter")) // the save row asks a name
+	if mm := m.(Model); mm.promptKind != "collname" || !strings.Contains(m.View(), "Name of the collection") {
+		t.Fatalf("the save row asks a name:\n%s", m.View())
+	}
+	mm = m.(Model)
+	mm.input.SetValue("Desk basics")
+	m = mm
+	m, _ = m.Update(key("enter"))
+	if m.(Model).promptKind != "colldesc" {
+		t.Fatalf("then what it is for:\n%s", m.View())
+	}
+	m = drive(t, m, "enter") // (empty is fine): saves
+	if !strings.Contains(m.View(), "Desk basics") {
+		t.Fatalf("the new collection is listed:\n%s", m.View())
+	}
+	src, err := os.ReadFile(filepath.Join(dir, "collections", "desk-basics.nix"))
+	if err != nil || !strings.Contains(string(src), "# Desk basics") || !strings.Contains(string(src), "hello") || strings.Contains(string(src), "anna") || strings.Contains(string(src), "desk\"") {
+		t.Fatalf("saved without the user and the host name: %v\n%s\n%s", err, src, m.View())
+	}
+	if got := collID("Office laptop (2026)"); got != "office-laptop-2026" {
+		t.Errorf("collID = %q", got)
+	}
+}
+
+// TestOldListsWarn: lists without a NixOS release to follow (a flake) warn
+// in the header when they are over a month old, and R refreshes.
+func TestOldListsWarn(t *testing.T) {
+	t.Setenv("GENNIX_HOME", t.TempDir())
+	ox := optindex.FromOptions("test", nil)
+	ix := pkgindex.FromPkgs("test", nil)
+	m0, _ := New(&app.App{}, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	m, _ = m.Update(syncMsg{}) // the background comparison is done
+	if strings.Contains(m.View(), "! lists") {
+		t.Fatal("fresh lists do not warn")
+	}
+	ox.Updated = time.Now().AddDate(0, 0, -40)
+	if !strings.Contains(m.View(), "lists 40 days old · R refreshes") {
+		t.Fatalf("old lists warn:\n%s", m.View())
 	}
 }

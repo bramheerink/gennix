@@ -36,7 +36,7 @@ var (
 	mountPath = regexp.MustCompile(`^/[^\s"]*$`)
 )
 
-var collections = []collection{
+var itemSets = []collection{ // (not the collections of docs/COLLECTIONS.md)
 	{prefix: "users.users", noun: "user", chapter: "Users & Security", name: loginName,
 		rule: "lowercase letters, digits, - and _, starting with a letter", example: "anna",
 		text: "add-user",
@@ -74,7 +74,7 @@ func itemSegment(name string) string {
 // collectionsIn: the collections of a chapter this NixOS version has.
 func (m *Model) collectionsIn(chap string) []collection {
 	var out []collection
-	for _, c := range collections {
+	for _, c := range itemSets {
 		if c.chapter != chap || m.ox == nil {
 			continue
 		}
@@ -86,7 +86,7 @@ func (m *Model) collectionsIn(chap string) []collection {
 }
 
 func collectionOf(prefix string) (collection, bool) {
-	for _, c := range collections {
+	for _, c := range itemSets {
 		if c.prefix == prefix {
 			return c, true
 		}

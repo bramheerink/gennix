@@ -66,10 +66,14 @@ func (m *Model) actions() []action {
 		{key: "space", alt: []string{" "}, label: "Turn the selected setting on or off, or install or remove the selected program", short: "on/off · install",
 			when: func(m *Model) bool {
 				e, ok := m.selected()
-				return ok && (e.kind == ePkg || (e.kind == eOpt || e.kind == eMine || e.kind == eSuggest) && (e.opt.Type == "boolean" || e.opt.Type == "null or boolean"))
+				return ok && (e.kind == ePkg || e.kind == eCollOffer || e.kind == eCollItem || (e.kind == eOpt || e.kind == eMine || e.kind == eSuggest) && (e.opt.Type == "boolean" || e.opt.Type == "null or boolean"))
 			},
 			run: func(m *Model) tea.Cmd {
 				e, _ := m.selected()
+				if e.kind == eCollOffer || e.kind == eCollItem {
+					m.toggleColl(e)
+					return nil
+				}
 				if e.kind == ePkg {
 					m.togglePkg()
 				} else {
@@ -138,8 +142,10 @@ func (m *Model) actions() []action {
 				m.open(vStart, nil, nil)
 				return nil
 			}},
-		{key: "R", label: "Refresh the lists of settings and software from channels.nixos.org (nothing on your system changes)", short: "refresh", when: func(m *Model) bool { return m.busy == "" },
+		{key: "R", label: "Refresh: check again for NixOS updates and whether this machine runs your configuration, and refresh the lists of settings and software (nothing on your system changes)", short: "refresh", when: func(m *Model) bool { return m.busy == "" },
 			run: func(m *Model) tea.Cmd { return m.refreshCatalogues() }},
+		{key: "K", label: "Collections: copy a named set of software and settings onto this configuration, or save one from it", short: "collections", when: func(m *Model) bool { return hasConfig(m) && !m.a.Home && m.view != vColls },
+			run: func(m *Model) tea.Cmd { m.openColls(); m.cursor = m.firstRow(); return nil }},
 		{key: ",", label: "Settings: theme, colors and safety questions", short: "settings", when: func(m *Model) bool { return m.view != vSettings },
 			run: func(m *Model) tea.Cmd { m.openSettings(); return nil }},
 		{key: "ctrl+t", label: "Next color theme", short: "theme", when: always,
@@ -264,9 +270,9 @@ func (m *Model) switchHome() tea.Cmd {
 
 func (m *Model) refreshCatalogues() tea.Cmd {
 	// the model is only changed by the loadedMsg, on the UI goroutine
-	m.busy, m.busyStart = "Refreshing the catalogues from channels.nixos.org…", time.Now()
+	m.busy, m.busyStart = "Checking for updates and refreshing the lists…", time.Now()
 	a := m.a
-	return tea.Batch(spinTick(), func() tea.Msg {
+	return tea.Batch(spinTick(), m.driftCheck(true), tea.Sequence(func() tea.Msg {
 		ctx := context.Background()
 		if _, err := a.Refresh(ctx); err != nil {
 			return loadedMsg{err: err}
@@ -277,7 +283,7 @@ func (m *Model) refreshCatalogues() tea.Cmd {
 		}
 		ix, err := a.Index(ctx)
 		return loadedMsg{ox: ox, ix: ix, err: err}
-	})
+	}, m.syncCatalogues()))
 }
 
 // openActions opens the actions menu: every action that can be used on this
@@ -582,7 +588,7 @@ func (m *Model) escape() tea.Cmd {
 // firstRow: the first row that can be chosen (not a heading).
 func (m *Model) firstRow() int {
 	for i, e := range m.entries {
-		if e.kind != eHead && e.kind != eHistNote {
+		if e.kind != eHead && e.kind != eHistNote && e.kind != eCollNote {
 			return i
 		}
 	}

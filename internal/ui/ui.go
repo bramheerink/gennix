@@ -51,6 +51,9 @@ const (
 	vActions  // every action that can be used now, with its key (? or ctrl+p)
 	vSettings // gennix's own settings: safety questions, theme, colors
 	vHistory  // versions of the configuration and NixOS generations; going back from there
+	vColls    // collections: named sets of software and settings to copy onto the configuration
+	vCollPlan // what copying one collection does, item by item
+	vCollPick // saving a collection: tick what goes in
 )
 
 type entryKind int
@@ -84,6 +87,13 @@ const (
 	eSearchMore // search: show the rest of the second group (software or settings)
 	eHist       // a version or a generation on the history screen
 	eHistNote   // a warning line on the history screen
+	eColl       // a collection
+	eCollNew    // save this configuration as a new collection
+	eCollGo     // copy the collection (the top row of its plan)
+	eCollOffer  // one item of a collection, compared with the configuration
+	eCollItem   // saving: one item that can go into the collection
+	eCollSave   // saving: the top row, asks the name
+	eCollNote   // a line that cannot be chosen (not copied, and why)
 )
 
 type entry struct {
@@ -140,10 +150,11 @@ type (
 )
 
 type Model struct {
-	dep      *deployState // a deploy running inside the TUI (A)
-	synced   bool         // the background catalogue check has been started
-	syncing  bool         // the lists are being compared (or fetched) in the background
-	newUsers []string     // users added in this session: their password is asked after a deploy
+	dep         *deployState // a deploy running inside the TUI (A)
+	synced      bool         // the background catalogue check has been started
+	syncing     bool         // the lists are being compared (or fetched) in the background
+	listsBehind bool         // the lists are for another NixOS than the configuration uses
+	newUsers    []string     // users added in this session: their password is asked after a deploy
 	// does the running system match this configuration (checked in the background)
 	drift     *drift.Status
 	driftGen  int
@@ -183,6 +194,7 @@ type Model struct {
 	wave         int                  // the phase of the theme's waving flag
 	showAll      string               // search: the second group shown in full ("software" or "settings")
 	hist         []histRow            // the history screen's rows
+	coll         collState            // the collection screens
 	waving       bool                 // the flag is moving (a tick is on its way)
 	animOff      bool                 // the setting animations is off: nothing moves
 	btn          int                  // the chosen button there
@@ -435,6 +447,12 @@ func (m *Model) rebuild() {
 		m.buildSettings()
 	case vHistory:
 		m.buildHistory()
+	case vColls:
+		m.buildColls()
+	case vCollPlan:
+		m.buildCollPlan()
+	case vCollPick:
+		m.buildCollPick()
 	case vPkgs:
 		if q := m.search.Value(); q != "" && m.ix != nil {
 			var opts []optindex.Option
@@ -582,6 +600,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.syncCatalogues(), syncLater())
 	case syncMsg:
 		m.syncing = false
+		// not changed but a note: the lists are for another NixOS than yours
+		// (offline, or the download failed)
+		m.listsBehind = !msg.changed && msg.note != ""
 		if msg.note != "" {
 			m.setStatus(stDim, msg.note)
 		}
@@ -610,6 +631,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.result, m.resultOK = msg.err.Error(), false
 		} else {
 			m.result, m.resultOK = msg.text, true
+			if m.view == vColls { // a collection was saved: list it
+				m.coll.list, _ = m.a.Collections()
+				m.rebuild()
+			}
 			if msg.clear {
 				m.optCh, m.optOrder, m.addPkgs, m.rmPkgs = map[string]app.Change{}, nil, nil, nil
 				m.preview, m.previewErr = "", ""
@@ -850,6 +875,8 @@ func (m *Model) activate() tea.Cmd {
 		return m.runPalette(e.act)
 	case eHist:
 		return m.activateHist(e.act)
+	case eColl, eCollNew, eCollGo, eCollOffer, eCollItem, eCollSave:
+		return m.activateColl(e)
 	case eSearchMore:
 		m.showAll = e.short
 		cur := m.cursor
@@ -1031,6 +1058,9 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 			val := strings.TrimSpace(m.input.Value())
 			m.promptKind, m.editing = "", false
 			m.input.Blur()
+			if k == "collname" || k == "colldesc" { // (the description may stay empty)
+				return m.collPrompt(k, val)
+			}
 			if val == "" {
 				return nil
 			}

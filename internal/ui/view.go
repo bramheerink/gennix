@@ -97,7 +97,14 @@ func (m Model) header() string {
 			if f := strings.Split(rel, "."); len(f) > 3 {
 				rel = strings.Join(f[:3], ".") // 26.11.1731
 			}
-			right += sSubtle.Render(" · lists for NixOS " + rel)
+			if m.listsBehind {
+				right += sPeach.Render(" · ! lists for NixOS " + rel + ", not yours · R refreshes")
+			} else {
+				right += sSubtle.Render(" · lists for NixOS " + rel)
+			}
+		case time.Since(m.ox.Updated) > 30*24*time.Hour:
+			// (a flake: no release to follow) old lists can miss new programs
+			right += sPeach.Render(" · ! lists " + m.ox.Age() + " old · R refreshes")
 		}
 	}
 	if d := m.driftPill(); d != "" {
@@ -122,6 +129,12 @@ func (m Model) breadcrumb() string {
 		return "Settings"
 	case vHistory:
 		return "History · versions and generations"
+	case vColls:
+		return "Collections"
+	case vCollPlan:
+		return "Collections › " + m.coll.name
+	case vCollPick:
+		return "Collections › save as a new one"
 	case vStart:
 		return "Configurations"
 	case vGroups:
@@ -305,6 +318,15 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if c, ok := collectionOf(e.short); ok {
 			label = "  add a " + c.noun + "…"
 			detail = c.prefix + ".<name>"
+		}
+	case eColl, eCollNew, eCollGo, eCollOffer, eCollItem, eCollSave, eCollNote:
+		icon, label, detail, badge, _ = m.collRow(e)
+		iconSt = sAccent
+		switch e.kind {
+		case eCollNote:
+			iconSt, labelSt = sSubtle, sSubtle
+		case eCollNew, eCollGo, eCollSave:
+			iconSt, labelSt = sGreen, sGreen.Bold(true)
 		}
 	case eSetting:
 		icon, label, detail = m.settingRow(e.short)
@@ -713,6 +735,14 @@ func (m Model) detailLines(w int) []string {
 				}
 			}
 		}
+	case eColl, eCollNew, eCollGo, eCollOffer, eCollItem, eCollSave, eCollNote:
+		if title, ls, ok := m.collDetail(e); ok {
+			add(sBold, title)
+			gap()
+			for _, l := range ls {
+				add(sText, l)
+			}
+		}
 	case eSetting:
 		title, ls := m.settingHelp(e.short)
 		add(sBold, title)
@@ -1056,6 +1086,10 @@ func (m Model) footer() string {
 		return sSubtle.Render(" typing in the panel at the top right") + "\n " + keyHint("enter", "add") + "  " + keyHint("esc", "cancel")
 	case m.editing && strings.HasPrefix(m.promptKind, "color:"):
 		return sBold.Render(" "+strings.TrimPrefix(m.promptKind, "color:")+" › ") + m.input.View() + "\n " + keyHint("enter", "save") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   one color for both backgrounds, or light and dark")
+	case m.editing && m.promptKind == "collname":
+		return sBold.Render(" Name of the collection › ") + m.input.View() + "\n " + keyHint("enter", "next") + "  " + keyHint("esc", "cancel")
+	case m.editing && m.promptKind == "colldesc":
+		return sBold.Render(" What is it for? › ") + m.input.View() + "\n " + keyHint("enter", "save") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   may stay empty")
 	case m.editing && m.promptKind == "adoptname":
 		return sBold.Render(" Name for your copy › ") + m.input.View() + "\n " + keyHint("enter", "adopt") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   nothing on your system changes")
 	case m.view == vReport:
