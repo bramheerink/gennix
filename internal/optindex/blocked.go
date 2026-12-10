@@ -16,15 +16,18 @@ const IssuesURL = "https://github.com/bramheerink/gennix/issues"
 //
 //	service<TAB>services.foo<TAB>services.foo.password<TAB>evidence
 //	setting<TAB>services.bar.smtp.password<TAB><TAB>evidence
+//	not-secret<TAB>services.baz.credentials<TAB><TAB>evidence (a path, no warning)
+//	alternative<TAB>services.foo<TAB>services.qux, pkg<TAB>what to use instead
 //
 //go:embed blocked.tsv
 var blockedTSV string
 
 // Block is one entry of blocked.tsv.
 type Block struct {
-	Name   string // the service (all settings below it) or the single setting
-	Secret string // for a service: the setting that needs the secret
-	Whole  bool   // the whole service, not one setting
+	Name    string // the service (all settings below it) or the single setting
+	Secret  string // for a service: the setting that needs the secret
+	Whole   bool   // the whole service, not one setting
+	Instead string // what to use instead, in plain words (alternative lines)
 }
 
 var blocks = sync.OnceValue(func() []Block { return parseBlocks(blockedTSV) })
@@ -44,7 +47,7 @@ func parseBlocks(tsv string) []Block {
 	var bs []Block
 	for _, l := range strings.Split(tsv, "\n") {
 		f := strings.Split(l, "\t")
-		if len(f) < 2 || strings.HasPrefix(l, "#") || f[0] == "not-secret" {
+		if len(f) < 2 || strings.HasPrefix(l, "#") || (f[0] != "service" && f[0] != "setting") {
 			continue
 		}
 		b := Block{Name: f[1], Whole: f[0] == "service"}
@@ -52,6 +55,15 @@ func parseBlocks(tsv string) []Block {
 			b.Secret = f[2]
 		}
 		bs = append(bs, b)
+	}
+	for _, l := range strings.Split(tsv, "\n") {
+		if f := strings.Split(l, "\t"); len(f) >= 4 && f[0] == "alternative" {
+			for i := range bs {
+				if bs[i].Name == f[1] {
+					bs[i].Instead = f[3] + " (" + f[2] + ")"
+				}
+			}
+		}
 	}
 	return bs
 }
@@ -74,7 +86,7 @@ func (b Block) Explain() string {
 	more := " Why: gennix help secrets. If this is no longer right (for example because NixOS added a safe way to pass the secret), please open an issue: " + IssuesURL
 	if b.Whole {
 		return b.Name + " is turned off in gennix for security reasons. It needs a secret (" + b.Secret + ") that NixOS can only take as plain text: " +
-			why + ". You can find it and read about it here, but gennix will not turn it on or change its settings." + more
+			why + ". You can find it and read about it here, but gennix will not turn it on or change its settings." + b.insteadText() + more
 	}
 	return b.Name + " is turned off in gennix for security reasons. NixOS can only take this secret as plain text: " +
 		why + ". The rest of the service works without it." + more
@@ -84,4 +96,11 @@ func (b Block) Explain() string {
 // turning the service off, or nothing at all, is always fine.
 func (b Block) Allows(name string, v any) bool {
 	return v == nil || v == false && strings.HasSuffix(name, ".enable")
+}
+
+func (b Block) insteadText() string {
+	if b.Instead == "" {
+		return ""
+	}
+	return " Instead: " + b.Instead
 }

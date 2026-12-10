@@ -925,7 +925,7 @@ exporters (Pi-hole, imap-mailstat). gennix lists them and explains them, but
 won't turn them on or change their settings, not even with `-advanced`;
 turning one off is always possible. The same goes for about twenty single
 secret settings of optional features (such as a database password for a
-backend you don't have to use). The list was checked against the NixOS module
+backend you don't have to use). Where there is a safe alternative (Loki for Graylog, JupyterHub for Jupyter, rclone for Yandex Disk, …), the explanation names it. The list was checked against the NixOS module
 source; if an entry is no longer right, for example because NixOS added a
 safe way to pass the secret, please open an issue at
 <https://github.com/bramheerink/gennix/issues>.

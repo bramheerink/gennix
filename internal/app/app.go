@@ -841,7 +841,11 @@ func Describe(p pkgindex.Pkg, installed bool) string {
 	if desc == "" {
 		desc = "(no description)"
 	}
-	return fmt.Sprintf("%s %s %s — %s", mark, p.Attr, p.Version, desc)
+	star := ""
+	if pkgindex.IsFavorite(p.Attr) {
+		star = "★ "
+	}
+	return fmt.Sprintf("%s %s%s %s — %s", mark, star, p.Attr, p.Version, desc)
 }
 
 // Installed returns the packages in environment.systemPackages.

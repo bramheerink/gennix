@@ -48,3 +48,13 @@ not-secret	services.nomad.credentials		services/networking/nomad.nix:72 values a
 not-secret	services.radicle.privateKeyPassphrase		services/misc/radicle.nix:155 systemd credential name, imported via ImportCredential (l.338-340)
 not-secret	services.stalwart.credentials		services/mail/stalwart.nix:93 values are file paths loaded via LoadCredential (l.240)
 not-secret	services.umurmur.settings.private_key		services/networking/umurmur.nix:121 path to SSL key file, not key material
+# alternative: what to use instead of a turned-off service (checked the same way)
+alternative	services.cntlm	alpaca-proxy	Alpaca is a local proxy for NTLM office networks; you give it your login at runtime, not in config.
+alternative	services.graylog	services.loki, services.victorialogs	Loki (search it with Grafana) or VictoriaLogs collect and search logs; their passwords come from files.
+alternative	services.hologram-server	aws-vault	aws-vault keeps your AWS keys in your system keyring and hands out short-lived credentials.
+alternative	services.icecast	services.navidrome, services.owncast	Navidrome streams your music library; Owncast streams live broadcasts. Passwords stay out of the store.
+alternative	services.jupyter	services.jupyterhub	JupyterHub runs Jupyter notebooks in your browser; you log in with your normal system account.
+alternative	services.kasmweb	services.guacamole-server, services.xrdp	Guacamole shows remote desktops in your browser; xrdp lets you log in remotely with your system account.
+alternative	services.prometheus.exporters.pihole	services.pihole-web	To see the DNS and blocking statistics without Prometheus: the Pi-hole web dashboard shows them in your browser.
+alternative	services.rkvm	lan-mouse, deskflow	Lan Mouse or Deskflow share one keyboard and mouse across computers; they pair on first run.
+alternative	services.yandex-disk	rclone	Rclone syncs files with Yandex Disk; run "rclone config" once and the login stays in your home folder.

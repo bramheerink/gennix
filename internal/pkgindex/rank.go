@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	_ "embed"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,6 +23,12 @@ import (
 //go:embed overlay.tsv.gz
 var overlayGz []byte
 
+// favorites.tsv: programs picked by hand (see the file). They get a star and
+// rank as the most used.
+//
+//go:embed favorites.tsv
+var favoritesTSV string
+
 // Info is the overlay entry of one program.
 type Info struct {
 	Family   string // variants share one: libreoffice-fresh and -still are libreoffice
@@ -30,6 +37,7 @@ type Info struct {
 	Score    int    // popularity 0..100
 	Keywords []string
 	Blurb    string // plain description of at most ~12 words
+	Favorite bool   // picked by hand (favorites.tsv): shown with a star
 }
 
 // Groups is the order groups are shown in.
@@ -67,6 +75,7 @@ func loadOverlay() map[string]Info {
 			}
 			overlay[f[0]] = Info{Family: f[1], Kind: f[2], Group: f[3], Score: score, Keywords: kws, Blurb: f[6]}
 		}
+		addFavorites(overlay, favoritesTSV)
 	})
 	return overlay
 }
@@ -149,19 +158,28 @@ func relevance(q string, qw []string, p Pkg, info Info, has bool, stems string) 
 	if name == q || strings.ToLower(p.Attr) == q {
 		return 1
 	}
+	// the start of the name: what you have typed so far ("icec", "thunderb")
+	if !strings.Contains(q, " ") && strings.HasPrefix(name, q) {
+		return 0.95
+	}
 	if has {
 		for _, k := range info.Keywords {
 			if k == q {
 				return 1
 			}
-			if strings.Contains(k, q) {
+			if wordStart(k, q) {
 				return 0.9
 			}
 		}
 	}
+	// a word that starts with it ("ice" in "Icecast server", not in "service")
 	text := strings.ToLower(p.Desc + " " + info.Blurb)
-	if strings.Contains(text, q) {
+	if wordStart(text, q) {
 		return 0.8
+	}
+	// inside the name ("castice"): after every word that starts with it
+	if !strings.Contains(q, " ") && len(q) >= 3 && strings.Contains(name, q) {
+		return 0.55
 	}
 	hit := 0
 	for _, w := range qw {
@@ -215,8 +233,19 @@ func (ix *Index) Search(query string, limit int) []Pkg {
 			kw = 1
 		}
 		s := rel * kw * (0.35 + 0.65*float64(info.Score)/100)
-		if exact {
-			s = 1 + float64(info.Score)/1000 // the very name you typed comes first
+		// ranks: the very name you typed, then names that start with it, then
+		// the rest; a package inside a set (emacsPackages.steam,
+		// rPackages.ICE) the catalogue knows nothing about gets no rank
+		inSet := !has && strings.Contains(p.Attr, ".")
+		switch {
+		case inSet && exact:
+			s = 2.1 // asked for by name (requests), after names that start with it
+		case inSet:
+			s *= 0.9
+		case exact:
+			s = 3 + float64(info.Score)/1000
+		case rel == 0.95:
+			s += 2
 		}
 		fam := ix.family[i]
 		if exact {
@@ -339,3 +368,65 @@ func contains(s []string, v string) bool {
 	}
 	return false
 }
+
+// wordStart: q occurs in text at the start of a word.
+func wordStart(text, q string) bool {
+	for i := 0; i <= len(text); {
+		j := strings.Index(text[i:], q)
+		if j < 0 {
+			return false
+		}
+		j += i
+		if j == 0 || !isWordByte(text[j-1]) {
+			return true
+		}
+		i = j + 1
+	}
+	return false
+}
+
+func isWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+// addFavorites marks the hand-picked programs: a star, the top score, and
+// what the catalogue lacks for them (kind, group, keywords, plain words).
+func addFavorites(ov map[string]Info, tsv string) {
+	for _, line := range strings.Split(tsv, "\n") {
+		f := strings.Split(line, "\t")
+		if strings.HasPrefix(line, "#") || len(f) < 4 || f[0] == "" {
+			continue
+		}
+		in := ov[f[0]]
+		in.Favorite, in.Score = true, 100
+		if in.Kind == "" || in.Kind == "lib" || in.Kind == "base" {
+			in.Kind = "app"
+		}
+		if in.Group == "" {
+			in.Group = f[1]
+		}
+		for _, k := range strings.Split(f[2], "|") {
+			if k != "" && !slices.Contains(in.Keywords, k) {
+				in.Keywords = append(in.Keywords, k)
+			}
+		}
+		if f[3] != "" {
+			in.Blurb = f[3]
+		}
+		ov[f[0]] = in
+	}
+}
+
+// Favorites lists the hand-picked programs (favorites.tsv).
+func Favorites() []string {
+	var out []string
+	for _, line := range strings.Split(favoritesTSV, "\n") {
+		if f := strings.Split(line, "\t"); !strings.HasPrefix(line, "#") && len(f) >= 4 && f[0] != "" {
+			out = append(out, f[0])
+		}
+	}
+	return out
+}
+
+// IsFavorite: the program is one of the hand-picked favorites.
+func IsFavorite(attr string) bool { return loadOverlay()[attr].Favorite }

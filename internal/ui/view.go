@@ -13,6 +13,7 @@ import (
 	"gennix/internal/nixexpr"
 	"gennix/internal/nixsrc"
 	"gennix/internal/optindex"
+	"gennix/internal/pkgindex"
 )
 
 func (m Model) View() string {
@@ -385,6 +386,9 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			label = "  " + label
 		}
 		detail = sPeach.Render(e.pkg.Version) + "  " + desc
+		if pkgindex.IsFavorite(e.pkg.Attr) {
+			detail = sYellow.Render("★ ") + detail
+		}
 	case eHead:
 		label, labelSt = e.chap, sAccent.Bold(true)
 	case eAspect:
@@ -786,6 +790,9 @@ func (m Model) detailLines(w int) []string {
 				row("kind", kindWords[info.Kind], sText)
 				row("group", info.Group, sText)
 				row("used by", popularity(info.Score), sGreen)
+				if info.Favorite {
+					row("★", "a gennix favorite: well known and widely used", sYellow)
+				}
 				gap()
 				add(sSubtle, "nixpkgs says:")
 			}

@@ -49,6 +49,17 @@ func TestRanking(t *testing.T) {
 			}
 		}
 	}
+	// the start of a name, while typing
+	inTop("icec", 1, "icecast")
+	inTop("vl", 3, "vlc")
+	inTop("steam", 1, "steam")
+	inTop("ice", 1, "icecast")
+	inTop("ste", 3, "steam")
+	inTop("IceCast", 1, "icecast")
+	inTop("Firef", 1, "firefox")
+	inTop("thunderb", 3, "thunderbird")
+	inTop("firef", 3, "firefox")
+	inTop("libreof", 3, "libreoffice", "libreoffice-fresh", "libreoffice-still")
 	inTop("web browser", 3, "firefox")
 	notInTop("web browser", 5, "lynx", "w3m", "elinks")
 	inTop("video player", 3, "vlc")
@@ -106,5 +117,33 @@ func TestRanking(t *testing.T) {
 		t.Errorf("searching takes %v per letter", per)
 	} else {
 		t.Logf("%v per typed letter over %d packages", per, len(ix.Pkgs))
+	}
+}
+
+// TestFavorites: every hand-picked program exists in the catalogue (a rename
+// in nixpkgs fails here when the catalogue is refreshed), and comes first
+// when its name is typed.
+func TestFavorites(t *testing.T) {
+	channel := os.Getenv("GENNIX_CHANNEL")
+	if channel == "" {
+		channel = "nixos-26.11"
+	}
+	ix, err := Load(channel)
+	if err != nil {
+		t.Skipf("no cached package list for %s: %v", channel, err)
+	}
+	for _, a := range Favorites() {
+		if _, ok := ix.Lookup(a); !ok {
+			t.Errorf("favorite %s is not in %s (renamed or removed?)", a, channel)
+			continue
+		}
+		if info, _ := ix.Info(a); !info.Favorite || info.Score != 100 || info.Blurb == "" && ix.Pkgs[0].Attr == "" {
+			t.Errorf("%s is not marked as a favorite: %+v", a, info)
+		}
+	}
+	for q, want := range map[string]string{"ste": "steam", "spoti": "spotify", "vsco": "vscode", "disc": "discord", "zoom-": "zoom-us", "obsid": "obsidian"} {
+		if got := ix.Search(q, 1); len(got) == 0 || got[0].Attr != want {
+			t.Errorf("%q: want %s first, got %v", q, want, got)
+		}
 	}
 }

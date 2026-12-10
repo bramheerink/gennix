@@ -1,0 +1,56 @@
+# gennix favorites: well-known programs we pick by hand. They get a star and
+# rank as the most used programs. Many have no popularity data otherwise
+# (unfree software such as Steam, Spotify or VS Code is not in the usage
+# statistics the catalogue is built from).
+# attr	group	keywords (|-separated)	plain words (empty: keep the catalogue's)
+firefox	Internet & Browsers	browser|web
+chromium	Internet & Browsers	browser|web|chrome
+google-chrome	Internet & Browsers	browser|web|chrome|google	Google's web browser
+brave	Internet & Browsers	browser|web|privacy
+vivaldi	Internet & Browsers	browser|web	Web browser with many settings and tools built in
+microsoft-edge	Internet & Browsers	browser|web|microsoft	Microsoft's web browser
+signal-desktop	Chat & Communication	chat|messenger|signal
+telegram-desktop	Chat & Communication	chat|messenger|telegram
+discord	Chat & Communication	chat|voice|gaming|community	Chat, voice and video for communities and gamers
+slack	Chat & Communication	chat|work|team	Team chat for work
+zoom-us	Chat & Communication	video call|meeting|zoom	Video calls and meetings
+element-desktop	Chat & Communication	chat|matrix
+teams-for-linux	Chat & Communication	chat|meeting|microsoft teams	Microsoft Teams for Linux (unofficial app)
+thunderbird	Mail	mail|email|calendar
+libreoffice	Office & Writing	office|word processor|spreadsheet|presentation
+obsidian	Office & Writing	notes|markdown|knowledge base	Notes in Markdown files, linked together
+joplin-desktop	Office & Writing	notes|markdown|sync	Notes and to-do lists that sync between devices
+gimp	Graphics & Photos	image editor|photo|paint
+inkscape	Graphics & Photos	vector|drawing|svg
+krita	Graphics & Photos	painting|drawing|illustration
+darktable	Graphics & Photos	photo|raw|lightroom
+blender	Graphics & Photos	3d|modeling|animation
+spotify	Music & Audio	music|streaming|spotify	Music streaming
+audacity	Music & Audio	audio editor|recording
+vlc	Video	video player|media player
+mpv	Video	video player|media player
+obs-studio	Video	screen recording|streaming|recording
+handbrake	Video	video converter|transcode
+davinci-resolve	Video	video editor|color grading	Professional video editor
+steam	Games	games|gaming|game store|valve	Game store and launcher by Valve
+lutris	Games	games|gaming|launcher
+heroic	Games	games|epic|gog|launcher
+prismlauncher	Games	minecraft|games
+vscode	Development	editor|code|ide|visual studio code	Code editor by Microsoft (Visual Studio Code)
+vscodium	Development	editor|code|ide|visual studio code
+zed-editor	Development	editor|code|ide	Fast code editor
+sublime4	Development	editor|code|text editor	Fast text and code editor
+android-studio	Development	android|ide|app development	Google's tools for building Android apps
+postman	Development	api|http|rest	Tool for testing web APIs
+keepassxc	Security & Privacy	password manager|passwords
+bitwarden-desktop	Security & Privacy	password manager|passwords	Password manager that syncs between devices
+_1password-gui	Security & Privacy	password manager|passwords|1password	1Password password manager
+dropbox	Files & Sync	sync|cloud storage|backup	Dropbox file sync
+nextcloud-client	Files & Sync	sync|cloud storage|nextcloud
+syncthing	Files & Sync	sync|files|backup
+filezilla	Files & Sync	ftp|sftp|file transfer	Transfer files to servers (FTP, SFTP)
+qbittorrent	Files & Sync	torrent|download
+remmina	System & Hardware	remote desktop|rdp|vnc
+anydesk	System & Hardware	remote desktop|support	Remote desktop and support
+teamviewer	System & Hardware	remote desktop|support	Remote desktop and support
+bottles	System & Hardware	windows apps|wine
