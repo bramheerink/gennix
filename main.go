@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/term"
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
@@ -22,6 +23,7 @@ import (
 	"gennix/internal/mcpserver"
 	"gennix/internal/nixos"
 	"gennix/internal/pkgindex"
+	"gennix/internal/settings"
 	"gennix/internal/ui"
 	"gennix/internal/workspace"
 )
@@ -54,6 +56,8 @@ Understand (read-only)
   option list [cat] [group]   browse all ~26,000 NixOS options by category
   option search <words…>      search all NixOS options
   option info <option>        docs, type and default of one option
+  help secrets                why a password in a setting is readable by everyone, and the safe ways
+  settings [set <name> on|off] gennix's own settings (e.g. confirm-readable)
   pkg search <words…>         search software (with descriptions)
   pkg info <name>             version, description and homepage
   pkg list                    installed software
@@ -121,11 +125,13 @@ func main() {
 	path := flag.String("config", os.Getenv("GENNIX_CONFIG"), "path to a configuration.nix (advanced; overrides -c)")
 	dry := flag.Bool("n", false, "dry run: only show what would change")
 	advanced := flag.Bool("advanced", false, "allow changing Advanced settings (boot loader, file systems, sudo, …)")
+	confirmReadable := flag.Bool("confirm-readable", false, "you agree that text typed into settings is readable by every user (no question; see: gennix settings)")
 	flag.Usage = usage
 	flag.Parse()
 
 	store := configs.Open()
-	a := &app.App{Nixpkgs: *nixpkgs, Channel: *channel, DryRun: *dry, Advanced: *advanced}
+	a := &app.App{Nixpkgs: *nixpkgs, Channel: *channel, DryRun: *dry, Advanced: *advanced,
+		ConfirmReadable: settings.Load().ConfirmReadable, ReadableOK: *confirmReadable}
 	var cfgErr error
 	switch {
 	case *path != "":
@@ -223,6 +229,8 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 				a.Advanced = true
 			case "-n", "--dry-run":
 				a.DryRun = true
+			case "-confirm-readable", "--confirm-readable":
+				a.ReadableOK = true
 			default:
 				kept = append(kept, r)
 			}
@@ -342,7 +350,24 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		}
 		fmt.Print(s)
 		return out(askTrust(ctx, a, store))
+	case "settings":
+		if len(rest) == 0 {
+			fmt.Print(settings.Show())
+			return nil
+		}
+		if len(rest) != 3 || rest[0] != "set" {
+			return fmt.Errorf("usage: gennix settings [set <name> on|off]")
+		}
+		if err := settings.Set(rest[1], rest[2]); err != nil {
+			return err
+		}
+		fmt.Print(settings.Show())
+		return nil
 	case "help", "-h", "--help":
+		if len(rest) > 0 && rest[0] == "secrets" {
+			fmt.Print(app.SecretsHelp)
+			return nil
+		}
 		usage()
 		return nil
 	case "home":
@@ -458,6 +483,14 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		var v any
 		if json.Unmarshal([]byte(raw), &v) != nil {
 			v = raw // not valid JSON: treat it as text
+		}
+		// every other check first; then, for typed text, the question
+		if err := a.Check(ctx, app.Change{Option: rest[0], Value: v}); app.IsReadableError(err) && isTerminal() {
+			fmt.Fprintf(os.Stderr, "%s\nType \"yes\" to write it anyway: ", app.ReadableNote)
+			if deploy.Ask(deploy.Input) != "yes" {
+				return fmt.Errorf("not confirmed; nothing changed")
+			}
+			a.ReadableOK = true
 		}
 		busy("Changing and verifying…")
 		return out(a.SetOption(ctx, rest[0], v))
@@ -602,3 +635,6 @@ func askTrust(ctx context.Context, a *app.App, store *configs.Store) (string, er
 	}
 	return a.Trust(ctx, store)
 }
+
+// isTerminal: a person can answer a question on stdin.
+func isTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }

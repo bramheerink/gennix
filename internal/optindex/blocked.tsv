@@ -1,0 +1,50 @@
+# What gennix turns off for security, checked against the NixOS 26.11 module source.
+# service: the whole service only works with a secret NixOS takes as plain text.
+# setting: one such secret, for an optional part; the service works without it.
+# not-secret: the name looks like a secret but the value is a path or an identifier.
+# kind	name	secret	evidence (file under nixos/modules:line, reason)
+service	services.cntlm	services.cntlm.password	services/networking/cntlm.nix:21,53 – written verbatim as "Password X" into store conf; default "/etc/cntlm.password" is used literally (bug)
+service	services.graylog	services.graylog.passwordSecret	services/logging/graylog.nix:63 required, written into store graylog.conf; no env file exposed (Graylog's GRAYLOG_* env untested)
+service	services.hologram-server	services.hologram-server.ldapBindPassword	services/security/hologram-server.nix:77 required, baked into store JSON passed via --conf; no file/env mechanism
+service	services.icecast	services.icecast.admin.password	services/audio/icecast.nix:81 required, no default; written into store icecast.xml; no include/env mechanism
+service	services.jupyter	services.jupyter.password	services/development/jupyter/default.nix:124 required, hashed (argon2) but in store config.py; appended after notebookConfig so not overridable
+service	services.kasmweb	services.kasmweb.defaultGuacToken	services/web-apps/kasmweb/default.nix:72 internal token substituted into store init script (replaceVarsWith, line 143); default "kasmweb"
+service	services.nntp-proxy	services.nntp-proxy.upstreamPassword	services/networking/nntp-proxy.nix:105 written into writeText confFile (l.27); no file/env/include mechanism; upstream auth needed
+service	services.prometheus.exporters.imap-mailstat	services.prometheus.exporters.imap-mailstat.accounts.<name>.password	services/monitoring/prometheus/exporters/imap-mailstat.nix:62 writeText config; configurationFile option (l.85) declared but never used in ExecStart (bug)
+service	services.prometheus.exporters.pihole	services.prometheus.exporters.pihole.apiToken	services/monitoring/prometheus/exporters/pihole.nix:26 on cmdline; doubt: upstream may read PIHOLE_API_TOKEN env (unverified, not module-exposed)
+service	services.rkvm	services.rkvm.client.settings.password	services/misc/rkvm.nix:122 required shared token, TOML generated into store (l.161); no file mechanism
+service	services.yandex-disk	services.yandex-disk.password	services/network-filesystems/yandex-disk.nix:41 used in script `yandex-disk token -p` (l.109); docs admit world-readable; no file option
+setting	services.prometheus.scrapeConfigs.*.azure_sd_configs.*.client_secret		services/monitoring/prometheus/default.nix:614 no client_secret_file upstream; only ManagedIdentity auth (Azure-hosted) avoids it
+setting	services.prometheus.scrapeConfigs.*.openstack_sd_configs.*.application_credential_secret		services/monitoring/prometheus/default.nix:1255 no *_file upstream/module; password or app-credential secret required for OpenStack SD
+setting	services.prometheus.scrapeConfigs.*.openstack_sd_configs.*.password		services/monitoring/prometheus/default.nix:1241 no password_file upstream/module; needed for OpenStack identity auth
+setting	services.prometheus.scrapeConfigs.*.uyuni_sd_configs.*.password		services/monitoring/prometheus/default.nix:1479 required option, no password_file upstream; basic_auth is HTTP auth, not Uyuni API login
+setting	services.athens.index.mysql.password		services/development/athens.nix:825 – plain in config file; index backend optional (indexType default none). ATHENS_* env override via systemd EnvironmentFile unverified
+setting	services.athens.index.postgres.password		services/development/athens.nix:865 – plain in config file; index backend optional. ATHENS_* env override via systemd EnvironmentFile unverified
+setting	services.athens.singleFlight.redis.password		services/development/athens.nix:584 – plain in config; redis singleflight optional (default memory). ATHENS_* env override unverified
+setting	services.athens.singleFlight.redisSentinel.sentinelPassword		services/development/athens.nix:626 – plain in config; sentinel singleflight optional. ATHENS_* env override unverified
+setting	services.bitmagnet.settings.postgres.password		services/torrent/bitmagnet.nix:90 – YAML via environment.etc (store); only for remote DB, local DB (default) needs none
+setting	services.bitmagnet.settings.tmdb.api_key		services/torrent/bitmagnet.nix:104 – optional; null uses shared default key. Module exposes no EnvironmentFile
+setting	services.ebusd.mqtt.password		services/home-automation/ebusd.nix:140,192 – passed as --mqttpass on cmdline; MQTT optional (mqtt.enable). EBUSD_* env support unverified
+setting	services.gammu-smsd.backend.sql.password		services/misc/gammu-smsd.nix:213 default null; only pgsql backend (default backend files); local peer auth works without it; no file option
+setting	services.gitlab.registry.redisPassword		services/misc/gitlab/container-registry.nix:140 only used with optional enableRedisCache (line 280); no env/file mechanism exposed
+setting	services.kapacitor.alerta.token		services/monitoring/kapacitor.nix:142 only for optional alerta integration (alerta.enable); no env/file mechanism
+setting	services.kapacitor.defaultDatabase.password		services/monitoring/kapacitor.nix:127 only with optional defaultDatabase.enable; no env/file mechanism exposed
+setting	services.mysql.galeraCluster.clusterPassword		services/databases/mysql.nix:399 optional (default ""); possible route: configFile (line 125) with !include of out-of-store file
+setting	services.namecoind.rpc.password		services/networking/namecoind.nix:98 optional (null); RPC config only emitted when set; node runs fine without RPC password
+setting	services.prometheus.exporters.klipper.moonrakerApiKey		services/monitoring/prometheus/exporters/klipper.nix:24 on cmdline; only needed if exporter host is not a trusted Moonraker client
+setting	services.redsocks.redsocks.*.password		services/networking/redsocks.nix:122 writeText config (l.213); only for authenticated upstream proxy, optional
+setting	services.resilio.apiKey		services/networking/resilio.nix:220 written to store config.json; only enables optional developer API
+setting	services.selfoss.settings.db_password		services/web-apps/selfoss.nix:142 default db_type sqlite (l.105); only for pgsql/mysql with password auth
+setting	services.stash.settings.stash_boxes.*.apikey		services/web-apps/stash.nix:50 optional stash-box tagging; could set via UI with mutableSettings
+setting	services.terraria.password		services/games/terraria.nix:87 passed as cmdline flag (l.23); optional server join password, null = none
+not-secret	services.bitwarden-directory-connector-cli.secrets.bitwarden.client_path_secret		services/security/bitwarden-directory-connector-cli.nix:259 – it is a file path, read at runtime (:308)
+not-secret	services.etcd.initialClusterToken		services/databases/etcd.nix:73 – bootstrap cluster identifier (default "etcd-cluster"), not an auth secret
+not-secret	services.geth.<name>.authrpc.jwtsecret		services/blockchain/ethereum/geth.nix:103 value is a PATH to the JWT secret file, passed as --authrpc.jwtsecret
+not-secret	services.kasmweb.postgres.password		services/web-apps/kasmweb/default.nix:31 option is never used; module hardcodes postgresPassword = "postgres" (line 156, 182)
+not-secret	services.kavita.credentials		services/web-apps/kavita.nix:109 attrs of secret FILE PATHS, loaded via LoadCredential + replace-secret (line 141)
+not-secret	services.matrix-authentication-service.credentials		services/matrix/matrix-authentication-service.nix:378 maps credential names to FILE PATHS via LoadCredential (line 416)
+not-secret	services.neo4j.ssl.policies.<name>.privateKey		services/databases/neo4j.nix:530 file name/path of the PKCS#8 key, not key material
+not-secret	services.nomad.credentials		services/networking/nomad.nix:72 values are file paths loaded via LoadCredential (l.173)
+not-secret	services.radicle.privateKeyPassphrase		services/misc/radicle.nix:155 systemd credential name, imported via ImportCredential (l.338-340)
+not-secret	services.stalwart.credentials		services/mail/stalwart.nix:93 values are file paths loaded via LoadCredential (l.240)
+not-secret	services.umurmur.settings.private_key		services/networking/umurmur.nix:121 path to SSL key file, not key material

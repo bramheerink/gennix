@@ -317,6 +317,11 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		if e.opt.Advanced() {
 			badge = pill("advanced", cPeach)
 		}
+		if _, ok := optindex.BlockOf(e.opt.Name); ok {
+			badge += " " + pill("turned off: security", cRed)
+		} else if e.opt.HoldsSecret() {
+			badge += " " + pill("plain-text secret", cRed)
+		}
 	case eOpt:
 		label = e.opt.Name
 		if e.short != "" {
@@ -351,6 +356,11 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		}
 		if e.opt.Advanced() {
 			badge = pill("advanced", cPeach)
+		}
+		if _, ok := optindex.BlockOf(e.opt.Name); ok {
+			badge += " " + pill("turned off: security", cRed)
+		} else if e.opt.HoldsSecret() {
+			badge += " " + pill("plain-text secret", cRed)
 		}
 		if strings.HasPrefix(e.opt.Source, "yours:") {
 			badge += " " + softPill("yours", cMauve)
@@ -603,6 +613,15 @@ func (m Model) detailLines(w int) []string {
 		add(sBold, o.Name)
 		out = append(out, softPill(fit(o.Type, w-4), cMauve))
 		gap()
+		if b, ok := optindex.BlockOf(o.Name); ok {
+			add(sRed.Bold(true), "⛔ "+b.Explain())
+			gap()
+		} else if m.ox != nil {
+			if warn := m.ox.SecretWarning(o); warn != "" {
+				add(sRed.Bold(true), "⚠ "+warn)
+				gap()
+			}
+		}
 		ex := o.Explain()
 		if e.base.Name != "" {
 			ex = e.base.Explain()
@@ -798,6 +817,10 @@ func (m Model) detailLines(w int) []string {
 			for _, md := range a.Modules {
 				if md.Enable != "" {
 					v, _ := m.effective(optindex.Option{Name: md.Enable})
+					if _, ok := optindex.BlockOf(md.Enable); ok {
+						row(md.Enable, "turned off in gennix for security (it needs a plain-text secret)", sRed)
+						continue
+					}
 					row(md.Enable, map[bool]string{true: "on", false: "off"}[strings.TrimSpace(v) == "true"], sText)
 				}
 			}

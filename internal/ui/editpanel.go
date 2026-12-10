@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"strings"
+
+	"gennix/internal/app"
 )
 
 // While you type a value (or the name of a new user, drive, …) the panel at
@@ -46,7 +48,17 @@ func (m Model) editPanel(w int) (string, []string) {
 	if ex := o.Explain(); ex.Example != "" {
 		out = append(out, sSubtle.Render("example  ")+sText.Render(fit(ex.Example, w-9)))
 	}
-	out = append(out, "", keyHint("enter", "confirm")+"  "+keyHint("esc", "cancel"))
+	if o.FreeText() {
+		out = append(out, "")
+		for _, l := range wrap("⚠ "+app.ReadableNote, w) {
+			out = append(out, sYellow.Render(l))
+		}
+	}
+	if m.readableAsked != "" && m.readableAsked == strings.TrimSpace(m.input.Value()) {
+		out = append(out, "", keyHint("enter", "yes, readable by everyone")+"  "+keyHint("esc", "cancel"))
+	} else {
+		out = append(out, "", keyHint("enter", "confirm")+"  "+keyHint("esc", "cancel"))
+	}
 	return "Change", out
 }
 

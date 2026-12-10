@@ -1412,3 +1412,50 @@ func TestRegionRow(t *testing.T) {
 	}
 	t.Fatal("no language-and-formats row in the chapter")
 }
+
+// TestReadableConfirm: text typed into a free-text setting needs a second
+// enter, which the edit panel asks for; esc cancels it.
+func TestReadableConfirm(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test", ConfirmReadable: true}
+	m0, _ := New(a, configs.Open())
+	ox := optindex.FromOptions("test", []optindex.Option{
+		{Name: "services.foo.motd", Type: "string", Default: `""`, Desc: "Message of the day."},
+	})
+	_, ix := testIndexes()
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
+	type_ := func(m tea.Model) tea.Model {
+		mm := m.(Model)
+		mm.startEdit(ox.Opts[0])
+		m = mm
+		for _, k := range []string{"h", "i"} {
+			m, _ = m.Update(key(k))
+		}
+		return m
+	}
+	m = type_(m)
+	if v := m.View(); !strings.Contains(v, "readable by every user") {
+		t.Fatalf("the edit panel must warn that the text is readable by everyone:\n%s", v)
+	}
+	m, _ = m.Update(key("enter"))
+	if _, ok := m.(Model).optCh["services.foo.motd"]; ok || !m.(Model).editing {
+		t.Fatal("the first enter only asks")
+	}
+	if v := m.View(); !strings.Contains(v, "yes, readable by everyone") {
+		t.Fatalf("the second enter is offered as the confirmation:\n%s", v)
+	}
+	m, _ = m.Update(key("esc"))
+	m = type_(m)
+	m, _ = m.Update(key("enter"))
+	m, _ = m.Update(key("enter"))
+	c, ok := m.(Model).optCh["services.foo.motd"]
+	if !ok || c.Value != "hi" || !c.Confirmed {
+		t.Fatalf("the second enter confirms: %+v", c)
+	}
+}

@@ -893,6 +893,48 @@ gennix boottest                    # boot it headless in a VM and check it comes
 gennix export /tmp/my-config       # copy all files somewhere else
 ```
 
+### 6.10 Passwords and other secrets
+
+NixOS copies your configuration into `/nix/store`, and **every user and
+program on the machine can read the store**. A password, Wi-Fi key or token
+written in a setting (`services.x.password = "…"`) is therefore readable by
+all of them, and stays in the version history too. The Nix manual says so
+itself: <https://nix.dev/manual/nix/stable/store/secrets>.
+
+gennix marks every setting that takes a secret as text with a red
+**plain-text secret** pill. Its details, `gennix option info` and the result
+of a change show the safer way for that setting: usually its file variant
+(`passwordFile`, `tokenFile`, `environmentFile`, …), pointing to a file
+outside the configuration that only root can read. Such settings are
+Advanced, so writing one needs `-advanced`.
+
+**Typed text needs your confirmation.** Any text you type into a setting
+yourself (a name, a message, a URL) is readable by everyone in the same way,
+so gennix says so in the edit panel and asks you to confirm it: in the TUI by
+pressing enter a second time, on the command line by answering `yes` (in a
+script: add `-confirm-readable`). A value you choose from a list (a time zone,
+a language), a path, a number or on/off needs no confirmation. An AI agent
+can never confirm for you: it tells you the value, and you set it yourself.
+To stop being asked, turn the question off: `gennix settings set
+confirm-readable off` (`gennix settings` lists gennix's own settings).
+
+**Services that are turned off.** A few NixOS services only work with a
+secret that NixOS can only take as plain text: Graylog, Icecast, Jupyter,
+Kasm, rkvm, Yandex Disk, cntlm, nntp-proxy, hologram-server and two Prometheus
+exporters (Pi-hole, imap-mailstat). gennix lists them and explains them, but
+won't turn them on or change their settings, not even with `-advanced`;
+turning one off is always possible. The same goes for about twenty single
+secret settings of optional features (such as a database password for a
+backend you don't have to use). The list was checked against the NixOS module
+source; if an entry is no longer right, for example because NixOS added a
+safe way to pass the secret, please open an issue at
+<https://github.com/bramheerink/gennix/issues>.
+
+`gennix help secrets` explains it in full, with the other safe ways
+(NetworkManager for Wi-Fi, `hashedPasswordFile` for users, sops-nix or agenix
+for encrypted secrets in git). An overview of the tools:
+<https://wiki.nixos.org/wiki/Comparison_of_secret_managing_schemes>.
+
 ## 7. When something goes wrong
 
 **Errors are explained.** gennix translates Nix errors into what is wrong,
@@ -1012,6 +1054,7 @@ command.**
 | `-c <name>` | run one command on another configuration (`system` = the running one, read-only) |
 | `-n` | dry run: only show what would change |
 | `-advanced` | allow changing Advanced settings |
+| `-confirm-readable` | you agree that text typed into settings is readable by every user (no question) |
 | `-channel <name>` | channel for the package and option catalogues (default: your release, e.g. `nixos-26.11`) |
 | `-nixpkgs <path>` | path to nixpkgs (default: `<nixpkgs>` from `NIX_PATH`) |
 | `-config <path>` | work on a configuration.nix directly (advanced; overrides `-c`) |
@@ -1037,6 +1080,8 @@ command.**
 | `option list [category] [group]` | browse all options by category |
 | `option search <words…>` | search all options |
 | `option info <option>` | docs, type and default of one option |
+| `help secrets` | why a password in a setting is readable by everyone, and the safe ways |
+| `settings [set <name> on\|off]` | gennix's own settings, such as `confirm-readable` |
 | `pkg search <words…>` | search software |
 | `pkg info <name>` | version, description and homepage |
 | `pkg list` | installed software |

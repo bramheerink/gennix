@@ -107,12 +107,12 @@ var moduleKeys = map[string]bool{"imports": true, "_module": true, "_file": true
 
 // checkFields checks every setting in a set of settings as a change of its
 // own (Advanced settings, admin groups, known values).
-func (a *App) checkFields(ctx context.Context, option string, m map[string]any) error {
+func (a *App) checkFields(ctx context.Context, option string, m map[string]any, confirmed bool) error {
 	for k, v := range m {
 		if moduleKeys[k] {
 			return fmt.Errorf("%s: %q would make this module code, which gennix does not write", option, k)
 		}
-		if err := a.Check(ctx, Change{Option: option + "." + nixsrc.RenderPath([]string{k}), Value: v}); err != nil {
+		if err := a.Check(ctx, Change{Option: option + "." + nixsrc.RenderPath([]string{k}), Value: v, Confirmed: confirmed}); err != nil {
 			return err
 		}
 	}

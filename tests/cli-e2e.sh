@@ -13,6 +13,7 @@ fi
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export GENNIX_HOME=$T/store
+export XDG_CONFIG_HOME=$T/config # gennix settings: the defaults
 fails=0 n=0
 
 ok()   { n=$((n+1)); echo "  ✓ $1"; }
@@ -78,18 +79,31 @@ expect "a dry run writes nothing" 0 "nothing is written|dry run" -- "$G" -c shar
 check "… really nothing" "grep -q Europe/Amsterdam $c/configuration.nix"
 expect "an option name is data, not code" 0 '\\\$\{toString 42\}' -- "$G" -c shared -n -advanced set 'environment.etc."${toString 42}".text' hi
 expect "a setting below an attribute set the catalogue does not describe is checked by NixOS" 0 "verified" -- "$G" -c shared set programs.dconf.profiles.user.databases '[{"settings":{"org/gnome/login-screen":{"enable-smartcard-authentication":false}}}]'
-expect "… and a wrong type there is still refused" 1 "true or false" -- "$G" -c shared set programs.dconf.profiles.user.enableUserDb '"ja"'
+expect "… and a wrong type there is still refused" 1 "true or false" -- "$G" -c shared set programs.dconf.profiles.user.enableUserDb '"ja"' -confirm-readable
 expect "… but a typo is not accepted" 1 "not a known" -- "$G" -c shared set programs.dconf.profilez.user.databases '[]'
 
 echo "== Advanced and security settings"
 expect "turning the firewall off needs --advanced" 1 "exposes every listening service" -- "$G" -c shared set networking.firewall.enable false
-expect "a plain-text password needs --advanced and says why" 1 "plain text" -- "$G" -c shared set users.users.alice.password secret
+expect "a plain-text password needs --advanced and says why" 1 "readable by every user" -- "$G" -c shared set users.users.alice.password secret
 expect "SSH keys need --advanced" 1 "can log in" -- "$G" -c shared set 'users.users.alice.openssh.authorizedKeys.keys' '["ssh-ed25519 AAAA x"]'
 expect "the boot loader needs --advanced" 1 "Advanced" -- "$G" -c shared set boot.loader.timeout 3
 expect "a root build hook below nix.settings needs --advanced" 1 "Advanced" -- "$G" -c shared -n set nix.settings.post-build-hook /tmp/x
 expect "an SSH key command below openssh.settings needs --advanced" 1 "Advanced" -- "$G" -c shared -n set services.openssh.settings.AuthorizedKeysCommand /x
 expect "adding someone to wheel needs --advanced" 1 "root rights" -- "$G" -c shared -n set users.users.alice.extraGroups '["video","wheel"]'
 expect "a harmless group does not" 0 "dry run" -- "$G" -c shared -n set users.users.alice.extraGroups '["video"]'
+expect "a service that needs a plain-text secret is turned off, even with --advanced" 1 "turned off in gennix for security" -- "$G" -c shared -advanced set services.icecast.enable true
+expect "… but turning it off is fine" 0 "dry run" -- "$G" -c shared -n set services.icecast.enable false
+expect "help secrets explains why" 0 "readable by everyone" -- "$G" help secrets
+
+echo "== typed text is readable by everyone: confirmed or refused"
+expect "without a terminal it needs -confirm-readable" 1 "readable by every user.*confirm-readable" -- "$G" -c shared set services.getty.helpLine Hello </dev/null
+check "… and writes nothing" "! grep -q helpLine $c/configuration.nix"
+expect "a wrong value is refused before the question" 1 "must match the pattern" -- "$G" -c shared set networking.hostName 'bad name!' </dev/null
+expect "with -confirm-readable it is written" 0 "verified" -- "$G" -c shared set services.getty.helpLine Hello -confirm-readable
+expect "a choice from a list needs no confirmation" 0 "verified" -- "$G" -c shared set time.timeZone Europe/Berlin </dev/null
+expect "the question can be turned off" 0 "confirm-readable +off" -- "$G" settings set confirm-readable off
+expect "… and then text is written without it" 0 "verified" -- "$G" -c shared set services.getty.helpLine "Hello again" </dev/null
+"$G" settings set confirm-readable on >/dev/null
 
 echo "== your own edits"
 sed -i 's/networking.hostName = .*/networking.hostName = "handmade";/' $c/configuration.nix
@@ -127,7 +141,7 @@ expect "restore refuses a version of another configuration" 1 "not in the histor
 own=$("$G" -c shared history 2>&1 | grep -o '^ *[0-9a-f]\{8\}' | sed -n 2p | tr -d ' ')
 expect "restore of an own version works" 0 "Restored" -- "$G" -c shared restore $own
 oldest=$("$G" -c shared history 2>&1 | grep -o '^ *[0-9a-f]\{8\}' | tail -1 | tr -d ' ')
-expect "undo stops at the first version" 1 "nothing before it|nothing to undo" -- bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do '$G' -c shared undo >/dev/null 2>&1 || break; done; '$G' -c shared undo"
+expect "undo stops at the first version" 1 "nothing before it|nothing to undo" -- bash -c "for i in {1..20}; do '$G' -c shared undo >/dev/null 2>&1 || break; done; '$G' -c shared undo"
 check "the config still exists after all that" "'$G' configs 2>&1 | grep -q shared"
 
 echo "== does the running system match? (read-only)"
@@ -138,9 +152,17 @@ check "… and checking wrote nothing" "[ -z \"\$(git -C $GENNIX_HOME status --p
 
 echo "== the agent (MCP)"
 "$G" use shared >/dev/null 2>&1
+# mcp sends requests to the MCP server and keeps its input open until every
+# request has its answer (at most 5 minutes: a slow machine is not a failure)
 mcp() {
+  local got; got=$(mktemp)
   { printf '%s\n' '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
-                  '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$@"; sleep 90; } | "$G" mcp 2>/dev/null
+                  '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$@"
+    for _ in $(seq 300); do
+      [ "$(grep -c '^{"jsonrpc":"2.0","id":' "$got")" -gt "$#" ] && break # answers, not notifications
+      sleep 1
+    done; } | "$G" mcp 2>/dev/null > "$got"
+  cat "$got"; rm -f "$got"
 }
 out=$(mcp \
   '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_option","arguments":{"name":"time.timeZone","value":"Asia/Tokyo","dry_run":true}}}' \

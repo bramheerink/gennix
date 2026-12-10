@@ -55,6 +55,12 @@ type App struct {
 	// Agent: the changes come from an AI agent (MCP). It can never use
 	// Advanced; refusals tell it to ask the user instead.
 	Agent bool
+	// ConfirmReadable: text typed into a setting needs the user's confirmation
+	// (Change.Confirmed, or ReadableOK for one command), because every user
+	// can read it (the setting confirm-readable).
+	ConfirmReadable bool
+	// ReadableOK: the user confirmed it for every change of this command.
+	ReadableOK bool
 	// Host is the nixosConfigurations entry of a flake configuration (detected when empty).
 	Host string
 	// Root is the configuration directory, when the main file is not directly in it.
@@ -247,6 +253,9 @@ type Change struct {
 	Unset   bool     `json:"unset,omitempty"`
 	AddPkgs []string `json:"add_packages,omitempty"`
 	RmPkgs  []string `json:"remove_packages,omitempty"`
+	// Confirmed: the user agreed that the text in Value will be readable by
+	// every user on the machine. Never read from JSON, so an agent cannot set it.
+	Confirmed bool `json:"-"`
 }
 
 func (c Change) String() string {
@@ -267,7 +276,16 @@ func (c Change) String() string {
 }
 
 // Check validates a change against the catalogues, without touching any file.
+// Check refuses a change that is not allowed or certainly wrong, and asks for
+// confirmation of text that every user will be able to read.
 func (a *App) Check(ctx context.Context, c Change) error {
+	if err := a.check(ctx, c); err != nil {
+		return err
+	}
+	return a.checkReadable(ctx, c)
+}
+
+func (a *App) check(ctx context.Context, c Change) error {
 	// without the catalogue (offline, never downloaded) NixOS still checks
 	// that the package exists when the change is verified
 	var ix *pkgindex.Index
@@ -295,10 +313,14 @@ func (a *App) Check(ctx context.Context, c Change) error {
 	if c.Unset {
 		return a.checkUnset(ctx, c.Option)
 	}
+	// turned off for security, even with Advanced (blocked.tsv)
+	if b, ok := optindex.BlockOf(c.Option); ok && !b.Allows(c.Option, c.Value) {
+		return fmt.Errorf("%s", b.Explain())
+	}
 	// a set of settings (a whole user, a submodule): every setting in it is
 	// checked like a change of its own, so the same rules apply
 	if m, ok := c.Value.(map[string]any); ok {
-		if err := a.checkFields(ctx, c.Option, m); err != nil {
+		if err := a.checkFields(ctx, c.Option, m, c.Confirmed); err != nil {
 			return err
 		}
 	}
@@ -341,10 +363,8 @@ func (a *App) Check(ctx context.Context, c Change) error {
 	if g := adminGroups(c); g != "" && !a.Advanced && !strings.Contains(a.ConfigValues()[c.Option].Value, strconv.Quote(g)) {
 		return fmt.Errorf("%s: the group %s gives root rights. %s", c.Option, g, a.advancedHow())
 	}
-	if o.Advanced() && !a.Advanced && optindex.SecretName(c.Option) && !strings.Contains(o.Type, "path") {
-		if f, ok := ox.Lookup(c.Option + "File"); ok {
-			return fmt.Errorf("%s would put a secret in plain text in the configuration, its version history and the world-readable Nix store. Use %s instead: the path of a file outside the configuration that holds it (readable by root only). %s", c.Option, f.Name, a.advancedHow())
-		}
+	if w := ox.SecretWarning(o); w != "" && !a.Advanced {
+		return fmt.Errorf("%s: %s. %s", c.Option, w, a.advancedHow())
 	}
 	if o.Advanced() && !a.Advanced {
 		return fmt.Errorf("%s is an Advanced setting: %s. %s", c.Option, o.AdvancedWhy(), a.advancedHow())
@@ -594,7 +614,28 @@ func (a *App) Apply(ctx context.Context, changes []Change) (string, error) {
 	for _, w := range res.Warnings {
 		fmt.Fprintf(&b, "! NixOS warning: %s\n", w)
 	}
+	b.WriteString(a.secretWarnings(ctx, changes))
 	return b.String(), nil
+}
+
+// secretWarnings warns, after a change, about each secret it wrote as text.
+func (a *App) secretWarnings(ctx context.Context, changes []Change) string {
+	ox, err := a.layerOptions(ctx)
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, c := range changes {
+		if c.Unset || c.Value == nil || c.Option == "" {
+			continue
+		}
+		if o, ok := ox.Lookup(c.Option); ok {
+			if w := ox.SecretWarning(o); w != "" {
+				fmt.Fprintf(&b, "! %s: %s\n", c.Option, w)
+			}
+		}
+	}
+	return b.String()
 }
 
 func (a *App) writable() error {
@@ -959,6 +1000,11 @@ func (a *App) OptionInfo(ctx context.Context, name string) (string, error) {
 	}
 	if len(ex.Related) > 0 {
 		fmt.Fprintf(&b, "  See also: %s\n", strings.Join(ex.Related, ", "))
+	}
+	if bl, ok := optindex.BlockOf(name); ok {
+		fmt.Fprintf(&b, "\n! %s\n", strings.TrimSpace(indentWrap(bl.Explain(), 78)))
+	} else if w := ox.SecretWarning(o); w != "" {
+		fmt.Fprintf(&b, "\n! %s\n", strings.TrimSpace(indentWrap(w, 78)))
 	}
 	fmt.Fprintf(&b, "\nNixOS says:\n  %s\n\nType:      %s — %s\nCategory:  %s\n", strings.ReplaceAll(o.Desc, "\n", "\n  "), o.Type, optindex.PlainType(o.Type), optindex.CategoryOf(o))
 	if o.Default != "" {

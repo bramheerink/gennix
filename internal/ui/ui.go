@@ -160,11 +160,12 @@ type Model struct {
 	stack   []nav
 	entries []entry
 
-	search  textinput.Model
-	input   textinput.Model
-	editing bool
-	editOpt optindex.Option
-	newFrom string // when non-empty, the edit field asks for the name of a new configuration
+	search        textinput.Model
+	input         textinput.Model
+	editing       bool
+	editOpt       optindex.Option
+	readableAsked string // the typed text whose readability the user is asked to confirm
+	newFrom       string // when non-empty, the edit field asks for the name of a new configuration
 
 	preview    string
 	previewErr string
@@ -899,6 +900,10 @@ func (m *Model) toggleBool(o optindex.Option) {
 	}
 	val, _ := m.effective(o)
 	next := val != "true"
+	if b, ok := optindex.BlockOf(o.Name); ok && !b.Allows(o.Name, next) {
+		m.setStatus(stErr, b.Explain())
+		return
+	}
 	inConfig := ""
 	if b, ok := m.cur[o.Name]; ok {
 		inConfig = strings.TrimSpace(b.Value)
@@ -961,6 +966,10 @@ func (m *Model) startEdit(o optindex.Option) {
 	if !m.editable(o) {
 		return
 	}
+	if b, ok := optindex.BlockOf(o.Name); ok {
+		m.setStatus(stErr, b.Explain())
+		return
+	}
 	if (isLocaleOption(o.Name) || o.Name == optFormats) && m.view != vRegion {
 		m.openRegion(o.Name) // one screen for all of them, as what you see
 		return
@@ -1018,6 +1027,7 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 	case "esc":
 		m.promptKind = ""
 		m.editing, m.newFrom = false, ""
+		m.readableAsked = ""
 		m.input.Blur()
 		return nil
 	case "enter":
@@ -1072,12 +1082,23 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 			m.setStatus(stErr, err.Error())
 			return nil
 		}
+		// typed text is readable by everyone: the second enter confirms it
+		confirm := m.a.ConfirmReadable && m.a.ReadableText(context.Background(), o, v)
+		if confirm && m.readableAsked != raw {
+			m.readableAsked = raw
+			m.setStatus(stWarn, "Readable by every user on this machine. Press enter again to confirm, esc to cancel.")
+			return nil
+		}
+		m.readableAsked = ""
 		m.editing = false
 		m.input.Blur()
 		if b, ok := m.cur[o.Name]; ok && strings.TrimSpace(b.Value) == nixexpr.Value(v) {
 			m.setPending(o.Name, nil)
 		} else {
-			m.setPending(o.Name, &app.Change{Option: o.Name, Value: v})
+			m.setPending(o.Name, &app.Change{Option: o.Name, Value: v, Confirmed: confirm})
+			if o.HoldsSecret() {
+				m.setStatus(stWarn, "Plain-text secret: readable by every user on this machine. See the details on the right for the safer way.")
+			}
 		}
 		return m.schedulePreview()
 	}

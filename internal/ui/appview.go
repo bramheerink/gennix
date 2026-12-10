@@ -91,7 +91,11 @@ func (m *Model) buildApp() {
 		if len(rows) == 0 {
 			continue
 		}
-		m.entries = append(m.entries, entry{kind: eHead, chap: moduleTitle(md)})
+		title := moduleTitle(md)
+		if b, ok := optindex.BlockOf(md.Prefix + ".enable"); ok && b.Whole {
+			title += " · turned off in gennix (security)"
+		}
+		m.entries = append(m.entries, entry{kind: eHead, chap: title})
 		m.entries = append(m.entries, rows...)
 	}
 	m.entries = append(m.entries, entry{kind: eAppAll})

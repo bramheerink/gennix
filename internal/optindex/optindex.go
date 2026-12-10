@@ -303,10 +303,8 @@ var advancedParts = []string{".openssh.authorizedKeys", ".password", ".initialPa
 // AdvancedWhy explains, for some Advanced options, more than the general risk.
 func (o Option) AdvancedWhy() string {
 	switch {
-	case o.holdsSecret() && !strings.HasSuffix(o.Name, ".password") && !strings.HasSuffix(o.Name, ".initialPassword"):
-		return "a secret written here is stored in plain text, in the version history and in the world-readable Nix store; use the option's File variant (e.g. pskFile, passwordFile) pointing to a file outside the configuration"
-	case strings.HasSuffix(o.Name, ".password") || strings.HasSuffix(o.Name, ".initialPassword"):
-		return "a password written here is stored in plain text, in the version history and in the world-readable Nix store; use hashedPassword (make one with: mkpasswd) or passwd"
+	case o.holdsSecret():
+		return "a secret written here is readable by every user and program on the machine (see the plain-text secret warning for the safer way)"
 	case strings.Contains(o.Name, ".openssh.authorizedKeys"):
 		return "every key listed here can log in as that user over SSH"
 	case strings.HasPrefix(o.Name, "security.") || strings.HasPrefix(o.Name, "services.openssh.settings."):
@@ -357,11 +355,11 @@ func (o Option) codeLike() bool { return codeName(o.Name) != "" && !o.plainValue
 // text (a path, a file, an on/off or a list of settings is not; an unknown
 // type counts).
 func (o Option) holdsSecret() bool {
-	if !SecretName(o.Name) || o.plainValue() {
+	if !SecretName(o.Name) || o.plainValue() || notSecrets()[o.Name] {
 		return false
 	}
 	t := o.Type
-	return t == "" || !strings.Contains(t, "path") && !strings.Contains(t, "submodule") && !strings.HasPrefix(t, "list of") && t != "anything"
+	return t == "" || !strings.Contains(t, "path") && !strings.Contains(t, "submodule") && !strings.HasPrefix(t, "boolean") && !strings.HasPrefix(t, "list of") && t != "anything"
 }
 
 // Lists cannot cover every option of every module, so names say it too: an
@@ -376,7 +374,10 @@ var (
 		"system.extraSystemBuilderCmds"}
 	// a secret in the configuration ends up in git and the world-readable
 	// Nix store; the option's …File variant keeps it out
-	secretLast = regexp.MustCompile(`(?i)^(psk|pskraw|password|passphrase|secret|\w*secret|\w*token|api_?key|private_?key|auth_?key|credentials?)$`)
+	secretLast = regexp.MustCompile(`(?i)^\w*(psk|pskraw|password|passphrase|secret|token|api_?key|private_?key|auth_?key|credentials?)$`)
+	// names that match but hold no secret itself: a password hash, or the
+	// program that asks for a password
+	notSecret = regexp.MustCompile(`(?i)^(\w*hashed\w*|askpassword)$`)
 )
 
 // codeName says why the option's name marks it as code, or "".
@@ -397,7 +398,8 @@ func codeName(name string) string {
 // with one: passwordFile, pskFile, tokenPath are fine).
 func SecretName(name string) bool {
 	segs := strings.Split(name, ".")
-	return secretLast.MatchString(segs[len(segs)-1])
+	last := segs[len(segs)-1]
+	return secretLast.MatchString(last) && !notSecret.MatchString(last)
 }
 
 // LookupParent finds the nearest enclosing option of name whose value is an

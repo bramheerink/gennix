@@ -20,6 +20,9 @@ func (o Option) Validate(v any) error {
 	if o.ReadOnly {
 		return fmt.Errorf("%s is read-only in NixOS", o.Name)
 	}
+	if b, ok := BlockOf(o.Name); ok && !b.Allows(o.Name, v) {
+		return fmt.Errorf("%s", b.Explain())
+	}
 	if err := checkType(o.Type, v); err != nil {
 		return fmt.Errorf("%s %s", o.Name, err)
 	}
