@@ -63,3 +63,22 @@ func TestReadableConfirm(t *testing.T) {
 		t.Errorf("asking turned off: %v", err)
 	}
 }
+
+func TestPublicKeysNeedNoConfirm(t *testing.T) {
+	o := "users.users.alice.openssh.authorizedKeys.keys"
+	if !publicKeys(o, []any{"ssh-ed25519 AAAAC3Nza alice@laptop", "ecdsa-sha2-nistp256 AAAAE2 x"}) {
+		t.Error("public keys should need no confirmation")
+	}
+	for _, v := range []any{
+		[]any{"-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXk"},
+		[]any{"ssh-ed25519 AAAA", "hunter2"},
+		"ssh-ed25519 AAAA x",
+	} {
+		if publicKeys(o, v) {
+			t.Errorf("%v should still be confirmed", v)
+		}
+	}
+	if publicKeys("services.foo.keys", []any{"ssh-ed25519 AAAA x"}) {
+		t.Error("only authorizedKeys is exempt")
+	}
+}

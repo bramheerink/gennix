@@ -188,6 +188,39 @@ tools=$(mcp '{"jsonrpc":"2.0","id":9,"method":"tools/list"}')
 names=$(grep -o '"name":"[a-z_]*"' <<<"$tools" | cut -d'"' -f4 | sort -u)
 check "the agent has tools, but none to trust or deploy" "grep -qx set_option <<<\"\$names\" && ! grep -Eqx 'trust|apply|deploy|rollback' <<<\"\$names\""
 
+echo "== collections (copied, never linked)"
+o=$GENNIX_HOME/other
+mkdir -p $GENNIX_HOME/collections
+cat > $GENNIX_HOME/collections/office.nix <<'NIX'
+# Office
+# What every desk has.
+{ pkgs, ... }:
+{
+  services.printing.enable = true;
+  time.timeZone = "Asia/Tokyo";
+  networking.firewall.allowedTCPPorts = [ 631 ];
+  networking.hostName = "desk";
+  environment.systemPackages = with pkgs; [ hello cowsay ];
+}
+NIX
+"$G" -c other set time.timeZone Europe/Amsterdam --confirm-readable >/dev/null 2>&1
+expect "a collection is listed" 0 "Office" -- "$G" collection list
+expect "machine-specific settings are never copied" 0 "networking.hostName: not copied" -- "$G" collection show office
+expect "applying keeps a different value of yours, and says how to take it" 0 "yours is kept: \"Europe/Amsterdam\"" -- "$G" -c other collection apply office
+check "… it wrote the rest (software it already had is skipped), not the host name" "grep -q 'services.printing.enable = true' $o/configuration.nix && grep -q cowsay $o/configuration.nix && ! grep -q '\"desk\"' $o/configuration.nix && grep -q Europe/Amsterdam $o/configuration.nix"
+check "… as one version that records where it came from" "git -C $GENNIX_HOME log -1 --format=%B | grep -q '^Collection: office' && git -C $GENNIX_HOME log -1 --format=%B | grep -q '^Collection-Item: software: cowsay'"
+expect "applying it again changes nothing" 0 "Nothing to do" -- "$G" -c other collection apply office
+expect "-take takes the collection's value" 0 "verified" -- "$G" -c other collection apply office -take time.timeZone --confirm-readable
+check "… and the configuration now has it" "grep -q Asia/Tokyo $o/configuration.nix"
+check "the configuration has no link to the collection" "! grep -q collections $o/configuration.nix"
+expect "undo takes the whole apply back" 0 "" -- "$G" -c other undo
+check "… and the undo does not repeat the provenance" "! git -C $GENNIX_HOME log -1 --format=%B | grep -q '^Collection'"
+expect "save makes a collection from a configuration" 0 "Saved collection" -- "$G" -c other collection save desk -title Desk services.printing.enable pkg:hello
+check "… a readable file, recorded as a version" "grep -q '^# Desk' $GENNIX_HOME/collections/desk.nix && git -C $GENNIX_HOME log -1 --format=%s | grep -q '\[collections\] Saved collection Desk'"
+expect "save never overwrites a collection by itself" 1 "already exists" -- "$G" -c other collection save desk services.printing.enable
+expect "a machine-specific setting cannot go into a collection" 1 "belongs to one machine" -- "$G" -c other collection save hw networking.hostName
+expect "a configuration cannot be named collections" 1 "taken" -- "$G" new collections --from other
+
 echo "== deploy checks (dry, no root)"
 echo "# a hand edit" >> $c/configuration.nix
 expect "apply refuses unsaved edits" 1 "not saved as a version" -- "$G" -c shared apply --dry

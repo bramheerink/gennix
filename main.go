@@ -76,6 +76,15 @@ Build (in the selected configuration; every change is verified and saved as a ve
   -n <command>                dry run: only show the change
   -advanced <command>         allow changing Advanced settings (boot loader, disks, sudo, kernel, …)
 
+Collections (named sets of software and settings, copied onto a configuration)
+  collection list             your collections (~/nixos/collections)
+  collection show <name>      what a collection holds
+  collection save <name> [-title T] [-desc D] [-replace] (-all | <option>… pkg:<name>…)
+                              make a collection from this configuration
+  collection apply <name> [-take <option>]…
+                              copy a collection into this configuration (asks nothing
+                              by itself: other values are kept unless you -take them)
+
 Versions
   history                     recent versions
   show <version>              what a version changed
@@ -429,7 +438,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 	}
 	if cfgErr != nil {
 		// catalogue lookups work without a configuration
-		if !(cmd == "option" || cmd == "inspect" || (cmd == "pkg" && len(rest) > 0 && (rest[0] == "search" || rest[0] == "s" || rest[0] == "info"))) {
+		if !(cmd == "option" || cmd == "inspect" || (cmd == "collection" && len(rest) > 0 && (rest[0] == "list" || rest[0] == "show")) || (cmd == "pkg" && len(rest) > 0 && (rest[0] == "search" || rest[0] == "s" || rest[0] == "info"))) {
 			return cfgErr
 		}
 	}
@@ -537,6 +546,9 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 			return out(a.EditPackages(ctx, nil, names))
 		}
 		return fmt.Errorf("unknown pkg command %q", sub)
+
+	case "collection", "collections":
+		return runCollection(ctx, a, rest, out, busy)
 
 	// --- versions
 	case "history", "log":

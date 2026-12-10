@@ -171,6 +171,11 @@ func commit(dir, msg string) (err error) {
 	return err
 }
 
+// Subject is a version message without its trailer lines (the provenance of
+// an applied collection): those describe that one version only, so a restore
+// or an undo must not repeat them.
+func Subject(msg string) string { return strings.TrimSpace(strings.SplitN(msg, "\n\n", 2)[0]) }
+
 // Version is one entry in the history.
 type Version struct {
 	ID      string // short hash
@@ -271,7 +276,7 @@ func Restore(dir, id, mainRel string) (string, error) {
 	if err := restoreTree(r, root, prefix, target); err != nil {
 		return "", err
 	}
-	msg := strings.TrimPrefix(strings.TrimSpace(target.Message), "["+prefix+"] ")
+	msg := Subject(strings.TrimPrefix(strings.TrimSpace(target.Message), "["+prefix+"] "))
 	return msg, commit(dir, fmt.Sprintf("Restore version %s (%s)", target.Hash.String()[:8], msg))
 }
 
@@ -314,7 +319,8 @@ func Undo(dir, mainRel string) (string, error) {
 	if err := restoreTree(r, root, prefix, before); err != nil {
 		return "", err
 	}
-	return vs[undo].Message, commit(dir, "Undo: "+vs[undo].Message)
+	subj := Subject(vs[undo].Message)
+	return subj, commit(dir, "Undo: "+subj)
 }
 
 // restoreTree makes the files below prefix match target's tree.

@@ -539,6 +539,12 @@ func (a *App) Preview(ctx context.Context, changes []Change) (string, error) {
 // Apply writes the changes, verifies the complete system once, rolls
 // everything back if NixOS rejects it, and records one new version.
 func (a *App) Apply(ctx context.Context, changes []Change) (string, error) {
+	return a.apply(ctx, changes, "", "")
+}
+
+// apply is Apply with a title for the version (before the summaries) and
+// trailer lines after them (provenance).
+func (a *App) apply(ctx context.Context, changes []Change, title, trailer string) (string, error) {
 	if a.DryRun {
 		s, err := a.Preview(ctx, changes)
 		return s + "(dry run: nothing written)\n", err
@@ -603,6 +609,12 @@ func (a *App) Apply(ctx context.Context, changes []Change) (string, error) {
 	msg := summaries[0]
 	if len(summaries) > 1 {
 		msg = fmt.Sprintf("%d changes: %s", len(summaries), strings.Join(summaries, "; "))
+	}
+	if title != "" {
+		msg = title + ": " + msg
+	}
+	if trailer != "" {
+		msg += "\n\n" + strings.TrimRight(trailer, "\n")
 	}
 	// every change that is kept is a version: one that cannot be recorded is
 	// put back, so the files never differ from their history unnoticed
@@ -786,7 +798,7 @@ func (a *App) History(n int) (string, error) {
 	}
 	var b strings.Builder
 	for _, v := range vs {
-		fmt.Fprintf(&b, "%s  %s  %s\n", v.ID, v.When.Format("2006-01-02 15:04"), v.Message)
+		fmt.Fprintf(&b, "%s  %s  %s\n", v.ID, v.When.Format("2006-01-02 15:04"), workspace.Subject(v.Message))
 	}
 	b.WriteString("\nDetails: gennix show <version>   ·   go back: gennix restore <version>\n")
 	return b.String(), nil
@@ -1699,7 +1711,7 @@ func (a *App) LastVersion() string {
 	if err != nil || len(vs) == 0 {
 		return ""
 	}
-	msg := vs[0].Message
+	msg := workspace.Subject(vs[0].Message)
 	if r := []rune(msg); len(r) > 90 {
 		msg = string(r[:90]) + "…"
 	}

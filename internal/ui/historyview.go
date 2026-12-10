@@ -129,7 +129,7 @@ func (m Model) histLine(r histRow) (icon, label, detail, badge string) {
 	}
 	v := r.ver
 	icon, label = "·", v.ID
-	detail = v.When.Format("2 Jan 15:04") + "  " + strings.Join(strings.Fields(v.Message), " ")
+	detail = v.When.Format("2 Jan 15:04") + "  " + strings.Join(strings.Fields(workspace.Subject(v.Message)), " ")
 	// what it is, in words: your files, runs, undone, in the boot menu,
 	// saved only (never put on this machine)
 	var marks []string

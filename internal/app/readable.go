@@ -51,7 +51,7 @@ func (a *App) checkReadable(ctx context.Context, c Change) error {
 // NeedsReadableConfirm: the value is text typed into a free-text setting (not
 // chosen from a list, not a path, a number or on/off).
 func (a *App) NeedsReadableConfirm(ctx context.Context, option string, v any) bool {
-	if !hasText(v) {
+	if !hasText(v) || publicKeys(option, v) {
 		return false
 	}
 	ox, err := a.layerOptions(ctx)
@@ -69,7 +69,7 @@ func (a *App) NeedsReadableConfirm(ctx context.Context, option string, v any) bo
 
 // ReadableText: v is typed text for the free-text option o.
 func (a *App) ReadableText(ctx context.Context, o optindex.Option, v any) bool {
-	if !hasText(v) || !o.FreeText() {
+	if !hasText(v) || publicKeys(o.Name, v) || !o.FreeText() {
 		return false
 	}
 	_, choices := a.Choices(ctx, o)
@@ -95,4 +95,25 @@ func hasText(v any) bool {
 		}
 	}
 	return false
+}
+
+// publicKeys: SSH public keys for authorizedKeys. They are public by nature,
+// so there is nothing to confirm; anything else in the list (say, a pasted
+// private key) still is.
+func publicKeys(option string, v any) bool {
+	if !strings.HasSuffix(option, ".openssh.authorizedKeys.keys") {
+		return false
+	}
+	l, ok := v.([]any)
+	if !ok || len(l) == 0 {
+		return false
+	}
+	for _, e := range l {
+		s, ok := e.(string)
+		f := strings.Fields(s)
+		if !ok || len(f) < 2 || !(strings.HasPrefix(f[0], "ssh-") || strings.HasPrefix(f[0], "ecdsa-sha2-") || strings.HasPrefix(f[0], "sk-")) || strings.Contains(s, "PRIVATE KEY") {
+			return false
+		}
+	}
+	return true
 }

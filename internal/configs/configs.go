@@ -219,6 +219,9 @@ func (s *Store) prepare(name string) (string, error) {
 	if !nameRe.MatchString(name) {
 		return "", fmt.Errorf("invalid name %q: use lowercase letters, digits, '.', '_' or '-'", name)
 	}
+	if name == "collections" {
+		return "", fmt.Errorf("the name %q is taken: ~/nixos/collections holds your collections", name)
+	}
 	dir := filepath.Join(s.Root, name)
 	if _, err := os.Stat(dir); err == nil {
 		return "", fmt.Errorf("a configuration named %q already exists", name)
