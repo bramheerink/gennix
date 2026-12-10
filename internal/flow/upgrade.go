@@ -37,6 +37,9 @@ func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOpt
 	if a.ConfigName == "system" {
 		return fail("the running system's own configuration (/etc/nixos) is never changed by gennix; make your own copy with: gennix new <name>")
 	}
+	if a.Remote != "" {
+		return fmt.Errorf("configuration %s is deployed to %s: updating another machine's NixOS is not possible yet (it builds with that machine's own channel). Update there with nix-channel --update, then deploy with gennix apply", a.ConfigName, a.Remote)
+	}
 	unlock := a.HoldEdits() // no other change until this is done (the trial is short)
 	defer unlock()
 	if err := workspace.Clean(a.Dir()); err != nil {
@@ -117,8 +120,9 @@ func Upgrade(ctx context.Context, a *app.App, store *configs.Store, o UpgradeOpt
 	if err != nil {
 		return fail("%v", err)
 	}
-	findings := deploy.Guards(facts, deploy.RunningStateVersion())
-	if f := deploy.BootSpace(sys); f != nil {
+	m := deploy.ThisMachine()
+	findings := deploy.Guards(facts, m)
+	if f := deploy.BootSpace(sys, m); f != nil {
 		findings = append(findings, *f)
 	}
 	for _, f := range findings {

@@ -48,6 +48,11 @@ type Config struct {
 	Host      string    `json:"host,omitempty"`      // flake: the nixosConfigurations entry
 	Secrets   []string  `json:"-"`                   // at creation: secret-looking files kept out of the history
 	Untrusted string    `json:"untrusted,omitempty"` // adopted from here and not reviewed yet
+	// Target: deployed to another machine (root@host) instead of this one
+	Target string `json:"target,omitempty"`
+	// Nixpkgs: for a channel configuration deployed to another machine, the
+	// NixOS code of that machine's channel, copied here (a store path)
+	Nixpkgs string `json:"nixpkgs,omitempty"`
 }
 
 // Main is the path of the configuration's main file.
@@ -145,7 +150,7 @@ func (s *Store) List() ([]Config, string, error) {
 		}
 		c := Config{Name: e.Name(), Dir: dir}
 		if m, ok := st.Configs[e.Name()]; ok {
-			c.From, c.Created, c.Deployed, c.MainRel, c.Host, c.Untrusted = m.From, m.Created, m.Deployed, m.MainRel, m.Host, m.Untrusted
+			c.From, c.Created, c.Deployed, c.MainRel, c.Host, c.Untrusted, c.Target, c.Nixpkgs = m.From, m.Created, m.Deployed, m.MainRel, m.Host, m.Untrusted, m.Target, m.Nixpkgs
 		}
 		if _, err := os.Stat(c.Main()); err != nil {
 			continue
@@ -543,4 +548,39 @@ func keepTracked(dir, name string) error {
 	}
 	b = append(b, []byte("# gennix: the not-reviewed mark is always recorded\n"+rule+"\n")...)
 	return os.WriteFile(p, b, 0o644)
+}
+
+// update changes one configuration's entry in the state file.
+func (s *Store) update(name string, f func(c *Config)) error {
+	defer s.lock()()
+	st, err := s.load()
+	if err != nil {
+		return err
+	}
+	c, ok := st.Configs[name]
+	if !ok {
+		if _, err := os.Stat(filepath.Join(s.Root, name)); err != nil {
+			return fmt.Errorf("there is no configuration %q", name)
+		}
+		c = &Config{Created: time.Now()}
+		st.Configs[name] = c
+	}
+	f(c)
+	return s.save(st)
+}
+
+// SetTarget records where a configuration is deployed: "" (this machine) or
+// root@host. Moving it to another machine forgets the copied channel.
+func (s *Store) SetTarget(name, target string) error {
+	return s.update(name, func(c *Config) {
+		if c.Target != target {
+			c.Nixpkgs = ""
+		}
+		c.Target = target
+	})
+}
+
+// SetNixpkgs records the NixOS code a remote channel configuration builds with.
+func (s *Store) SetNixpkgs(name, path string) error {
+	return s.update(name, func(c *Config) { c.Nixpkgs = path })
 }

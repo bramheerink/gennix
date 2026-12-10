@@ -223,6 +223,13 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 		if b, ok := m.cur["users.mutableUsers"]; ok && strings.TrimSpace(b.Value) == "false" {
 			m.newUsers = nil
 		}
+		// on another machine: never here (the accounts are there, not on this one)
+		if m.a.Remote != "" {
+			for _, u := range m.newUsers {
+				d.lines = append(d.lines, "", "! "+u+" is new on "+m.a.Remote.Host()+" and has no password there yet; set one with: ssh "+string(m.a.Remote)+" passwd "+u)
+			}
+			m.newUsers = nil
+		}
 		// users added in this session exist now: give them a password
 		for _, u := range m.newUsers {
 			if userExists(u) {

@@ -11,12 +11,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"strings"
 	"time"
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
 	"gennix/internal/deploy"
+	"gennix/internal/remote"
 	"gennix/internal/workspace"
 )
 
@@ -40,18 +43,33 @@ type UI struct {
 	Sudo func() error
 	// NonInteractive: sudo must never prompt (the TUI owns the terminal).
 	NonInteractive bool
+	// Machine: deploy to another machine (root over SSH); nil for this one
+	Machine *deploy.Machine
 }
 
 func (ui UI) say(format string, v ...any) { fmt.Fprintf(ui.Out, format+"\n", v...) }
 
 func (ui UI) runner(dry bool) *deploy.Runner {
+	if ui.Machine != nil && ui.Machine.Remote != "" {
+		return deploy.NewRemoteRunner(ui.Machine.Remote, ui.Machine.Running, dry, ui.Out)
+	}
 	r := deploy.NewRunner(dry, ui.Out)
 	r.NonInteractive = ui.NonInteractive
 	return r
 }
 
+func (ui UI) remote() bool { return ui.Machine != nil && ui.Machine.Remote != "" }
+
+// where names the machine deployed to.
+func (ui UI) where() string {
+	if ui.remote() {
+		return ui.Machine.Remote.Host()
+	}
+	return "this machine"
+}
+
 func (ui UI) sudo(dry bool) error {
-	if dry || ui.Sudo == nil {
+	if dry || ui.Sudo == nil || ui.remote() {
 		return nil
 	}
 	return ui.Sudo()
@@ -59,10 +77,31 @@ func (ui UI) sudo(dry bool) error {
 
 // Deploy checks, builds and activates the configuration of a.
 func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui UI) error {
-	fail := func(format string, v ...any) error {
-		return fmt.Errorf(format+"\nNothing on your system was changed.", v...)
+	system := "your system"
+	if a.Remote != "" {
+		system = a.Remote.Host()
 	}
-	ui.say("Deploying configuration %q", a.ConfigName)
+	fail := func(format string, v ...any) error {
+		return fmt.Errorf(format+"\nNothing on "+system+" was changed.", v...)
+	}
+	if a.Remote != "" {
+		ui.say("Deploying configuration %q to %s", a.ConfigName, a.Remote)
+		m, err := deploy.RemoteMachine(ctx, a.Remote, nil)
+		if err != nil {
+			return fmt.Errorf("%v\nNothing on %s was changed.", err, a.Remote.Host())
+		}
+		ui.Machine = m
+		note, err := a.MachineCode(ctx, store, m)
+		if err != nil {
+			return fail("%v", err)
+		}
+		if note != "" {
+			ui.say("%s", note)
+		}
+	} else {
+		ui.say("Deploying configuration %q", a.ConfigName)
+		ui.Machine = deploy.ThisMachine()
+	}
 
 	// What gets deployed must be a saved version: then the version recorded in
 	// the system (and shown by gennix configs / rollback) is exactly what runs.
@@ -77,7 +116,7 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 			return fail("%v", err)
 		}
 		rev = workspace.Head(a.Dir())
-		ui.say("%s", Indent(sinceRunning(a, rev)))
+		ui.say("%s", Indent(sinceRunning(a, rev, ui.Machine.Revision)))
 	}
 
 	ui.say("\n[1/6] Checking the configuration (syntax, full evaluation, every value forced)…")
@@ -114,13 +153,22 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 		}
 	}
 
-	ui.say("\n[3/6] Safety checks against this machine (lockout, disks, boot loader)…")
+	ui.say("\n[3/6] Safety checks against %s (lockout, disks, boot loader)…", ui.where())
 	facts, err := deploy.ReadFacts(ctx, a.Target(ctx))
 	if err != nil {
 		return fail("%v", err)
 	}
-	findings := deploy.Guards(facts, deploy.RunningStateVersion())
-	if f := deploy.BootSpace(sys); f != nil {
+	if ui.remote() {
+		// read again, now with the disks this configuration needs
+		if ui.Machine, err = deploy.RemoteMachine(ctx, a.Remote, deploy.Devices(facts)); err != nil {
+			return fail("%v", err)
+		}
+	}
+	findings := deploy.Guards(facts, ui.Machine)
+	if ui.remote() {
+		findings = append(findings, deploy.AccessGuards(facts, ui.Machine, deploy.OfferedKeys(ctx, a.Remote), deploy.SSHPort(ctx, a.Remote))...)
+	}
+	if f := deploy.BootSpace(sys, ui.Machine); f != nil {
 		findings = append(findings, *f)
 	}
 	for _, f := range findings {
@@ -145,8 +193,8 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 	unlock()
 	unlock = func() {}
 
-	ui.say("\n[4/6] Comparing with the running system…")
-	pv := deploy.MakePreview(sys)
+	ui.say("\n[4/6] Comparing with what runs on %s…", ui.where())
+	pv := deploy.PreviewOn(ui.Machine, sys)
 	fmt.Fprint(ui.Out, Indent(pv.String()))
 	if pv.AlreadyRunning {
 		if o.TrialOnly {
@@ -154,9 +202,22 @@ func Deploy(ctx context.Context, a *app.App, store *configs.Store, o Options, ui
 		}
 		return MakeDefault(sys, o.Dry, ui)
 	}
+	if ui.remote() {
+		if err := CopyTo(ctx, ui.Machine.Remote, sys, o.Dry, ui); err != nil {
+			return fail("%v", err)
+		}
+	}
 	return Activate(sys, pv, o.Dry, o.TrialOnly, ui, func() {
-		ui.say("\n✓ Configuration %q (version %s) is now running and is the default at boot.", a.ConfigName, rev)
-		ui.say("  Go back at any time with: gennix rollback (or pick the previous entry in the boot menu)")
+		where := ""
+		if ui.remote() {
+			where = " on " + ui.where()
+		}
+		ui.say("\n✓ Configuration %q (version %s) is now running%s and is the default at boot.", a.ConfigName, rev, where)
+		if ui.remote() {
+			ui.say("  Go back at any time: gennix restore <version> and gennix apply (or pick the previous entry in its boot menu)")
+		} else {
+			ui.say("  Go back at any time with: gennix rollback (or pick the previous entry in the boot menu)")
+		}
 		if pv.RebootKernel {
 			ui.say("  The kernel changed: reboot to start the new kernel (everything else is already active).")
 		}
@@ -226,7 +287,7 @@ func Activate(sys string, pv deploy.Preview, dry, trialOnly bool, ui UI, done fu
 // MakeDefault repairs a running system that is not the boot default (after a
 // power cut during a deploy, or a deploy outside gennix): no switch needed.
 func MakeDefault(sys string, dry bool, ui UI) error {
-	if deploy.IsDefault(sys) {
+	if ui.remote() && ui.Machine.Default == sys || !ui.remote() && deploy.IsDefault(sys) {
 		return nil
 	}
 	ui.say("It is not the default in the boot menu, though; making it the default…")
@@ -242,8 +303,8 @@ func MakeDefault(sys string, dry bool, ui UI) error {
 
 // sinceRunning describes what this deploy changes compared with what runs now,
 // in versions of the configuration.
-func sinceRunning(a *app.App, rev string) string {
-	name, ver := deploy.RunningConfig()
+func sinceRunning(a *app.App, rev, running string) string {
+	name, ver := deploy.ParseRevision(running)
 	var b strings.Builder
 	switch {
 	case name == "":
@@ -274,4 +335,26 @@ func Indent(s string) string {
 		b.WriteString("      " + l + "\n")
 	}
 	return b.String()
+}
+
+// CopyTo sends a built system to another machine: only the store paths it
+// lacks, and what a binary cache has is downloaded there instead of sent
+// from here.
+func CopyTo(ctx context.Context, t remote.Target, sys string, dry bool, ui UI) error {
+	args := []string{"--to", string(t), "--use-substitutes", sys}
+	if dry {
+		ui.say("      $ nix-copy-closure %s", strings.Join(args, " "))
+		return nil
+	}
+	ui.say("      Copying the system to %s (only what it does not have yet)…", t.Host())
+	cmd := exec.CommandContext(ctx, "nix-copy-closure", args...)
+	// the same connection settings as gennix's own: never ask, no shared connection
+	cmd.Env = append(os.Environ(), "NIX_SSHOPTS="+strings.TrimSpace(os.Getenv("NIX_SSHOPTS")+" -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ServerAliveInterval=5"))
+	var errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = io.Discard, &errb
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("copying the system to %s failed: %s", t.Host(), strings.TrimSpace(errb.String()))
+	}
+	ui.say("      ✓ copied")
+	return nil
 }

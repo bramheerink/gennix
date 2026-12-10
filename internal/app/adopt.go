@@ -14,6 +14,7 @@ import (
 	"gennix/internal/nixedit"
 	"gennix/internal/nixos"
 	"gennix/internal/nixsrc"
+	"gennix/internal/remote"
 	"gennix/internal/workspace"
 )
 
@@ -27,8 +28,22 @@ import (
 // person allows it with Trust: evaluating Nix code can read files on this
 // machine and send them anywhere.
 func (a *App) adopt(ctx context.Context, store *configs.Store, src, name, host string, trust bool) (string, error) {
-	dir, label, err := resolveSource(ctx, src)
-	if err != nil {
+	// from another machine (root@host:/etc/nixos): it is that machine's own
+	// configuration, so it is not made to fit this one, and it is deployed
+	// there
+	target, rpath, fromMachine := remoteSource(src)
+	if fromMachine && a.Agent {
+		return "", fmt.Errorf("an agent cannot take over another machine's configuration over SSH; ask the user to run: gennix adopt %s %s", src, name)
+	}
+	var dir, label string
+	var err error
+	if fromMachine {
+		if dir, err = fetchRemote(ctx, target, rpath); err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(filepath.Dir(dir))
+		label = src
+	} else if dir, label, err = resolveSource(ctx, src); err != nil {
 		return "", err
 	}
 	entries, host, err := entryFiles(dir, host)
@@ -56,6 +71,9 @@ func (a *App) adopt(ctx context.Context, store *configs.Store, src, name, host s
 		return "", err
 	}
 	a.Select(c)
+	if fromMachine {
+		return a.adoptedFromMachine(ctx, store, c, target, from)
+	}
 
 	var done, notes []string
 	write := func(what string, f func() (*nixedit.Plan, error)) {
@@ -177,6 +195,7 @@ func (a *App) Select(c configs.Config) {
 	a.catMu.Lock()
 	defer a.catMu.Unlock()
 	a.SystemConfig, a.ConfigName, a.Root, a.Host, a.Untrusted = c.Main(), c.Name, c.Dir, c.Host, c.Untrusted
+	a.Remote, a.RemoteNixpkgs = remote.Target(c.Target), c.Nixpkgs
 	a.opts, a.withOwn, a.ownFor = nil, nil, ""
 }
 

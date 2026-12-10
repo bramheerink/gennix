@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"gennix/internal/remote"
 )
 
 // The deploy safety net, all of it run as root by small scripts (one sudo
@@ -249,6 +252,10 @@ type Runner struct {
 	Dry            bool
 	Out            io.Writer
 
+	// Remote: the machine is another one, reached as root over SSH (every
+	// step a fresh connection); "" for this machine (sudo)
+	Remote remote.Target
+
 	id   string // this trial
 	prev string // the system that was running before it
 }
@@ -258,10 +265,20 @@ func NewRunner(dry bool, out io.Writer) *Runner {
 	return &Runner{Dry: dry, Out: out, id: strconv.FormatInt(time.Now().UnixNano()/1e6, 36), prev: realpath("/run/current-system")}
 }
 
+// NewRemoteRunner prepares a deploy to another machine, whose running system
+// is prev (read over SSH just before).
+func NewRemoteRunner(t remote.Target, prev string, dry bool, out io.Writer) *Runner {
+	return &Runner{Remote: t, Dry: dry, Out: out, id: strconv.FormatInt(time.Now().UnixNano()/1e6, 36), prev: prev}
+}
+
 // root runs a script as root with prev's bash; it returns the exit code.
 func (r *Runner) root(what, script string, args ...string) (int, error) {
 	if r.Dry {
-		fmt.Fprintf(r.Out, "  $ sudo bash -c <%s> %s\n", what, strings.Join(args, " "))
+		if r.Remote != "" {
+			fmt.Fprintf(r.Out, "  $ ssh %s bash -c <%s> %s\n", r.Remote, what, strings.Join(args, " "))
+		} else {
+			fmt.Fprintf(r.Out, "  $ sudo bash -c <%s> %s\n", what, strings.Join(args, " "))
+		}
 		return 0, nil
 	}
 	if r.prev == "" {
@@ -272,6 +289,19 @@ func (r *Runner) root(what, script string, args ...string) (int, error) {
 	// finishes regardless, so gennix waits for it and says so
 	signal.Ignore(os.Interrupt, syscall.SIGHUP)
 	defer signal.Reset(os.Interrupt, syscall.SIGHUP)
+	if r.Remote != "" {
+		// its own process group: Ctrl-C in the terminal must not cut the
+		// connection while the step runs there
+		cmd := r.Remote.Command(context.Background(), full[1:]...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Stdout, cmd.Stderr = r.Out, r.Out
+		err := cmd.Run()
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode(), nil
+		}
+		return 0, err
+	}
 	if r.NonInteractive {
 		full = append([]string{"-n"}, full...)
 	}
@@ -309,7 +339,7 @@ func switchError(code int) string {
 // deadline of the user's window. Nothing is added to the boot menu here; on
 // success call Keep.
 func (r *Runner) Trial(newSystem string, confirm func(deadline time.Time) bool) error {
-	if !r.Dry {
+	if !r.Dry && r.Remote == "" {
 		v := []string{"-v"}
 		if r.NonInteractive {
 			v = []string{"-n", "-v"}
@@ -326,6 +356,11 @@ func (r *Runner) Trial(newSystem string, confirm func(deadline time.Time) bool) 
 	case 0:
 	case 4:
 		fmt.Fprintln(r.Out, "\n⚠ The new system is active, but some services failed to start (listed above).\n  A service can fail on its first start for a good reason (it waits for a\n  setting or a login); if you need them now, do not keep it.")
+	case 255:
+		if r.Remote != "" {
+			return fmt.Errorf("the connection to %s broke during the trial (see above). If the new system was already active, the watchdog there switches back to the previous one by itself within %d s; nothing was kept", r.Remote.Host(), ActivationBudget+TrialSeconds)
+		}
+		return fmt.Errorf("the trial could not start (exit 255). Nothing was changed")
 	case 11:
 		return fmt.Errorf("another deploy is in its trial right now; it switches back by itself if nobody keeps it. Try again in a few minutes")
 	case 12:
@@ -357,6 +392,9 @@ func (r *Runner) Keep(newSystem, mode string) error {
 	if err != nil {
 		return err
 	}
+	if code == 255 && r.Remote != "" {
+		return fmt.Errorf("could not reach %s again with a new connection, so it was not kept: the new system may have cut off SSH or the network. The watchdog there switches back to the previous system by itself within %d s", r.Remote.Host(), TrialSeconds)
+	}
 	return keepError(code)
 }
 
@@ -367,6 +405,9 @@ func (r *Runner) Boot(newSystem string) error {
 	code, err := r.root("keep", keepScript, newSystem, "boot", faultArg())
 	if err != nil {
 		return err
+	}
+	if code == 255 && r.Remote != "" {
+		return fmt.Errorf("the connection to %s broke (see above); check with gennix status whether the new system was registered for the next boot", r.Remote.Host())
 	}
 	return keepError(code)
 }

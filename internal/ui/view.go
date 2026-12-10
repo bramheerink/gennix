@@ -70,7 +70,10 @@ func (m Model) header() string {
 		if _, err := os.Stat(filepath.Join(m.a.Dir(), "flake.nix")); err == nil {
 			cfg += " " + softPill("flake", cMauve)
 		}
-		if m.store != nil && m.store.Deployed() == m.a.ConfigName {
+		if m.a.Remote != "" {
+			// deployed to another machine: what runs there is in the status line
+			cfg += " " + softPill("→ "+string(m.a.Remote), cMauve)
+		} else if m.store != nil && m.store.Deployed() == m.a.ConfigName {
 			cfg += " " + pill("running", cGreen)
 		}
 		if m.a.Untrusted != "" {

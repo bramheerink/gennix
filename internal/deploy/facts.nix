@@ -56,6 +56,19 @@ in
     groups = u.extraGroups;
     canLogin = canLogin u;
   }) normal;
+  # can the administrator still deploy to it over SSH as root?
+  ssh = {
+    enable = cfg.services.openssh.enable;
+    permitRootLogin = get (cfg.services.openssh.settings.PermitRootLogin or null);
+    ports = get cfg.services.openssh.ports;
+    openFirewall = get cfg.services.openssh.openFirewall;
+    rootKeys = get cfg.users.users.root.openssh.authorizedKeys.keys;
+    rootKeyFiles = builtins.length (get cfg.users.users.root.openssh.authorizedKeys.keyFiles);
+    keysInHome = get (cfg.services.openssh.authorizedKeysInHomedir or true);
+    firewall = cfg.networking.firewall.enable;
+    allowedTCPPorts = get cfg.networking.firewall.allowedTCPPorts;
+    trustedInterfaces = get cfg.networking.firewall.trustedInterfaces;
+  };
   intelMicrocode = cfg.hardware.cpu.intel.updateMicrocode;
   amdMicrocode = cfg.hardware.cpu.amd.updateMicrocode;
 }

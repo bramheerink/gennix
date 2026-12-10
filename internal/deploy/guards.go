@@ -20,7 +20,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 
 	"gennix/internal/nixos"
 	"gennix/internal/nixsrc"
@@ -57,6 +56,18 @@ type Facts struct {
 		Groups   []string `json:"groups"`
 		CanLogin bool     `json:"canLogin"`
 	} `json:"users"`
+	SSH struct {
+		Enable            bool     `json:"enable"`
+		PermitRootLogin   string   `json:"permitRootLogin"`
+		Ports             []int    `json:"ports"`
+		OpenFirewall      bool     `json:"openFirewall"`
+		RootKeys          []string `json:"rootKeys"`
+		RootKeyFiles      int      `json:"rootKeyFiles"`
+		KeysInHome        bool     `json:"keysInHome"`
+		Firewall          bool     `json:"firewall"`
+		AllowedTCPPorts   []int    `json:"allowedTCPPorts"`
+		TrustedInterfaces []string `json:"trustedInterfaces"`
+	} `json:"ssh"`
 	IntelMicrocode bool `json:"intelMicrocode"`
 	AMDMicrocode   bool `json:"amdMicrocode"`
 }
@@ -93,20 +104,24 @@ func (f Finding) String() string {
 	return mark + " " + f.What
 }
 
-// Guards checks a configuration against this machine. Nothing needs root.
-func Guards(f *Facts, currentStateVersion string) []Finding {
+// Guards checks a configuration against the machine it is deployed to.
+// Nothing needs root. On another machine the person who deploys is the
+// administrator coming in as root over SSH (see AccessGuards), not a user of
+// that machine, so the "you keep your account and sudo" checks are left out.
+func Guards(f *Facts, m *Machine) []Finding {
 	var out []Finding
 	add := func(l Level, format string, a ...any) { out = append(out, Finding{l, fmt.Sprintf(format, a...)}) }
+	currentStateVersion := m.StateVersion
+	where := m.Where()
 
 	// --- you must be able to log in and administer the machine afterwards
-	me, _ := user.Current()
 	name := ""
-	if me != nil {
-		name = me.Username
+	if m.Remote == "" {
+		name = me()
 	}
 	if name != "" && name != "root" {
 		u, declared := f.Users[name]
-		existsHere := userExists(name)
+		existsHere := m.UserExists(name)
 		switch {
 		case !declared && !f.MutableUsers:
 			add(Risky, "your account %q is not in this configuration and users are not mutable: you would lose your account", name)
@@ -130,8 +145,8 @@ func Guards(f *Facts, currentStateVersion string) []Finding {
 		}
 	}
 	for n, u := range f.Users {
-		if n != name && !u.CanLogin && !(userExists(n) && f.MutableUsers) {
-			add(Warn, "user %q has no password or SSH key and does not exist here yet: that account will be locked (set a password with passwd later)", n)
+		if n != name && !u.CanLogin && !(m.UserExists(n) && f.MutableUsers) {
+			add(Warn, "user %q has no password or SSH key and does not exist on %s yet: that account will be locked (set a password with passwd later)", n, where)
 		}
 	}
 
@@ -142,17 +157,17 @@ func Guards(f *Facts, currentStateVersion string) []Finding {
 		if dev == "" {
 			return
 		}
-		if _, err := os.Stat(dev); err != nil {
+		if !m.DeviceExists(dev) {
 			missing++
 			lvl := Block
 			if fs.NoFail {
 				lvl = Warn
 			}
-			where := kind
+			what := kind
 			if fs.MountPoint != "" {
-				where += " " + fs.MountPoint
+				what += " " + fs.MountPoint
 			}
-			add(lvl, "%s: device %s does not exist on this machine (it would not boot)", where, dev)
+			add(lvl, "%s: device %s does not exist on %s (it would not boot)", what, dev, where)
 		}
 	}
 	for _, fs := range f.FileSystems {
@@ -162,33 +177,32 @@ func Guards(f *Facts, currentStateVersion string) []Finding {
 		check("swap", s)
 	}
 	if missing == 0 {
-		add(OK, "all disks and partitions exist on this machine")
+		add(OK, "all disks and partitions exist on %s", where)
 	}
 
-	_, efiErr := os.Stat("/sys/firmware/efi")
-	efi := efiErr == nil
+	efi := m.EFI
 	switch {
 	case f.Loader.IsContainer:
 	case f.Loader.SystemdBoot && !efi, f.Loader.Grub && f.Loader.GrubEfi && !efi:
-		add(Block, "the boot loader needs EFI, but this machine booted without EFI (BIOS)")
+		add(Block, "the boot loader needs EFI, but %s booted without EFI (BIOS)", where)
 	case f.Loader.Grub && !f.Loader.GrubEfi && (len(f.Loader.GrubDevices) == 0 || slices.Equal(f.Loader.GrubDevices, []string{"nodev"})):
 		add(Block, "GRUB (BIOS) has no disk to install to (boot.loader.grub.devices)")
 	case !f.Loader.SystemdBoot && !f.Loader.Grub:
 		add(Risky, "no boot loader is enabled")
 	default:
-		add(OK, "the boot loader matches this machine (%s)", map[bool]string{true: "EFI", false: "BIOS"}[efi])
+		add(OK, "the boot loader matches %s (%s)", where, map[bool]string{true: "EFI", false: "BIOS"}[efi])
 	}
 
-	if want := hostPlatform(); f.HostPlatform != want {
-		add(Block, "the configuration is for %s, this machine is %s", f.HostPlatform, want)
+	if want := m.Platform; want != "" && f.HostPlatform != want {
+		add(Block, "the configuration is for %s, %s is %s", f.HostPlatform, where, want)
 	}
 
 	// --- stateful defaults must never change silently
 	if currentStateVersion != "" && f.StateVersion != currentStateVersion {
-		add(Risky, "system.stateVersion is %q, but this machine uses %q: changing it can make services misread their existing data", f.StateVersion, currentStateVersion)
+		add(Risky, "system.stateVersion is %q, but %s uses %q: changing it can make services misread their existing data", f.StateVersion, where, currentStateVersion)
 	}
 
-	if vendor := cpuVendor(); vendor != "" {
+	if vendor := m.CPUVendor; vendor != "" {
 		if f.IntelMicrocode && vendor == "AuthenticAMD" || f.AMDMicrocode && vendor == "GenuineIntel" {
 			add(Warn, "the CPU microcode setting does not match this CPU (%s); it is probably from another machine", vendor)
 		}
@@ -207,12 +221,11 @@ func Blocked(fs []Finding, advanced bool) bool {
 }
 
 // BootSpace warns when /boot is too small for the new kernel and initrd.
-func BootSpace(newSystem string) *Finding {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs("/boot", &st); err != nil {
+func BootSpace(newSystem string, m *Machine) *Finding {
+	if m.BootFree < 0 {
 		return nil
 	}
-	free := int64(st.Bavail) * int64(st.Bsize)
+	free := m.BootFree
 	need := int64(0)
 	for _, f := range []string{"kernel", "initrd"} {
 		if p, err := filepath.EvalSymlinks(filepath.Join(newSystem, f)); err == nil {

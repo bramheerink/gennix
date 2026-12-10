@@ -63,6 +63,9 @@ type Status struct {
 	// Updates: is a newer NixOS release out than the nixpkgs in use (nil: not asked)
 	Updates     *Update `json:"updates,omitempty"`
 	UpdateError string  `json:"update_error,omitempty"`
+	// Links: for another machine, the real paths of its systems' files
+	// ("<system>/kernel" → store path), read there; nil: read them here
+	Links map[string]string `json:"-"`
 }
 
 // Paths of the machine; variables for tests.
@@ -100,7 +103,11 @@ func Machine() Status {
 // Compare evaluates src (cached unless force) and says how the machine
 // relates to it.
 func Compare(ctx context.Context, src Source, force bool) Status {
-	s := Machine()
+	return CompareWith(ctx, src, force, Machine())
+}
+
+// CompareWith is Compare for a machine read elsewhere (another machine).
+func CompareWith(ctx context.Context, src Source, force bool, s Status) Status {
 	if s.Running == "" {
 		return Unsure(s, "this machine does not run NixOS (no /run/current-system)")
 	}
@@ -120,11 +127,11 @@ func Classify(s *Status) {
 	switch {
 	case runs && s.Default != s.Wanted && !isSpecialisation(s.Wanted, s.Default):
 		s.State, s.Message = Testing, "running, but not the default: a restart goes back to another system"
-	case runs && s.Booted != "" && kernelDiffers(s.Booted, s.Running):
+	case runs && s.Booted != "" && kernelDiffers(s.Booted, s.Running, s.resolve):
 		// the running kernel is not the one this system has: newly needed
 		// kernel modules cannot load until a restart
 		s.State, s.Message = Restart, "up to date; restart to use the new kernel"
-	case runs && s.Booted != "" && len(bootDiffers(s.Booted, s.Running)) > 0:
+	case runs && s.Booted != "" && len(bootDiffers(s.Booted, s.Running, s.resolve)) > 0:
 		// only the early boot files differ: nothing waits now, the next start
 		// simply uses them
 		s.State, s.Message = Current, "up to date (the next start uses new early boot files)"
@@ -158,7 +165,7 @@ func isSpecialisation(top, sys string) bool {
 
 // bootDiffers: the booted system started another kernel, initrd or kernel
 // modules than the running one has.
-func bootDiffers(booted, running string) []string {
+func bootDiffers(booted, running string, real func(string) string) []string {
 	if booted == running {
 		return nil
 	}
@@ -172,6 +179,14 @@ func bootDiffers(booted, running string) []string {
 		return []string{"kernel"} // a new kernel brings its own initrd and modules
 	}
 	return out
+}
+
+// resolve is the real path of a file of one of the machine's systems.
+func (s *Status) resolve(p string) string {
+	if s.Links != nil {
+		return s.Links[p]
+	}
+	return real(p)
 }
 
 // Unsure: the answer when the evaluation failed (never "behind").
@@ -551,7 +566,7 @@ func saveCache(m map[string]entry) {
 
 // kernelDiffers: the machine runs another kernel (or kernel modules) than
 // the running system has.
-func kernelDiffers(booted, running string) bool {
+func kernelDiffers(booted, running string, real func(string) string) bool {
 	for _, f := range []string{"kernel", "kernel-modules"} {
 		if real(filepath.Join(booted, f)) != real(filepath.Join(running, f)) {
 			return true

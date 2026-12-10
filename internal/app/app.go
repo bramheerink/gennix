@@ -37,6 +37,7 @@ import (
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
 	"gennix/internal/release"
+	"gennix/internal/remote"
 	"gennix/internal/workspace"
 )
 
@@ -67,6 +68,11 @@ type App struct {
 	Root string
 	// Home switches the actions to the Home Manager layer (home.nix).
 	Home bool
+	// Remote: the configuration is deployed to another machine (root@host)
+	Remote remote.Target
+	// RemoteNixpkgs: that machine's NixOS code, for a channel configuration
+	// (copied from it, so the build is what that machine would build)
+	RemoteNixpkgs string
 
 	mu      sync.Mutex
 	catMu   sync.Mutex // the catalogues: they can be replaced in the background
@@ -1545,6 +1551,9 @@ func (a *App) explainErr(ctx context.Context, err error) error {
 // (NIX_PATH), or through its flake when the directory has a flake.nix.
 func (a *App) Target(ctx context.Context) nixos.Target {
 	t := nixos.Target{Kind: "channel", Config: a.SystemConfig, Nixpkgs: a.Nixpkgs}
+	if a.Remote != "" && a.RemoteNixpkgs != "" {
+		t.Nixpkgs = a.RemoteNixpkgs
+	}
 	if a.SystemConfig == "" {
 		return t
 	}
@@ -1569,9 +1578,13 @@ func (a *App) Target(ctx context.Context) nixos.Target {
 		// a single machine is that machine. Otherwise gennix does not guess
 		// (it would build another machine's system); Allowed explains.
 		if hosts, err := nixos.FlakeHosts(ctx, t.Flake); err == nil && len(hosts) > 0 {
-			me, _ := os.Hostname()
+			// deployed to another machine: this computer's name says nothing
+			me := ""
+			if a.Remote == "" {
+				me, _ = os.Hostname()
+			}
 			for _, h := range hosts {
-				if h == me {
+				if h == me && me != "" {
 					t.Host = h
 				}
 			}

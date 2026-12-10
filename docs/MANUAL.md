@@ -1076,6 +1076,69 @@ machine's name, `system.stateVersion`, file paths, computed values (code),
 secrets and services gennix turns off. The design and why it works this way:
 [COLLECTIONS.md](COLLECTIONS.md).
 
+### 6.12 Manage another machine over SSH
+
+You can keep another machine's configuration on your own computer and apply
+it from there, with the same checks and the same automatic way back. Only
+NixOS and SSH are needed on that machine. This is how an administrator
+manages several machines, such as a home server or the laptops of a company.
+
+gennix logs in to the other machine **as root, with a key**. The person who
+uses that machine doesn't need root or `sudo`. Before you start, the
+machine must accept your key for root:
+
+```nix
+users.users.root.openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAA… you@your-computer" ];
+services.openssh.enable = true;   # root may log in with a key only (the NixOS default)
+```
+
+Connect once yourself (`ssh root@nuc`) and check the host key's
+fingerprint. gennix never accepts an unknown or changed host key by itself.
+
+**Take over the machine's own configuration:**
+
+```sh
+gennix adopt root@nuc:/etc/nixos nuc   # copies its files over SSH
+gennix -c nuc trust                    # after you read it (gennix inspect)
+gennix -c nuc status                   # what runs there
+gennix -c nuc apply                    # build here, try there, keep
+```
+
+Or point an existing configuration at a machine with
+`gennix -c nuc target root@nuc`. `gennix target local` points it back at
+this computer. The TUI's header shows the target: `● nuc → root@nuc`.
+
+**What `apply` does for another machine:**
+
+1. **It builds here.** The other machine doesn't need build tools or
+   downloads. A channel configuration builds with **that machine's own
+   NixOS release**, not yours, so applying never quietly updates it. gennix
+   downloads that release from releases.nixos.org by its name. It never
+   copies NixOS code from the machine, so a machine can't make your
+   computer run code.
+2. **It checks against that machine.** The checks use that machine's disks,
+   boot loader and accounts. One check is new: **you must still be able to
+   deploy afterwards.** SSH stays on, root still accepts your key, and the
+   firewall and port still let you in.
+3. **It copies only what is missing.** Anything a public binary cache has is
+   downloaded by the machine itself.
+4. **It tries the new system there.** The watchdogs run *on that machine*.
+   If your laptop sleeps or the network drops, the machine switches back by
+   itself.
+5. **It keeps the new system over a new connection.** If the new system cut
+   off SSH or the network, "keep" can't arrive, and the machine switches
+   back. You can't lock yourself out.
+
+Not yet possible for another machine: `update`/`upgrade`, so update its
+channel there (`nix-channel --update`) and then `apply`. `rollback` is also
+not possible yet, so use `restore <version>` and `apply`, or the boot
+menu. Passwords for new users: set them there with `ssh root@nuc passwd
+<user>`.
+
+To use a specific key, use your `~/.ssh/config` (`Host nuc`,
+`IdentityFile …`), or set `NIX_SSHOPTS` as you would for Nix itself. The
+design and its reasons are in [REMOTE.md](REMOTE.md).
+
 ## 7. When something goes wrong
 
 **Errors are explained.** gennix translates Nix errors into what is wrong,
@@ -1244,6 +1307,13 @@ command.**
 | `collection list` · `show <name>` | your collections, and what one holds |
 | `collection save <name> [-title T] [-desc D] (-all \| <option>… pkg:<name>…)` | make a collection from this configuration |
 | `collection apply <name> [-take <option>]…` | copy a collection into this configuration (§6.11) |
+
+**Other machines**
+
+| Command | What it does |
+|---|---|
+| `adopt root@host:/etc/nixos <name>` | take over another machine's configuration over SSH; it is deployed there |
+| `target [root@host \| local]` | where this configuration is deployed (§6.12) |
 
 **Versions**
 

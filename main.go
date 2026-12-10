@@ -46,6 +46,11 @@ Configurations (stored in ~/nixos/<name>, each with its own version history)
   adopt <source> <name> [--host x]
                               new configuration from someone else's (dir, file, github:owner/repo),
                               made to fit this machine: your hardware, host name, stateVersion and user
+  adopt root@host:/etc/nixos <name>
+                              take over another machine's own configuration over SSH; it is
+                              deployed there (see: target)
+  target [root@host | local]   where the configuration is deployed: this machine, or another one as
+                              root over SSH (built here, tried there with the same automatic way back)
   use <name>                  select the configuration that commands work on
   -c <name> <command>         run one command on another configuration ("system" = the running one, read-only)
 
@@ -349,7 +354,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		fs := flag.NewFlagSet("adopt", flag.ContinueOnError)
 		host := fs.String("host", "", "the machine, for a flake that configures several")
 		if len(rest) < 2 || strings.HasPrefix(rest[0], "-") || strings.HasPrefix(rest[1], "-") {
-			return fmt.Errorf("usage: gennix adopt <directory | file | github:owner/repo | git URL> <name> [--host machine]")
+			return fmt.Errorf("usage: gennix adopt <directory | file | github:owner/repo | git URL | root@host:/etc/nixos> <name> [--host machine]")
 		}
 		if err := fs.Parse(rest[2:]); err != nil {
 			return err
@@ -361,6 +366,20 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		}
 		fmt.Print(s)
 		return out(askTrust(ctx, a, store))
+	case "target":
+		if cfgErr != nil {
+			return cfgErr
+		}
+		if len(rest) == 0 {
+			if a.Remote == "" {
+				fmt.Printf("Configuration %s is deployed to this machine.\n", a.ConfigName)
+			} else {
+				fmt.Printf("Configuration %s is deployed to %s.\n", a.ConfigName, a.Remote)
+			}
+			return nil
+		}
+		busy("Checking that root can log in there with your key…")
+		return out(a.SetTarget(ctx, store, rest[0]))
 	case "settings":
 		if len(rest) == 0 {
 			fmt.Print(settings.Show())

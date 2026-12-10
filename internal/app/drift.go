@@ -21,13 +21,22 @@ func (a *App) Drift(ctx context.Context, force bool) drift.Status {
 	}
 	t, name, head := a.Target(ctx), a.ConfigName, workspace.Head(a.Dir())
 	s := drift.Machine()
+	running := deploy.Revision(s.Running)
+	if a.Remote != "" {
+		m, err := deploy.RemoteStatus(ctx, a.Remote)
+		if err != nil {
+			return drift.Unsure(drift.Status{}, err.Error())
+		}
+		s = drift.Status{Running: m.Running, Default: m.Default, Booted: m.Booted, Links: m.Links}
+		running = m.Revision
+	}
 	if s.Running == "" {
 		return drift.Unsure(s, "this machine does not run NixOS (no /run/current-system)")
 	}
 	if err := t.Allowed(); err != nil {
 		return drift.Unsure(s, "not checked: this configuration has not been reviewed yet")
 	}
-	runName, runVer := deploy.ParseRevision(deploy.Revision(s.Running))
+	runName, runVer := deploy.ParseRevision(running)
 	s.RunConfig = runName
 	if runName != "" && runName != name {
 		s.State, s.Message = drift.Other, fmt.Sprintf("the configuration %q runs, not this one", runName)
@@ -50,7 +59,7 @@ func (a *App) Drift(ctx context.Context, force bool) drift.Status {
 			out.Message = "up to date (newer saved versions change nothing)"
 		}
 	} else {
-		out = drift.Compare(ctx, src, force)
+		out = drift.CompareWith(ctx, src, force, s)
 	}
 	// is newer NixOS code out than the configuration builds with? (one small
 	// request, cached)
@@ -109,7 +118,13 @@ func (a *App) DriftText(ctx context.Context, force bool) string {
 	case drift.Restart:
 		b.WriteString("\nRestart the computer when it suits you.\n")
 	}
-	b.WriteString(UpdatesNote(s.Updates, time.Now()))
+	note := UpdatesNote(s.Updates, time.Now())
+	if a.Remote != "" {
+		// updating another machine's NixOS from here comes later
+		note = strings.NewReplacer(": gennix update\n", ": update root's channel on "+a.Remote.Host()+" (nix-channel --update), then gennix apply\n",
+			"gennix upgrade", "gennix upgrade (not yet for another machine)").Replace(note)
+	}
+	b.WriteString(note)
 	if s.Cached {
 		b.WriteString("(from the last check; gennix status --fresh checks again)\n")
 	}

@@ -221,6 +221,14 @@ expect "save never overwrites a collection by itself" 1 "already exists" -- "$G"
 expect "a machine-specific setting cannot go into a collection" 1 "belongs to one machine" -- "$G" -c other collection save hw networking.hostName
 expect "a configuration cannot be named collections" 1 "taken" -- "$G" new collections --from other
 
+echo "== another machine (no network needed)"
+expect "a target is root on another machine" 1 "as root" -- "$G" -c other target aph@nuc
+expect "a target cannot smuggle ssh options" 1 "not a machine to deploy to" -- "$G" -c other target "root@-oProxyCommand=touch"
+expect "an unknown machine is refused before it is recorded" 1 "cannot find the machine|cannot reach" -- "$G" -c other target root@gennix-test.invalid
+expect "the configuration stays on this machine" 0 "deployed to this machine" -- "$G" -c other target
+out=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"adopt_config","arguments":{"source":"root@nuc:/etc/nixos","name":"x"}}}')
+if grep -q 'agent cannot take over' <<<"$out"; then ok "an agent cannot adopt another machine over SSH"; else bad "an agent cannot adopt another machine over SSH" "$out"; fi
+
 echo "== deploy checks (dry, no root)"
 echo "# a hand edit" >> $c/configuration.nix
 expect "apply refuses unsaved edits" 1 "not saved as a version" -- "$G" -c shared apply --dry

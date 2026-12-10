@@ -52,53 +52,103 @@ func readTrim(p string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// MakePreview compares newSystem with the running and the booted system.
-func MakePreview(newSystem string) Preview {
-	var p Preview
-	cur := "/run/current-system"
-	p.AlreadyRunning = sameFile(newSystem, cur)
-	if p.AlreadyRunning {
-		return p
-	}
-	changed := func(a, b, f string) bool { return !sameFile(filepath.Join(a, f), filepath.Join(b, f)) }
-	p.RebootKernel = changed(newSystem, cur, "kernel") || changed(newSystem, cur, "initrd")
-	p.RebootPending = changed(cur, "/run/booted-system", "kernel") || changed(cur, "/run/booted-system", "initrd")
+// sysView is what the preview compares of one system.
+type sysView struct {
+	path                       string
+	kernel, initrd             string
+	bootedKernel, bootedInitrd string // the booted system's (for the running one)
+	iface, inhib               string
+	units                      map[string]string // unit file name → store path
+	pkgs                       map[string]string // installed software: name → version
+	// stores: a unit's text (or just the store paths it names, from another
+	// machine), read when the unit changed; nil: read the local file
+	stores map[string]string
+}
 
-	if a, b := readTrim(filepath.Join(newSystem, "init-interface-version")), readTrim(filepath.Join(cur, "init-interface-version")); a != b {
+func (v *sysView) addPkg(p string) {
+	base := filepath.Base(p)
+	if len(base) < 34 || base[32] != '-' {
+		return
+	}
+	name, ver := splitName(base[33:])
+	if strings.HasPrefix(name, "nixos-") || strings.HasSuffix(name, "-man") || name == "" {
+		return // NixOS's own tools carry its version; manual outputs follow their package
+	}
+	v.pkgs[name] = ver
+}
+
+// unitText is the text a unit's package versions are read from.
+func (v *sysView) unitText(name string) string {
+	if v.stores != nil {
+		return v.stores[name]
+	}
+	b, _ := os.ReadFile(v.units[name])
+	return string(b)
+}
+
+// localView reads a system in this machine's store.
+func localView(sys string) *sysView {
+	v := &sysView{path: realpath(sys), kernel: realpath(filepath.Join(sys, "kernel")), initrd: realpath(filepath.Join(sys, "initrd")),
+		iface: readTrim(filepath.Join(sys, "init-interface-version")), inhib: readTrim(filepath.Join(sys, "switch-inhibitors")),
+		units: map[string]string{}, pkgs: swPackages(sys)}
+	dir := filepath.Join(sys, "etc", "systemd", "system")
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".wants") || strings.HasSuffix(e.Name(), ".requires") || strings.HasSuffix(e.Name(), ".d") {
+			continue
+		}
+		v.units[e.Name()] = realpath(filepath.Join(dir, e.Name()))
+	}
+	return v
+}
+
+// MakePreview compares newSystem with the running and the booted system of
+// this machine.
+func MakePreview(newSystem string) Preview {
+	if sameFile(newSystem, "/run/current-system") {
+		return Preview{AlreadyRunning: true}
+	}
+	cur := localView("/run/current-system")
+	cur.bootedKernel, cur.bootedInitrd = realpath("/run/booted-system/kernel"), realpath("/run/booted-system/initrd")
+	return makePreview(cur, localView(newSystem))
+}
+
+// PreviewOn compares newSystem (built here) with what runs on m.
+func PreviewOn(m *Machine, newSystem string) Preview {
+	if m.Remote == "" {
+		return MakePreview(newSystem)
+	}
+	if realpath(newSystem) == m.Running {
+		return Preview{AlreadyRunning: true}
+	}
+	return makePreview(m.cur, localView(newSystem))
+}
+
+func makePreview(cur, nw *sysView) Preview {
+	var p Preview
+	p.RebootKernel = cur.kernel != nw.kernel || cur.initrd != nw.initrd
+	p.RebootPending = cur.bootedKernel != "" && (cur.kernel != cur.bootedKernel || cur.initrd != cur.bootedInitrd)
+	if nw.iface != cur.iface {
 		p.BootOnly, p.BootOnlyWhy = true, "the init system interface changed"
 	}
-	if a, b := readTrim(filepath.Join(newSystem, "switch-inhibitors")), readTrim(filepath.Join(cur, "switch-inhibitors")); a != "" && b != "" && a != b {
-		p.BootOnly, p.BootOnlyWhy = true, "a component that cannot be switched live changed ("+a+")"
+	if nw.inhib != "" && cur.inhib != "" && nw.inhib != cur.inhib {
+		p.BootOnly, p.BootOnlyWhy = true, "a component that cannot be switched live changed ("+nw.inhib+")"
 	}
-
-	units := func(sys string) map[string]string {
-		out := map[string]string{}
-		dir := filepath.Join(sys, "etc", "systemd", "system")
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			if strings.HasSuffix(e.Name(), ".wants") || strings.HasSuffix(e.Name(), ".requires") || strings.HasSuffix(e.Name(), ".d") {
-				continue
-			}
-			out[e.Name()] = realpath(filepath.Join(dir, e.Name()))
-		}
-		return out
-	}
-	oldU, newU := units(cur), units(newSystem)
-	for n, t := range newU {
-		switch o, ok := oldU[n]; {
+	for n, t := range nw.units {
+		switch o, ok := cur.units[n]; {
 		case !ok:
 			p.Added = append(p.Added, n)
 		case o != t:
 			p.Changed = append(p.Changed, n)
-			p.DataUpgrades = append(p.DataUpgrades, dataUpgrades(o, t)...)
+			p.DataUpgrades = append(p.DataUpgrades, versionUpgrades(cur.unitText(n), nw.unitText(n))...)
 		}
 	}
-	for n := range oldU {
-		if _, ok := newU[n]; !ok {
+	for n := range cur.units {
+		if _, ok := nw.units[n]; !ok {
 			p.Removed = append(p.Removed, n)
 		}
 	}
-	p.PkgAdded, p.PkgRemoved, p.PkgUpdated = diffPackages(swPackages(cur), swPackages(newSystem))
+	p.PkgAdded, p.PkgRemoved, p.PkgUpdated = diffPackages(cur.pkgs, nw.pkgs)
 	sort.Strings(p.Added)
 	sort.Strings(p.Removed)
 	sort.Strings(p.Changed)
@@ -189,17 +239,23 @@ var storeName = regexp.MustCompile(`/nix/store/[0-9a-z]{32}-([A-Za-z][A-Za-z0-9+
 // dataUpgrades compares the package versions two unit files name, for the
 // services in stateful.
 func dataUpgrades(oldUnit, newUnit string) []string {
-	versions := func(unit string) map[string]string {
-		b, _ := os.ReadFile(unit)
+	o, _ := os.ReadFile(oldUnit)
+	n, _ := os.ReadFile(newUnit)
+	return versionUpgrades(string(o), string(n))
+}
+
+// versionUpgrades: the same for the texts of two units.
+func versionUpgrades(oldText, newText string) []string {
+	versions := func(text string) map[string]string {
 		m := map[string]string{}
-		for _, s := range storeName.FindAllStringSubmatch(string(b), -1) {
+		for _, s := range storeName.FindAllStringSubmatch(text, -1) {
 			if stateful[s[1]] {
 				m[s[1]] = strings.TrimRight(s[2], "/")
 			}
 		}
 		return m
 	}
-	o, n := versions(oldUnit), versions(newUnit)
+	o, n := versions(oldText), versions(newText)
 	var out []string
 	for name, nv := range n {
 		if ov, ok := o[name]; ok && ov != nv {
@@ -223,19 +279,11 @@ func swPackages(sys string) map[string]string {
 	if err != nil {
 		return nil
 	}
-	m := map[string]string{}
+	v := &sysView{pkgs: map[string]string{}}
 	for _, p := range strings.Fields(string(out)) {
-		base := filepath.Base(p)
-		if len(base) < 34 || base[32] != '-' {
-			continue
-		}
-		name, ver := splitName(base[33:])
-		if strings.HasPrefix(name, "nixos-") || strings.HasSuffix(name, "-man") || name == "" {
-			continue // NixOS's own tools carry its version; manual outputs follow their package
-		}
-		m[name] = ver
+		v.addPkg(p)
 	}
-	return m
+	return v.pkgs
 }
 
 var versionStart = regexp.MustCompile(`-[0-9]`)
