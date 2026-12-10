@@ -144,7 +144,7 @@ func (m *Model) actions() []action {
 				m.open(vStart, nil, nil)
 				return nil
 			}},
-		{key: "R", label: "Refresh the catalogues of settings and software from channels.nixos.org", short: "refresh", when: func(m *Model) bool { return m.busy == "" },
+		{key: "R", label: "Refresh the lists of settings and software from channels.nixos.org (nothing on your system changes)", short: "refresh", when: func(m *Model) bool { return m.busy == "" },
 			run: func(m *Model) tea.Cmd { return m.refreshCatalogues() }},
 		{key: ",", label: "Settings: theme, colors and safety questions", short: "settings", when: func(m *Model) bool { return m.view != vSettings },
 			run: func(m *Model) tea.Cmd { m.openSettings(); return nil }},

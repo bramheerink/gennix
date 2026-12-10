@@ -10,9 +10,16 @@ import (
 // Version of gennix.
 const Version = "0.9alpha"
 
+// commit and date can be set when building without git (the Nix build does:
+// -X gennix/internal/buildinfo.commit=… -X gennix/internal/buildinfo.date=20261210).
+var commit, date string
+
 // Commit is the short commit hash the binary was built from ("" = unknown),
 // with "+" when the tree had changes that were not committed.
 func Commit() string {
+	if commit != "" {
+		return commit
+	}
 	c, _, dirty := vcs()
 	if len(c) > 7 {
 		c = c[:7]
@@ -25,6 +32,9 @@ func Commit() string {
 
 // Date of that commit, as 20261210 ("" = unknown).
 func Date() string {
+	if date != "" {
+		return date
+	}
 	_, t, _ := vcs()
 	if t.IsZero() {
 		return ""

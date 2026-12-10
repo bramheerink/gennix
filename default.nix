@@ -1,5 +1,5 @@
 # Build gennix: nix-build   ·   install: nix-env -f . -i   ·   run: ./result/bin/gennix
-{ pkgs ? import <nixpkgs> { } }:
+{ pkgs ? import <nixpkgs> { }, rev ? "", date ? "" }:
 pkgs.buildGoModule {
   pname = "gennix";
   version = "0.9alpha";
@@ -16,6 +16,9 @@ pkgs.buildGoModule {
   proxyVendor = true;
   vendorHash = "sha256-oAFg/GI2Jx9n+fxw9Kkldp5tDaSjS4ruGn158oz5N98=";
   subPackages = [ "." "cmd/nixos-uptodate" ];
+  # which commit and date it was built from (shown at the bottom right)
+  ldflags = pkgs.lib.optionals (rev != "") [ "-X gennix/internal/buildinfo.commit=${rev}" ]
+    ++ pkgs.lib.optionals (date != "") [ "-X gennix/internal/buildinfo.date=${date}" ];
   meta = {
     description = "Build, check and deploy NixOS configurations without learning the Nix language";
     mainProgram = "gennix";

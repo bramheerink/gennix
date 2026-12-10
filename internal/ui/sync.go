@@ -23,6 +23,7 @@ type syncTickMsg struct{}
 var SyncEvery = time.Hour
 
 func (m *Model) syncCatalogues() tea.Cmd {
+	m.syncing = true
 	a := m.a
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

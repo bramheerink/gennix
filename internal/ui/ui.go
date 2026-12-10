@@ -142,6 +142,7 @@ type Model struct {
 	// does the running system match this configuration (checked in the background)
 	dep       *deployState // a deploy running inside the TUI
 	synced    bool         // the background catalogue check has been started
+	syncing   bool         // the lists are being compared (or fetched) in the background
 	newUsers  []string     // users added in this session: their password is asked after a deploy
 	drift     *drift.Status
 	driftGen  int
@@ -581,6 +582,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case syncTickMsg:
 		return tea.Batch(m.syncCatalogues(), syncLater())
 	case syncMsg:
+		m.syncing = false
 		if msg.note != "" {
 			m.setStatus(stDim, msg.note)
 		}

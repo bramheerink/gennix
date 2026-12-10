@@ -53,12 +53,35 @@ the boot menu are for.
 
 ## 2. Install and first run
 
-gennix is built with Nix. From a checkout of the repository:
+gennix is an **alpha**: it works, but things may still change between
+versions. It is built with Nix.
+
+**As a flake** (flakes must be on: add `--extra-experimental-features
+'nix-command flakes'` to the commands, or set
+`nix.settings.experimental-features = [ "nix-command" "flakes" ];`):
+
+```sh
+nix run github:bramheerink/gennix              # try it without installing
+nix profile install github:bramheerink/gennix  # install it for your user
+```
+
+or in a NixOS configuration that is a flake:
+
+```nix
+inputs.gennix.url = "github:bramheerink/gennix";
+# …
+environment.systemPackages = [ inputs.gennix.packages.${pkgs.system}.default ];
+```
+
+**From a checkout of the repository:**
 
 ```sh
 nix-build              # builds ./result/bin/gennix (runs the tests too)
 nix-env -f . -i        # or: install it into your user profile
 ```
+
+`gennix version` (and the bottom right of the TUI) says which version, build
+and date you run.
 
 Then start it:
 
@@ -68,8 +91,10 @@ gennix help            # lists every command
 ```
 
 The first time you run it, gennix loads the option and package catalogues for
-your NixOS release (for example `nixos-26.11`). The catalogues are cached,
-and `gennix refresh` updates them.
+your NixOS version (for example `nixos-26.11`). They belong to that version:
+within it nothing changes, so gennix fetches new ones only when your NixOS
+version changes (after `gennix update`), in the background. The top bar says
+which version they are for; `R` or `gennix refresh` fetches them again.
 
 If you have no configuration yet, the TUI opens on the **Configurations**
 screen and offers to create one (see [section 4](#4-a-guided-first-session)).

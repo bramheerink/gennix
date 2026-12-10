@@ -86,6 +86,18 @@ func (m Model) header() string {
 	right := ""
 	if m.ox != nil {
 		right = sSubtle.Render(fmt.Sprintf("%s · %d options · %d packages", m.ox.Channel, len(m.ox.Opts), len(m.ix.Pkgs)))
+		// which NixOS the lists are for (they follow the one your configuration
+		// uses, in the background), not how old they are
+		switch rel := pkgindex.Release(m.ox.Channel); {
+		case m.syncing:
+			right += sPeach.Render(" · checking the lists…")
+		case rel != "":
+			rel = strings.TrimPrefix(rel, "nixos-")
+			if f := strings.Split(rel, "."); len(f) > 3 {
+				rel = strings.Join(f[:3], ".") // 26.11.1731
+			}
+			right += sSubtle.Render(" · lists for NixOS " + rel)
+		}
 	}
 	if d := m.driftPill(); d != "" {
 		state += "  " + d
