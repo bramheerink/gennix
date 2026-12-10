@@ -11,7 +11,7 @@ import (
 )
 
 // The header says whether the running system matches the configuration
-// ("rebuild needed", "new kernel at the next restart", …). The check evaluates the
+// ("saved, not on this machine yet", "new kernel at the next restart", …). The check evaluates the
 // configuration without building (seconds, then cached) in the background,
 // after loading, applying and deploying.
 
@@ -61,7 +61,7 @@ func (m Model) driftPill() string {
 	case drift.Testing:
 		return pill("⟳ applied until restart · A keeps", cYellow)
 	case drift.Built, drift.Behind:
-		return pill("⟳ rebuild needed · A deploys", cYellow)
+		return pill("⟳ saved, not on this machine yet · A applies it", cYellow)
 	case drift.Other:
 		return sSubtle.Render("runs " + m.drift.RunConfig)
 	}

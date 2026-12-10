@@ -49,6 +49,7 @@ const (
 	vRegion   // language, time zone and regional formats as what you see
 	vActions  // every action that can be used now, with its key (? or ctrl+p)
 	vSettings // gennix's own settings: safety questions, theme, colors
+	vHistory  // versions of the configuration and NixOS generations; going back from there
 )
 
 type entryKind int
@@ -64,21 +65,24 @@ const (
 	eGroup
 	eOpt
 	ePkg
-	eChap     // a chapter (category) of My machine, folds open and closed
-	eMine     // a setting in your configuration
-	eSuggest  // a common setting of the chapter that you have not set
-	eAddIn    // search all settings of the chapter
-	ePkgGroup // a group of the software store, folds open
-	ePkgCLI   // the terminal programs of a store group, fold open
-	ePkgMore  // show more programs of a store group
-	eChoice   // a value in the picker
-	eHead     // a heading in the picker (often chosen, all values)
-	eRegion   // language and regional formats together (opens the profiles)
-	eAppAll   // in an app: search all its settings
-	eAddItem  // add an item to a collection (a user, a drive, …)
-	eAspect   // a row of the region screen (clock, money, …)
-	eAction   // an action in the actions menu
-	eSetting  // a row of the settings screen
+	eChap       // a chapter (category) of My machine, folds open and closed
+	eMine       // a setting in your configuration
+	eSuggest    // a common setting of the chapter that you have not set
+	eAddIn      // search all settings of the chapter
+	ePkgGroup   // a group of the software store, folds open
+	ePkgCLI     // the terminal programs of a store group, fold open
+	ePkgMore    // show more programs of a store group
+	eChoice     // a value in the picker
+	eHead       // a heading in the picker (often chosen, all values)
+	eRegion     // language and regional formats together (opens the profiles)
+	eAppAll     // in an app: search all its settings
+	eAddItem    // add an item to a collection (a user, a drive, …)
+	eAspect     // a row of the region screen (clock, money, …)
+	eAction     // an action in the actions menu
+	eSetting    // a row of the settings screen
+	eSearchMore // search: show the rest of the second group (software or settings)
+	eHist       // a version or a generation on the history screen
+	eHistNote   // a warning line on the history screen
 )
 
 type entry struct {
@@ -166,20 +170,27 @@ type Model struct {
 	stack   []nav
 	entries []entry
 
-	search        textinput.Model
-	input         textinput.Model
-	editing       bool
-	editOpt       optindex.Option
-	readableAsked string   // the typed text whose readability the user is asked to confirm
-	palette       []action // the actions menu: what could be used on the screen it was opened from
-	listFocus     bool     // on a screen with a search field: the list has the focus (letters are commands)
-	panelFocus    int      // 1: the Changes panel and its buttons have the focus
-	wave          int      // the phase of the theme's waving flag
-	waving        bool     // the flag is moving (a tick is on its way)
-	animOff       bool     // the setting animations is off: nothing moves
-	btn           int      // the chosen button there
-	expanded      string   // software list: the program whose settings are open under it
-	newFrom       string   // when non-empty, the edit field asks for the name of a new configuration
+	search       textinput.Model
+	input        textinput.Model
+	editing      bool
+	editOpt      optindex.Option
+	palette      []action             // the actions menu: what could be used on the screen it was opened from
+	paletteTitle string               // its title
+	listFocus    bool                 // on a screen with a search field: the list has the focus (letters are commands)
+	panelFocus   int                  // 1: the Changes panel and its buttons have the focus
+	wave         int                  // the phase of the theme's waving flag
+	showAll      string               // search: the second group shown in full ("software" or "settings")
+	hist         []histRow            // the history screen's rows
+	waving       bool                 // the flag is moving (a tick is on its way)
+	animOff      bool                 // the setting animations is off: nothing moves
+	btn          int                  // the chosen button there
+	confirmKeys  []string             // the keys that answer yes to the open question (with enter)
+	confirmFn    func(*Model) tea.Cmd // what yes runs; nil: no question is open
+	confirmQ     string               // the open question
+	confirmYes   string               // the key(s) that answer yes, for the question panel
+	confirmNo    bool                 // the popup's No button is chosen
+	expanded     string               // software list: the program whose settings are open under it
+	newFrom      string               // when non-empty, the edit field asks for the name of a new configuration
 
 	preview    string
 	previewErr string
@@ -398,8 +409,17 @@ func (m *Model) rebuild() {
 			}
 		}
 	case vSearch:
+		var opts []optindex.Option
 		for _, o := range m.searchOpts() {
 			if m.visible(o) {
+				opts = append(opts, o)
+			}
+		}
+		if m.app == nil && m.cat == nil {
+			m.buildMixed(false, opts) // software too, after the settings
+			m.expandPkgs()
+		} else {
+			for _, o := range opts {
 				m.entries = append(m.entries, entry{kind: eOpt, opt: o})
 			}
 		}
@@ -413,11 +433,19 @@ func (m *Model) rebuild() {
 		m.buildActions()
 	case vSettings:
 		m.buildSettings()
+	case vHistory:
+		m.buildHistory()
 	case vPkgs:
 		if q := m.search.Value(); q != "" && m.ix != nil {
-			for _, p := range m.ix.Search(q, 300) {
-				m.entries = append(m.entries, entry{kind: ePkg, pkg: p})
+			var opts []optindex.Option
+			if m.ox != nil {
+				for _, o := range m.ox.Search(q, 300) {
+					if m.visible(o) {
+						opts = append(opts, o)
+					}
+				}
 			}
+			m.buildMixed(true, opts) // settings too, after the software
 		} else {
 			m.buildStore()
 		}
@@ -430,14 +458,16 @@ func (m *Model) open(v view, cat *optindex.Category, g *optindex.Group) {
 	m.nav.listFocus = m.listFocus
 	m.stack = append(m.stack, m.nav)
 	m.nav = nav{view: v, cat: cat, group: g}
-	m.listFocus = false
+	// the list has the focus; screens that are there to type in (search,
+	// choosing a value, the actions menu) start in the field
+	m.listFocus = !startsTyping(v)
 	if v == vSearch || v == vPkgs || v == vPick || v == vActions {
 		m.search.SetValue("")
-		m.search.Focus()
-		if v == vPkgs {
-			m.search.Placeholder = "search software by name or description"
+		m.search.Placeholder = "search software and settings"
+		if m.listFocus {
+			m.search.Blur()
 		} else {
-			m.search.Placeholder = "search all NixOS options"
+			m.search.Focus()
 		}
 	} else {
 		m.search.Blur()
@@ -597,7 +627,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.setStatus(stErr, msg.err.Error())
 		}
 		return m.checkDrift() // a deploy changes what runs
+	case tea.MouseMsg:
+		return m.clickPopup(msg)
 	case tea.KeyMsg:
+		if cmd, ok := m.answer(msg.String()); ok { // a question is open: only its answer
+			return cmd
+		}
 		if m.editing {
 			return m.updateEdit(msg)
 		}
@@ -611,6 +646,9 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		return m.updateReport(msg)
 	}
 	key := msg.String()
+	if cmd, ok := m.answer(key); ok {
+		return cmd
+	}
 	if key != "q" {
 		m.quitArm = false
 	}
@@ -658,17 +696,16 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		m.lowOff += 5
 		return nil
 	case "esc":
-		m.back()
-		return nil
+		return m.escape()
 	case "enter":
-		v := m.view
-		cmd := m.activate()
-		// what you searched for is opened in place: on to the list (a picker
-		// keeps typing: you often choose several)
-		if m.view == v && m.searching() && v != vPick {
+		// in a filter (software, search) enter keeps what you typed and goes
+		// to the results; in a chooser (a value, the actions menu) it chooses
+		if m.typing() && (m.view == vPkgs || m.view == vSearch) {
 			m.focusList()
+			m.cursor = m.firstRow()
+			return nil
 		}
-		return cmd
+		return m.activate()
 	case "ctrl+s", "ctrl+r", "ctrl+t":
 		cmd, _ := m.runAction(key)
 		return cmd
@@ -689,6 +726,7 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 		m.search, cmd = m.search.Update(msg)
 		if m.search.Value() != before {
 			m.query = m.search.Value()
+			m.showAll = ""
 			m.cursor, m.offset = 0, 0
 			m.rebuild()
 		}
@@ -720,6 +758,9 @@ func (m *Model) updateKeys(msg tea.KeyMsg) tea.Cmd {
 	case "G", "end":
 		m.cursor = max(0, len(m.entries)-1)
 		return nil
+	}
+	if m.view == vActions && key != "/" && key != "?" {
+		return nil // a menu: only moving, choosing and going back
 	}
 	cmd, _ := m.runAction(key)
 	return cmd
@@ -765,7 +806,7 @@ func (m *Model) activate() tea.Cmd {
 		m.wins = nil
 		return m.probeGroup()
 	case ePkg:
-		if _, ok := m.appOf(e.pkg.Attr); ok && m.view == vPkgs && !e.nested {
+		if _, ok := m.appOf(e.pkg.Attr); ok && m.pkgList() && !e.nested {
 			// open (or close) its settings right under it
 			if m.expanded == e.pkg.Attr {
 				m.expanded = ""
@@ -809,6 +850,14 @@ func (m *Model) activate() tea.Cmd {
 		m.startRegionPick(e.short)
 	case eAction:
 		return m.runPalette(e.act)
+	case eHist:
+		return m.activateHist(e.act)
+	case eSearchMore:
+		m.showAll = e.short
+		cur := m.cursor
+		m.rebuild()
+		m.cursor = cur
+		return nil
 	case eSetting:
 		m.activateSetting(e.short)
 		return m.ensureWave()
@@ -889,7 +938,7 @@ func (m *Model) togglePkg() {
 	// list: removing it means turning the module off, and back
 	if by := m.installedBy(n); by != "" && !slices.Contains(m.installed, n) && !slices.Contains(m.addPkgs, n) {
 		m.setPending(by, &app.Change{Option: by, Value: false})
-		m.setStatus(stWarn, n+" was installed by "+by+": that is turned off now (pending; "+m.cmdKey("s")+" applies, space again undoes it)")
+		m.setStatus(stWarn, n+" was installed by "+by+": that is turned off now (waiting; "+m.cmdKey("s")+" saves, space again undoes it)")
 		return
 	}
 	if en := m.programEnable(n); en != "" {
@@ -977,7 +1026,6 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 	case "esc":
 		m.promptKind = ""
 		m.editing, m.newFrom = false, ""
-		m.readableAsked = ""
 		m.input.Blur()
 		return nil
 	case "enter":
@@ -1036,25 +1084,25 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 			m.setStatus(stErr, err.Error())
 			return nil
 		}
-		// typed text is readable by everyone: the second enter confirms it
 		confirm := m.a.ConfirmReadable && m.a.ReadableText(context.Background(), o, v)
-		if confirm && m.readableAsked != raw {
-			m.readableAsked = raw
-			m.setStatus(stWarn, "Readable by every user on this machine. Press enter again to confirm, esc to cancel.")
+		commit := func(m *Model) tea.Cmd {
+			m.editing = false
+			m.input.Blur()
+			if b, ok := m.cur[o.Name]; ok && strings.TrimSpace(b.Value) == nixexpr.Value(v) {
+				m.setPending(o.Name, nil)
+			} else {
+				m.setPending(o.Name, &app.Change{Option: o.Name, Value: v, Confirmed: confirm})
+				if o.HoldsSecret() {
+					m.setStatus(stWarn, "Plain-text secret: readable by every user on this machine. See the details on the right for the safer way.")
+				}
+			}
+			return m.schedulePreview()
+		}
+		if confirm { // typed text is readable by everyone: asked in the popup; No goes back to typing
+			m.ask("Write this text into "+o.Name+"? "+app.ReadableNote, nil, commit)
 			return nil
 		}
-		m.readableAsked = ""
-		m.editing = false
-		m.input.Blur()
-		if b, ok := m.cur[o.Name]; ok && strings.TrimSpace(b.Value) == nixexpr.Value(v) {
-			m.setPending(o.Name, nil)
-		} else {
-			m.setPending(o.Name, &app.Change{Option: o.Name, Value: v, Confirmed: confirm})
-			if o.HoldsSecret() {
-				m.setStatus(stWarn, "Plain-text secret: readable by every user on this machine. See the details on the right for the safer way.")
-			}
-		}
-		return m.schedulePreview()
+		return commit(m)
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
@@ -1098,7 +1146,7 @@ func (m *Model) schedulePreview() tea.Cmd {
 
 func (m *Model) applyPending() tea.Cmd {
 	if m.pendingCount() == 0 {
-		m.setStatus(stDim, "Nothing to apply")
+		m.setStatus(stDim, "Nothing to save")
 		return nil
 	}
 	if m.previewErr != "" {
@@ -1106,7 +1154,7 @@ func (m *Model) applyPending() tea.Cmd {
 		return nil
 	}
 	changes := m.changes()
-	return m.run(fmt.Sprintf("Applying %d change(s) and verifying the whole system…", len(changes)), true, true,
+	return m.run(fmt.Sprintf("Saving %d change(s) and checking the whole system…", len(changes)), true, true,
 		func(ctx context.Context) (string, error) { return m.a.Apply(ctx, changes) })
 }
 

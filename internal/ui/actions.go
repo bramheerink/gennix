@@ -2,13 +2,16 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Every command of the TUI is an action: one list says its key, what it
@@ -24,11 +27,17 @@ import (
 type action struct {
 	key       string   // the key shown (also what the menu lists)
 	alt       []string // other keys that do the same
-	label     string   // what it does, for the menu: "Apply the pending changes"
-	short     string   // the word in the footer: "apply"
+	label     string   // what it does, for the menu: "Save the waiting changes"
+	short     string   // the word in the footer: "save"
 	essential bool     // shown in the footer when it can be used
-	when      func(m *Model) bool
-	run       func(m *Model) tea.Cmd
+	// confirm: for an action with consequences, the question that is asked
+	// first (the same key again or enter confirms; any other key cancels)
+	confirm func(m *Model) string
+	// explain: what happens, in the details of the actions menu (for the choices
+	// of one row, which have no key of their own)
+	explain string
+	when    func(m *Model) bool
+	run     func(m *Model) tea.Cmd
 }
 
 func (a action) has(key string) bool {
@@ -86,11 +95,12 @@ func (m *Model) actions() []action {
 		{key: "D", label: "Remove the whole group the selected setting belongs to", short: "remove group",
 			when: func(m *Model) bool { e, ok := m.selected(); return m.view == vMine && ok && e.kind == eMine },
 			run:  func(m *Model) tea.Cmd { cmd, _ := m.mineKey("D"); return cmd }},
-		{key: "s", alt: []string{"ctrl+s"}, label: "Apply the pending changes: write them, check the whole system and save a version", short: "apply", essential: true, when: hasPending,
+		{key: "s", alt: []string{"ctrl+s"}, label: "Save the waiting changes: write them into your configuration, check the whole system and keep them as a version (the machine does not change yet)", short: "save", essential: true, when: hasPending,
 			run: func(m *Model) tea.Cmd { return m.applyPending() }},
 		{key: "r", alt: []string{"ctrl+r"}, label: "Discard the pending changes", short: "discard", essential: true, when: hasPending,
-			run: func(m *Model) tea.Cmd { m.discardPending(); return nil }},
-		{key: "/", label: "Search: all NixOS settings, or the list on this screen", short: "search", essential: true, when: func(m *Model) bool { return m.ox != nil },
+			confirm: func(m *Model) string { return fmt.Sprintf("Discard all %d pending changes?", m.pendingCount()) },
+			run:     func(m *Model) tea.Cmd { m.discardPending(); return nil }},
+		{key: "/", label: "Search software and settings", short: "search", essential: true, when: func(m *Model) bool { return m.ox != nil },
 			run: func(m *Model) tea.Cmd {
 				if m.searching() {
 					m.focusSearch()
@@ -101,15 +111,12 @@ func (m *Model) actions() []action {
 			}},
 		{key: "p", label: "Software: find, install and set up programs", short: "software", essential: true, when: func(m *Model) bool { return m.view != vPkgs },
 			run: func(m *Model) tea.Cmd { m.open(vPkgs, nil, nil); return nil }},
-		{key: "u", label: "Undo: go back to the version before the latest one", short: "undo", when: func(m *Model) bool { return hasConfig(m) && !hasPending(m) },
-			run: func(m *Model) tea.Cmd {
-				return m.run("Undoing the last version and verifying…", true, false, func(ctx context.Context) (string, error) {
-					return m.a.Undo(ctx)
-				})
-			}},
+		{key: "u", label: "History: the versions of your configuration and the NixOS generations of this machine; go back from there", short: "history", essential: true,
+			when: func(m *Model) bool { return hasConfig(m) && m.view != vHistory },
+			run:  func(m *Model) tea.Cmd { m.openHistory(); return nil }},
 		{key: "V", label: "Try this configuration in a virtual machine (nothing on this machine changes)", short: "try in VM", essential: true, when: func(m *Model) bool { return hasConfig(m) && !hasPending(m) },
 			run: func(m *Model) tea.Cmd { return m.runOutside("vm") }},
-		{key: "A", label: "Deploy: build this configuration and run it on this machine, with a way back", short: "deploy", essential: true, when: func(m *Model) bool { return hasConfig(m) && !hasPending(m) },
+		{key: "A", label: "Apply to this machine (deploy): build your saved configuration and run it, with a trial and a way back", short: "apply to machine", essential: true, when: func(m *Model) bool { return hasConfig(m) && !hasPending(m) },
 			run: func(m *Model) tea.Cmd { return m.runOutside("apply") }},
 		{key: "a", label: "Show or hide Advanced settings (boot, users, security)", short: "advanced", when: func(m *Model) bool { return m.ox != nil },
 			run: func(m *Model) tea.Cmd { m.toggleAdvanced(); return nil }},
@@ -131,7 +138,7 @@ func (m *Model) actions() []action {
 		{key: "C", label: "Configurations: choose, create or look at one", short: "configs", when: func(m *Model) bool { return m.view != vStart },
 			run: func(m *Model) tea.Cmd {
 				if hasPending(m) {
-					m.setStatus(stWarn, "Apply ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your pending changes before switching configurations")
+					m.setStatus(stWarn, "Save ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your waiting changes before switching configurations")
 					return nil
 				}
 				m.open(vStart, nil, nil)
@@ -167,7 +174,7 @@ func (m *Model) keyFor(a action) string {
 func (m *Model) runAction(key string) (tea.Cmd, bool) {
 	for _, a := range m.actions() {
 		if a.has(key) && a.when(m) {
-			return a.run(m), true
+			return m.try(a), true
 		}
 	}
 	return nil, false
@@ -188,9 +195,9 @@ func (m *Model) focusSearch() {
 
 // runOutside runs a gennix command that needs the terminal (sudo, questions):
 // the TUI steps aside and comes back afterwards.
-func (m *Model) runOutside(sub string) tea.Cmd {
+func (m *Model) runOutside(sub string, args ...string) tea.Cmd {
 	if hasPending(m) {
-		m.setStatus(stWarn, "Apply ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your pending changes first")
+		m.setStatus(stWarn, "Save ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your waiting changes first")
 		return nil
 	}
 	if m.a.SystemConfig == "" {
@@ -202,15 +209,15 @@ func (m *Model) runOutside(sub string) tea.Cmd {
 		m.setStatus(stErr, err.Error())
 		return nil
 	}
-	c := exec.Command(self, "-c", m.a.ConfigName, sub)
+	c := exec.Command(self, append([]string{"-c", m.a.ConfigName, sub}, args...)...)
 	c.Env = append(os.Environ(), "GENNIX_FROM_TUI=1")
 	return tea.ExecProcess(c, func(err error) tea.Msg { return execMsg{err} })
 }
 
 func (m *Model) quit() tea.Cmd {
-	if hasPending(m) && !m.quitArm {
-		m.quitArm = true
-		m.setStatus(stWarn, "You have changes that are not applied. Press q again to quit anyway, s to apply them.")
+	if hasPending(m) {
+		m.ask(fmt.Sprintf("Quit gennix? Your %d waiting changes are not saved and will be lost. (No: stay; then s saves them.)", m.pendingCount()),
+			[]string{"q"}, func(*Model) tea.Cmd { return tea.Quit })
 		return nil
 	}
 	return tea.Quit
@@ -228,16 +235,15 @@ func (m *Model) toggleAdvanced() {
 }
 
 func (m *Model) startTrust() {
-	m.promptKind = "trust"
-	m.editing = true
-	m.input.Placeholder = "yes"
-	m.input.SetValue("")
-	m.input.Focus()
+	m.ask("Allow checking "+m.a.ConfigName+"? It was adopted from "+m.a.Untrusted+". Checking runs its Nix code with your permissions, so read it first (No, then I explains it).",
+		nil, func(m *Model) tea.Cmd {
+			return m.run("Allowed; checking it on this machine…", true, false, func(ctx context.Context) (string, error) { return m.a.Trust(ctx, m.store) })
+		})
 }
 
 func (m *Model) switchHome() tea.Cmd {
 	if hasPending(m) {
-		m.setStatus(stWarn, "Apply ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your pending changes before switching between System and Home")
+		m.setStatus(stWarn, "Save ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your waiting changes before switching between System and Home")
 		return nil
 	}
 	m.a.SetHome(!m.a.Home)
@@ -287,7 +293,13 @@ func (m *Model) openActions() {
 			acts = append(acts, a)
 		}
 	}
-	m.palette = acts
+	m.openChoices("Actions · what you can do here", acts)
+}
+
+// openChoices opens the actions menu with the given choices (all of the screen,
+// or the few for one row, such as a version in the history).
+func (m *Model) openChoices(title string, acts []action) {
+	m.palette, m.paletteTitle = acts, title
 	m.open(vActions, nil, nil)
 	m.search.Placeholder = "what do you want to do?"
 	m.rebuild()
@@ -313,18 +325,24 @@ func (m *Model) runPalette(i int) tea.Cmd {
 	if !a.when(m) {
 		return nil
 	}
-	return a.run(m)
+	return m.try(a)
 }
 
 // footerHints: the keys that work here, now (from the action list).
 func (m *Model) footerHints() []string {
+	if m.confirmFn != nil { // a question is open: only its answer
+		return []string{keyHint("←→", "choose"), keyHint("enter", "take it"), keyHint("y", "yes"), keyHint("n · esc", "no")}
+	}
+	if m.view == vActions && !m.typing() { // a menu: choose or go back, nothing else
+		return []string{keyHint("↑↓", "move"), keyHint("enter", "choose"), keyHint("/", "filter"), keyHint("esc", "back")}
+	}
 	if m.panelFocus == 1 {
 		return []string{keyHint("←→", "choose"), keyHint("enter", "run it"), keyHint("tab", "next panel"), keyHint("esc", "back to the list"), keyHint("?", "all actions")}
 	}
 	if m.typing() {
 		hints := []string{keyHint("type", "search"), keyHint("↓", "to the list"), keyHint("enter", "open"), keyHint("esc", "back")}
 		if hasPending(m) {
-			hints = append(hints, keyHint("ctrl+s", "apply"))
+			hints = append(hints, keyHint("ctrl+s", "save"))
 		}
 		return append(hints, keyHint("ctrl+p", "all actions"))
 	}
@@ -392,7 +410,7 @@ func (m *Model) updatePanel(key string) (tea.Cmd, bool) {
 		m.btn = min(max(0, len(bs)-1), m.btn+1)
 	case "enter", " ":
 		if m.btn < len(bs) {
-			return bs[m.btn].run(m), true
+			return m.try(bs[m.btn]), true
 		}
 	case "tab", "esc":
 		m.panelFocus = 0
@@ -403,4 +421,171 @@ func (m *Model) updatePanel(key string) (tea.Cmd, bool) {
 		return nil, false
 	}
 	return nil, true
+}
+
+// try runs an action, but first asks about one with consequences.
+func (m *Model) try(a action) tea.Cmd {
+	if a.confirm != nil {
+		m.ask(a.confirm(m), append([]string{a.key}, a.alt...), a.run)
+		return nil
+	}
+	return a.run(m)
+}
+
+// ask puts a question about something with consequences: the key again
+// (any of keys) or enter runs it; any other key cancels.
+func (m *Model) ask(question string, keys []string, run func(*Model) tea.Cmd) {
+	m.confirmKeys, m.confirmFn, m.confirmQ = keys, run, question
+	k := "enter"
+	for _, c := range keys {
+		if strings.TrimSpace(c) != "" && c != "enter" && (!m.typing() || strings.HasPrefix(c, "ctrl+")) {
+			k = c + " or enter"
+			break
+		}
+	}
+	m.confirmYes, m.confirmNo = k, false
+}
+
+// popup draws the open question as a box in the middle of the screen, over
+// what is there, with a Yes and a No button.
+type popupGeom struct {
+	x, y, w int
+	body    []string
+	btnY    int    // the screen line of the buttons
+	yes, no [2]int // their columns: from, to (exclusive)
+}
+
+// geom lays the popup out, for drawing it and for mouse clicks.
+func (m Model) geom() popupGeom {
+	w := min(64, m.width-8)
+	var body []string
+	for _, l := range wrap(m.confirmQ, w-4) {
+		body = append(body, sText.Bold(true).Render(l))
+	}
+	btnLine := len(body) + 1
+	btn := func(text string, on bool) string {
+		if on {
+			return lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(cNixDeep).Bold(true).Render("  " + text + "  ")
+		}
+		return lipgloss.NewStyle().Foreground(cText).Background(cSelBg).Render("  " + text + "  ")
+	}
+	yes, no := btn("Yes", !m.confirmNo), btn("No", m.confirmNo)
+	buttons := yes + "     " + no
+	body = append(body, "", lipgloss.PlaceHorizontal(w-4, lipgloss.Center, buttons), "",
+		lipgloss.PlaceHorizontal(w-4, lipgloss.Center, sSubtle.Render("click, or ←→ and enter · y yes · n or esc no")))
+	g := popupGeom{x: (m.width - w) / 2, w: w, body: body}
+	g.y = max(1, (m.height-len(body)-2)/2)
+	g.btnY = g.y + 1 + btnLine
+	left := g.x + 2 + (w-4-lipgloss.Width(buttons))/2 // border, space, centering
+	g.yes = [2]int{left, left + lipgloss.Width(yes)}
+	g.no = [2]int{g.yes[1] + 5, g.yes[1] + 5 + lipgloss.Width(no)}
+	return g
+}
+
+func (m Model) popup(screen string) string {
+	g := m.geom()
+	return overlay(screen, panel("Are you sure?", g.body, g.w, len(g.body)+2, true), g.x, g.y)
+}
+
+// clickPopup answers the question when Yes or No is clicked.
+func (m *Model) clickPopup(msg tea.MouseMsg) tea.Cmd {
+	if m.confirmFn == nil || msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
+		return nil
+	}
+	g := m.geom()
+	if msg.Y != g.btnY {
+		return nil
+	}
+	switch {
+	case msg.X >= g.yes[0] && msg.X < g.yes[1]:
+		cmd, _ := m.answer("y")
+		return cmd
+	case msg.X >= g.no[0] && msg.X < g.no[1]:
+		cmd, _ := m.answer("n")
+		return cmd
+	}
+	return nil
+}
+
+// overlay puts box over screen with its top left corner at column x, line y.
+func overlay(screen, box string, x, y int) string {
+	lines := strings.Split(screen, "\n")
+	for i, b := range strings.Split(box, "\n") {
+		if y+i >= len(lines) {
+			break
+		}
+		bg := lines[y+i]
+		left := ansi.Truncate(bg, x, "")
+		if w := ansi.StringWidth(left); w < x {
+			left += strings.Repeat(" ", x-w)
+		}
+		lines[y+i] = left + b + ansi.TruncateLeft(bg, x+ansi.StringWidth(b), "")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// answer handles the keys while the question popup is open: ←→ or tab
+// choose Yes or No, enter takes the chosen one, y (or the action's key
+// again) is yes, n or esc is no. Other keys do nothing: a stray key never
+// answers. It reports whether the popup took the key.
+func (m *Model) answer(key string) (tea.Cmd, bool) {
+	if m.confirmFn == nil {
+		return nil, false
+	}
+	yes := false
+	switch {
+	case key == "left" || key == "right" || key == "tab" || key == "shift+tab" || key == "h" || key == "l":
+		m.confirmNo = !m.confirmNo
+		return nil, true
+	case key == "enter":
+		yes = !m.confirmNo
+	case key == "y" || slices.Contains(m.confirmKeys, key) && key != "esc":
+		yes = true
+	case key == "n" || key == "esc":
+	default:
+		return nil, true
+	}
+	run := m.confirmFn
+	m.confirmFn, m.confirmKeys, m.confirmNo = nil, nil, false
+	if yes {
+		m.status = ""
+		return run(m), true
+	}
+	m.setStatus(stDim, "Cancelled: nothing changed")
+	return nil, true
+}
+
+// startsTyping: screens that are there to type in start in the field.
+func startsTyping(v view) bool { return v == vSearch || v == vPick || v == vActions }
+
+// escape is one step back, always the same: a field with text is cleared;
+// an empty field gives the focus to the list (or closes a chooser); the list
+// goes to the previous screen; the first screen closes gennix (asking first
+// when changes wait).
+func (m *Model) escape() tea.Cmd {
+	switch {
+	case m.typing() && m.search.Value() != "":
+		m.search.SetValue("")
+		m.query, m.showAll = "", ""
+		m.cursor, m.offset = 0, 0
+		m.rebuild()
+		return nil
+	case m.typing() && (m.view == vPkgs || m.view == vSearch) && len(m.entries) > 0:
+		m.focusList()
+		return nil
+	case len(m.stack) > 0:
+		m.back()
+		return nil
+	}
+	return m.quit()
+}
+
+// firstRow: the first row that can be chosen (not a heading).
+func (m *Model) firstRow() int {
+	for i, e := range m.entries {
+		if e.kind != eHead && e.kind != eHistNote {
+			return i
+		}
+	}
+	return 0
 }

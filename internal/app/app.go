@@ -1681,3 +1681,28 @@ func PlainSecretsNote(main, dir string) string {
 		"  option's File variant instead (pskFile, passwordFile, tokenFile, …). Then change the secret:\n"+
 		"  the old one stays in the history.\n", strings.Join(found, ", "))
 }
+
+// LastVersion describes the latest version of the configuration (what undo
+// would take back): "10 Dec 10:56 · 8 changes: …". Empty when unknown.
+func (a *App) LastVersion() string {
+	if a.SystemConfig == "" {
+		return ""
+	}
+	vs, err := workspace.History(a.Dir(), 1)
+	if err != nil || len(vs) == 0 {
+		return ""
+	}
+	msg := vs[0].Message
+	if r := []rune(msg); len(r) > 90 {
+		msg = string(r[:90]) + "…"
+	}
+	return vs[0].When.Format("2 Jan 15:04") + " · " + msg
+}
+
+// Versions are the most recent versions of the configuration, newest first.
+func (a *App) Versions(n int) ([]workspace.Version, error) {
+	if a.SystemConfig == "" {
+		return nil, errNoConfig
+	}
+	return workspace.History(a.Dir(), n)
+}

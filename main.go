@@ -424,7 +424,7 @@ func run(a *app.App, store *configs.Store, cfgErr error, args []string) error {
 		if err != nil {
 			return err
 		}
-		_, err = tea.NewProgram(m, tea.WithAltScreen()).Run()
+		_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 		return err
 	}
 	if cfgErr != nil {

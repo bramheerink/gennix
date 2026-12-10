@@ -471,13 +471,30 @@ Start it with `gennix` (or `gennix tui`). The terminal must be at least
 - **The lower pane** shows pending changes with a live diff, and afterwards
   the result or a plain-language error.
 
-**One rule for keys.** Where there is a search field (Software, search,
-choosing a value), the field has the focus at first: what you type goes
-into it, and the field is lit with a `typing` label. Press `↓`, `tab` or
-`enter` to go to the list; the field turns grey. In the list, letters are
-commands, and they are the same on every screen. `/` (or `↑` on the first
-row) goes back to the field. The footer only names keys that work where you
-are, right now.
+**One rule for keys** (the route of k9s and lazygit). The list has the
+focus, and letters are commands, the same on every screen. `/` puts you in
+the search field: what you type goes into it, and the field is lit with a
+`typing` label. `enter` keeps the search and goes to the results; `↓` and
+`tab` go to the list too. Screens that are there to type in (search, choosing
+a value, the actions menu) start in the field. The footer only names keys
+that work where you are, right now.
+
+**`esc` is always one step back:** a field with text is cleared; an empty
+field gives the list the focus (or closes a menu); the list goes to the
+previous screen; on the first screen `esc` (or `q`) closes gennix. When
+changes are still waiting, it asks first.
+
+**Three words.** A change you make *waits* (yellow, in the Changes panel).
+**Save** (`s`) writes the waiting changes into your configuration, checks
+the whole system and keeps them as a version; the machine does not change
+yet. **Apply to this machine** (`A`, like `gennix apply`) builds your saved
+configuration and runs it, with a trial and a way back. The header says
+where you are: `● 2 pending`, `saved, not on this machine yet`, or `system
+up to date`.
+
+**Questions.** Everything with consequences asks first in a popup in the
+middle of the screen: **Yes** or **No**, by clicking, `←` `→` and `enter`, or
+`y` and `n`/`esc`. Other keys do nothing while it is open.
 
 **Everything is also in a menu.** `?` (or `ctrl+p` while typing) opens the
 actions menu: every action you can use on this screen now, with its key.
@@ -485,8 +502,8 @@ Type to narrow it down and press `enter`: it runs on the screen you came
 from. So you never need to remember a key, and the menu teaches them.
 
 **Buttons.** `tab` from the list moves to the Changes panel at the bottom
-right. Its buttons are **apply** and **discard** when changes are pending,
-otherwise **undo**, **try in VM** and **deploy**. Choose with `←` `→`, run
+right. Its buttons are **save** and **discard** when changes are waiting,
+otherwise **history**, **try in VM** and **apply to machine**. Choose with `←` `→`, run
 with `enter`; `tab` or `esc` goes back. The panel with the focus has a
 colored border.
 
@@ -503,12 +520,12 @@ colored border.
 | `D` | in My machine: remove the whole group a setting belongs to |
 | `/` | search: the field on this screen, or all options |
 | `p` | software: search, install, remove |
-| `s` (`ctrl+s` anywhere) | apply all pending changes (verified, saved as one version) |
+| `s` (`ctrl+s` anywhere) | save the waiting changes (checked, kept as one version; the machine does not change yet) |
 | `r` (`ctrl+r` anywhere) | discard all pending changes |
-| `u` | undo the last version |
+| `u` | history: the versions of your configuration and the NixOS generations (the boot menu); go back to one from there, after a question |
 | `V` | try the configuration in a VM (`gennix vm`) |
-| `A` | deploy (`gennix apply`, in the terminal) |
-| `T` | allow checking an adopted configuration you reviewed |
+| `A` | apply to this machine (`gennix apply`): build and run it, with a trial and a way back |
+| `T` | allow checking an adopted configuration you reviewed (asks in a popup) |
 | `a` | show or hide Advanced settings |
 | `H` | switch between System and Home (after `gennix home init`) |
 | `I` | explain the configuration ("what does this do for me?") |
@@ -527,6 +544,35 @@ the option's type. Press `enter` to confirm and `esc` to cancel. An empty
 value means "back to the NixOS default". Write lists as JSON, for example
 `[22, 443]`.
 
+**History (`u`).** No key undoes anything by itself. `u` opens the history.
+At the top it says where you are, in two lines:
+
+```
+Your files:    a54350df  (10 Dec 10:56) · not deployed
+This machine:  e810b03a  (generation 13, 10 Dec 10:02)
+```
+
+Below that are the versions of your configuration, each marked with what it
+is: `your files` (where your files are now), `runs` (what this machine
+runs), `in boot menu · gen 12` (deployed earlier; it can still be started)
+or `never deployed`. The details on the right show what a version changed.
+Then NixOS's own list for this machine: the generations, which are the
+entries of the boot menu, each with the version it came from.
+
+`enter` on a version or a generation shows only what makes sense for it,
+each choice saying what happens:
+
+- **Undo it** (your latest version): your files become like the version
+  before it; it stays in the history as undone.
+- **Deploy it** (your latest version, when it does not run): like `A`.
+- **Make my files like this version** (any other version, earlier or later):
+  saved as a new version, so that can be undone too.
+- **Run generation N on this machine**: `gennix rollback`, with sudo, a
+  trial and the automatic way back. Your files do not change.
+
+Nothing on the machine changes until you deploy or run a generation, and
+every choice asks once more; any other key than `enter` cancels.
+
 **The Configurations screen** (`C`) lists your configurations. It also
 offers *Look at a configuration — yours or someone else's* **(new)**, *New
 from the current system*, *New clean configuration* and *New copy of …*.
@@ -539,7 +585,7 @@ flake with several machines, pick the machine first. After adopting, press
 `enter` to start working on the new configuration.
 
 You can't switch configurations, switch between System and Home, or start a
-VM or deploy while changes are pending. gennix asks you to apply (`s`) or
+VM or apply to the machine while changes are waiting. gennix asks you to save (`s`) or
 discard (`r`) them first, or use the buttons (`tab`).
 
 **Help texts and links (new).** The explanations in the Details panel are
@@ -603,7 +649,7 @@ that for you (as a pending change).
 
 **Is my system up to date?** The top bar says whether the running system is
 what your configuration builds: "system up to date", "new kernel at the next restart",
-"rebuild needed · A deploys", … gennix works it out in the background without
+"saved, not on this machine yet · A applies it", … gennix works it out in the background without
 building anything. On the command line: `gennix status`.
 
 **In your shell prompt.** `nix/nixos-uptodate.nix` (a NixOS module) shows

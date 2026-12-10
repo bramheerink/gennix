@@ -54,11 +54,7 @@ func (m Model) editPanel(w int) (string, []string) {
 			out = append(out, sYellow.Render(l))
 		}
 	}
-	if m.readableAsked != "" && m.readableAsked == strings.TrimSpace(m.input.Value()) {
-		out = append(out, "", keyHint("enter", "yes, readable by everyone")+"  "+keyHint("esc", "cancel"))
-	} else {
-		out = append(out, "", keyHint("enter", "confirm")+"  "+keyHint("esc", "cancel"))
-	}
+	out = append(out, "", keyHint("enter", "confirm")+"  "+keyHint("esc", "cancel"))
 	return "Change", out
 }
 

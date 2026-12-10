@@ -267,9 +267,69 @@ func (m *Model) installedCount() int {
 // appFor: the program an entry belongs to, with its name: the open program
 // screen, or for a row opened under it in the software list, that program.
 func (m *Model) appFor(e entry) (*apps.App, string) {
-	if e.nested || m.view == vPkgs {
+	if e.nested || m.pkgList() {
 		a, _ := m.appOf(e.pkg.Attr)
 		return a, e.pkg.Attr
 	}
 	return m.app, m.appTitle()
+}
+
+// pkgList: a screen whose programs open their settings in place.
+func (m *Model) pkgList() bool { return m.view == vPkgs || m.view == vSearch }
+
+// One search for software and settings: what you look for ("firewall",
+// "icecast", "wifi") can be a program, a setting, or both. The group that
+// fits the screen comes first (software in Software, settings elsewhere);
+// the other shows its first few, with a row for the rest.
+
+const searchPeek = 6
+
+func (m *Model) buildMixed(softwareFirst bool, opts []optindex.Option) {
+	q := m.search.Value()
+	var pkgs []pkgindex.Pkg
+	if m.ix != nil && q != "" {
+		pkgs = m.ix.Search(q, 300)
+	}
+	sw := func(limit int) {
+		for i, p := range pkgs {
+			if limit > 0 && i == limit {
+				break
+			}
+			m.entries = append(m.entries, entry{kind: ePkg, pkg: p})
+		}
+	}
+	st := func(limit int) {
+		for i, o := range opts {
+			if limit > 0 && i == limit {
+				break
+			}
+			m.entries = append(m.entries, entry{kind: eOpt, opt: o})
+		}
+	}
+	type group struct {
+		name string
+		n    int
+		add  func(int)
+	}
+	groups := []group{{"software", len(pkgs), sw}, {"settings", len(opts), st}}
+	if !softwareFirst {
+		groups[0], groups[1] = groups[1], groups[0]
+	}
+	both := groups[0].n > 0 && groups[1].n > 0
+	for i, g := range groups {
+		if g.n == 0 {
+			continue
+		}
+		if both {
+			m.entries = append(m.entries, entry{kind: eHead, chap: fmt.Sprintf("%s · %d", strings.ToUpper(g.name[:1])+g.name[1:], g.n)})
+		}
+		limit := 0
+		if i == 1 && both && m.showAll != g.name {
+			limit = searchPeek
+		}
+		g.add(limit)
+		if limit > 0 && g.n > limit {
+			m.entries = append(m.entries, entry{kind: eSearchMore, short: g.name, act: g.n - limit})
+		}
+	}
 }

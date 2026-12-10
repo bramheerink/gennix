@@ -51,7 +51,11 @@ func (m Model) View() string {
 	right := lipgloss.JoinVertical(lipgloss.Left,
 		panel(detailTitle, detail, rw, topH, m.editing),
 		panel(lowTitle, m.lowerLines(rw-3, lowH-2), rw, lowH, m.panelFocus == 1))
-	return lipgloss.JoinVertical(lipgloss.Left, m.header(), lipgloss.JoinHorizontal(lipgloss.Top, left, right), m.footer())
+	screen := lipgloss.JoinVertical(lipgloss.Left, m.header(), lipgloss.JoinHorizontal(lipgloss.Top, left, right), m.footer())
+	if m.confirmFn != nil {
+		return m.popup(screen) // a question: a box in the middle, over everything
+	}
+	return screen
 }
 
 func (m Model) header() string {
@@ -74,7 +78,7 @@ func (m Model) header() string {
 	}
 	state := sSubtle.Render("✓ nothing pending")
 	if n := m.pendingCount(); n > 0 {
-		state = pill(fmt.Sprintf("● %d pending", n), cYellow) + sSubtle.Render("  "+m.cmdKey("s")+" to apply")
+		state = pill(fmt.Sprintf("● %d pending", n), cYellow) + sSubtle.Render("  "+m.cmdKey("s")+" to save")
 	}
 	if m.busy != "" {
 		state = pill(spinFrame[m.spin%len(spinFrame)]+" working", cMauve)
@@ -100,9 +104,11 @@ func (m Model) header() string {
 func (m Model) breadcrumb() string {
 	switch m.view {
 	case vActions:
-		return "Actions · what you can do here"
+		return m.paletteTitle
 	case vSettings:
 		return "Settings"
+	case vHistory:
+		return "History · versions and generations"
 	case vStart:
 		return "Configurations"
 	case vGroups:
@@ -131,7 +137,7 @@ func (m Model) breadcrumb() string {
 		if m.cat != nil {
 			return "Add to " + m.cat.Name
 		}
-		return "Search options"
+		return "Search"
 	case vPkgs:
 		return fmt.Sprintf("Software · %d installed", m.installedCount())
 	case vApp:
@@ -290,12 +296,25 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 	case eSetting:
 		icon, label, detail = m.settingRow(e.short)
 		iconSt = sAccent
+	case eHistNote:
+		label, labelSt = e.chap, sYellow.Bold(true)
+	case eHist:
+		if e.act < len(m.hist) {
+			icon, label, detail, badge = m.histLine(m.hist[e.act])
+			iconSt = sGreen
+		}
+	case eSearchMore:
+		icon, iconSt, labelSt = "＋", sMauve, sMauve
+		label = fmt.Sprintf("  %d more %s…", e.act, e.short)
 	case eAction:
 		if e.act < len(m.palette) {
 			a := m.palette[e.act]
 			icon, iconSt = "›", sAccent
 			label = a.label
 			badge = keyHint(a.key, "")
+			if a.key == "enter" {
+				badge = "" // a choice for one row: no key of its own
+			}
 		}
 	case eAppAll:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
@@ -413,7 +432,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 			iconSt, labelSt = sYellow, sYellow
 		}
 		label = e.pkg.Attr
-		if _, ok := m.appOf(e.pkg.Attr); ok && m.view == vPkgs && e.short != "install" {
+		if _, ok := m.appOf(e.pkg.Attr); ok && m.pkgList() && e.short != "install" {
 			if m.expanded == e.pkg.Attr {
 				label = "▾ " + label
 			} else {
@@ -633,7 +652,7 @@ func (m Model) detailLines(w int) []string {
 		gap()
 		row("yours", fmt.Sprintf("%d settings in your configuration", set[e.chap]), sGreen)
 		if pend[e.chap] > 0 {
-			row("pending", fmt.Sprintf("%d changes not applied yet", pend[e.chap]), sYellow)
+			row("pending", fmt.Sprintf("%d changes not saved yet", pend[e.chap]), sYellow)
 		}
 		if e.cat != nil {
 			row("all", fmt.Sprintf("%d settings exist in this chapter", e.cat.Count), sSubtle)
@@ -662,9 +681,25 @@ func (m Model) detailLines(w int) []string {
 		}
 		row("NixOS", c.prefix+".<name>", sSubtle)
 		gap()
-		add(sSubtle, "Nothing changes on the machine until you apply ("+m.cmdKey("s")+") and deploy (A).")
+		add(sSubtle, "Nothing changes on the machine until you save ("+m.cmdKey("s")+") and apply it to the machine (A).")
 		gap()
 		out = append(out, keyHint("enter", "choose a name"))
+	case eHist:
+		if e.act < len(m.hist) {
+			title, ls := m.histDetail(m.hist[e.act], w)
+			add(sBold, title)
+			gap()
+			for _, l := range ls {
+				switch {
+				case strings.HasPrefix(l, "+") && !strings.HasPrefix(l, "+++"):
+					add(sGreen, l)
+				case strings.HasPrefix(l, "-") && !strings.HasPrefix(l, "---"):
+					add(sRed, l)
+				default:
+					add(sText, l)
+				}
+			}
+		}
 	case eSetting:
 		title, ls := m.settingHelp(e.short)
 		add(sBold, title)
@@ -678,6 +713,12 @@ func (m Model) detailLines(w int) []string {
 			a := m.palette[e.act]
 			add(sBold, a.label)
 			gap()
+			if a.explain != "" {
+				add(sText, a.explain)
+				gap()
+				add(sSubtle, "Enter: choose this. It asks once more before anything happens.")
+				break
+			}
 			keys := []string{a.key}
 			for _, k := range a.alt {
 				if strings.TrimSpace(k) != "" {
@@ -977,7 +1018,7 @@ func (m Model) lowerLines(w, h int) []string {
 	default:
 		add(sText, "Nothing pending.")
 		lines = append(lines, "")
-		add(sSubtle, "Changes you make are collected here with a live diff. Applying writes them into the configuration, verifies the whole system and saves one version.")
+		add(sSubtle, "Changes you make wait here, with what they change in your files. Save (s) keeps them as a checked version; apply to this machine (A) makes it run.")
 		if title, cmd := m.updateDue(); cmd != "" {
 			lines = append(lines, "")
 			add(sAccent, title)

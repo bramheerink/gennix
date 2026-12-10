@@ -176,6 +176,9 @@ type Version struct {
 	ID      string // short hash
 	When    time.Time
 	Message string
+	// Content identifies the files of the configuration at this version: two
+	// versions with the same Content have exactly the same files (a restore)
+	Content string
 	hash    plumbing.Hash
 }
 
@@ -204,7 +207,15 @@ func History(dir string, n int) ([]Version, error) {
 		}
 		msg := strings.TrimSpace(c.Message)
 		msg = strings.TrimPrefix(msg, "["+prefix+"] ")
-		out = append(out, Version{c.Hash.String()[:8], c.Author.When.Local(), msg, c.Hash})
+		content := ""
+		if t, err := c.Tree(); err == nil {
+			if prefix == "" {
+				content = t.Hash.String()
+			} else if st, err := t.Tree(prefix); err == nil {
+				content = st.Hash.String()
+			}
+		}
+		out = append(out, Version{ID: c.Hash.String()[:8], When: c.Author.When.Local(), Message: msg, Content: content, hash: c.Hash})
 		return nil
 	})
 	if err != nil && !errors.Is(err, errStop) {

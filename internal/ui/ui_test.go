@@ -16,11 +16,13 @@ import (
 
 	"gennix/internal/app"
 	"gennix/internal/configs"
+	"gennix/internal/deploy"
 	"gennix/internal/drift"
 	"gennix/internal/flow"
 	"gennix/internal/optindex"
 	"gennix/internal/pkgindex"
 	"gennix/internal/settings"
+	"gennix/internal/workspace"
 	"gennix/texts"
 	"gennix/themes"
 )
@@ -278,13 +280,11 @@ func TestUntrusted(t *testing.T) {
 		t.Fatalf("no NOT REVIEWED mark:\n%s", v)
 	}
 	m, _ = m.Update(key("T"))
-	if v := m.View(); !strings.Contains(v, "Type yes") || !strings.Contains(v, "github:someone/cfg") {
+	if v := m.View(); !strings.Contains(v, "Are you sure?") || !strings.Contains(v, "github:someone/cfg") {
 		t.Fatalf("T does not ask:\n%s", v)
 	}
 	m, _ = m.Update(key("n"))
-	m, _ = m.Update(key("o"))
-	m, _ = m.Update(key("enter"))
-	if v := m.View(); !strings.Contains(v, "Not allowed") || a.Untrusted == "" {
+	if v := m.View(); !strings.Contains(v, "Cancelled") || a.Untrusted == "" {
 		t.Fatalf("anything but yes must keep it unreviewed:\n%s", v)
 	}
 }
@@ -524,7 +524,7 @@ func TestStoreSpace(t *testing.T) {
 	var m tea.Model = m0
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 	m, _ = m.Update(loadedMsg{ox: ox, ix: ix})
-	for _, k := range []string{"p", "h", "t", "o", "p", " ", "v"} {
+	for _, k := range []string{"p", "/", "h", "t", "o", "p", " ", "v"} {
 		m, _ = m.Update(key(k))
 	}
 	mm := m.(Model)
@@ -742,7 +742,7 @@ func TestDriftPill(t *testing.T) {
 	}
 	for state, want := range map[string]string{
 		drift.Current: "system up to date", drift.Restart: "new kernel at the next restart", drift.Testing: "until restart",
-		drift.NextBoot: "next restart", drift.Behind: "rebuild needed", drift.Built: "rebuild needed", drift.Unknown: "unknown",
+		drift.NextBoot: "next restart", drift.Behind: "not on this machine yet", drift.Built: "not on this machine yet", drift.Unknown: "unknown",
 	} {
 		m.drift = &drift.Status{State: state}
 		if got := m.driftPill(); !strings.Contains(got, want) {
@@ -772,11 +772,14 @@ func TestAppView(t *testing.T) {
 	mm := m.(Model)
 	mm.open(vPkgs, nil, nil)
 	m = mm
+	m, _ = m.Update(key("/"))
 	for _, k := range "steam" {
 		m, _ = m.Update(key(string(k)))
 	}
+	m, _ = m.Update(key("enter")) // keep the search, on to the results
 	mm = m.(Model)
-	mm.cursor = 0
+	p := rowOf(mm, "steam")
+	mm.cursor = p
 	m = mm
 	m, _ = m.Update(key("enter"))
 	mm = m.(Model)
@@ -787,11 +790,17 @@ func TestAppView(t *testing.T) {
 	for _, e := range mm.entries {
 		kinds = append(kinds, fmt.Sprint(e.kind, ":", e.opt.Name, e.pkg.Attr))
 	}
-	if len(mm.entries) < 5 || mm.entries[0].kind != ePkg || mm.entries[1].short != "install" || mm.entries[2].kind != eHead || mm.entries[3].opt.Name != "programs.steam.enable" || mm.entries[len(mm.entries)-1].kind != eAppAll || !mm.entries[2].nested {
+	all := -1
+	for i, e := range mm.entries {
+		if e.kind == eAppAll && e.nested {
+			all = i
+		}
+	}
+	if len(mm.entries) < p+5 || mm.entries[p].kind != ePkg || mm.entries[p+1].short != "install" || mm.entries[p+2].kind != eHead || mm.entries[p+3].opt.Name != "programs.steam.enable" || all < 0 || !mm.entries[p+2].nested {
 		t.Fatalf("app view rows: %v", kinds)
 	}
 	// install the program from its own row
-	mm.cursor = 1
+	mm.cursor = p + 1
 	m = mm
 	m, _ = m.Update(key("enter"))
 	mm = m.(Model)
@@ -799,7 +808,7 @@ func TestAppView(t *testing.T) {
 		t.Fatalf("enter on the program row installs it: %v", mm.addPkgs)
 	}
 	// turn it on
-	mm.cursor = 3
+	mm.cursor = p + 3
 	m = mm
 	m, _ = m.Update(key("enter"))
 	mm = m.(Model)
@@ -807,7 +816,7 @@ func TestAppView(t *testing.T) {
 		t.Fatalf("enter must turn Steam on: %+v", mm.optCh)
 	}
 	// all its settings
-	mm.cursor = len(mm.entries) - 1
+	mm.cursor = all
 	m = mm
 	m, _ = m.Update(key("enter"))
 	mm = m.(Model)
@@ -1467,16 +1476,18 @@ func TestReadableConfirm(t *testing.T) {
 	if _, ok := m.(Model).optCh["services.foo.motd"]; ok || !m.(Model).editing {
 		t.Fatal("the first enter only asks")
 	}
-	if v := m.View(); !strings.Contains(v, "yes, readable by everyone") {
-		t.Fatalf("the second enter is offered as the confirmation:\n%s", v)
+	if v := m.View(); !strings.Contains(v, "Are you sure?") {
+		t.Fatalf("the question is a popup:\n%s", v)
 	}
-	m, _ = m.Update(key("esc"))
-	m = type_(m)
+	m, _ = m.Update(key("n"))
+	if _, ok := m.(Model).optCh["services.foo.motd"]; ok || !m.(Model).editing {
+		t.Fatal("no: back to typing, nothing written")
+	}
 	m, _ = m.Update(key("enter"))
-	m, _ = m.Update(key("enter"))
+	m, _ = m.Update(key("y"))
 	c, ok := m.(Model).optCh["services.foo.motd"]
 	if !ok || c.Value != "hi" || !c.Confirmed {
-		t.Fatalf("the second enter confirms: %+v", c)
+		t.Fatalf("yes writes it, confirmed: %+v", c)
 	}
 }
 
@@ -1496,10 +1507,16 @@ func TestExpandCollapse(t *testing.T) {
 	mm := m.(Model)
 	mm.open(vPkgs, nil, nil)
 	m = mm
+	m, _ = m.Update(key("/"))
 	for _, k := range "steam" {
 		m, _ = m.Update(key(string(k)))
 	}
+	m, _ = m.Update(key("enter")) // keep the search, on to the results
 	n := len(m.(Model).entries)
+	mm = m.(Model)
+	p := rowOf(mm, "steam")
+	mm.cursor = p
+	m = mm
 	m, _ = m.Update(key("enter"))
 	if len(m.(Model).entries) <= n {
 		t.Fatal("enter opens the settings")
@@ -1513,7 +1530,7 @@ func TestExpandCollapse(t *testing.T) {
 		}
 	}
 	mm = m.(Model)
-	mm.cursor = 0
+	mm.cursor = p
 	m = mm
 	m, _ = m.Update(key("enter"))
 	if len(m.(Model).entries) != n || !strings.Contains(m.View(), "▸ steam") {
@@ -1540,10 +1557,15 @@ func TestApplyKeyWhereYouType(t *testing.T) {
 	mm.open(vPkgs, nil, nil)
 	mm.addPkgs = []string{"mosh"}
 	mm.recount()
+	mm.focusSearch()
 	m = mm
 	v := m.View()
-	if !strings.Contains(v, "ctrl+s to apply") || strings.Contains(v, "  s to apply") {
+	if !strings.Contains(v, "ctrl+s to save") || strings.Contains(v, "  s to save") {
 		t.Errorf("the header must say ctrl+s where you type:\n%s", v)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	if len(m.(Model).addPkgs) != 1 || !strings.Contains(m.View(), "Discard all 1 pending changes?") {
+		t.Fatal("ctrl+r asks first")
 	}
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
 	if len(m.(Model).addPkgs) != 0 {
@@ -1572,6 +1594,7 @@ func TestOneKeyModel(t *testing.T) {
 	mm.recount()
 	m = mm
 	pending := func() int { return len(m.(Model).addPkgs) }
+	m, _ = m.Update(key("/")) // into the search field
 
 	// typing: r is a letter of the search
 	m, _ = m.Update(key("r"))
@@ -1580,12 +1603,28 @@ func TestOneKeyModel(t *testing.T) {
 	}
 	// to the list: now r discards
 	m, _ = m.Update(key("down"))
-	if mm := m.(Model); mm.typing() || strings.Contains(m.View(), "ctrl+s to apply") {
+	if mm := m.(Model); mm.typing() || strings.Contains(m.View(), "ctrl+s to save") {
 		t.Fatal("down moves to the list, and the hints say s there")
 	}
 	m, _ = m.Update(key("r"))
+	if pending() != 1 {
+		t.Fatal("r asks first")
+	}
+	if !strings.Contains(m.View(), "Are you sure?") {
+		t.Fatalf("the question is a popup:\n%s", m.View())
+	}
+	m, _ = m.Update(key("x"))
+	if pending() != 1 || m.(Model).confirmFn == nil {
+		t.Fatal("a stray key does nothing: the question stays")
+	}
+	m, _ = m.Update(key("n"))
+	if pending() != 1 || !strings.Contains(m.View(), "Cancelled") {
+		t.Fatal("n cancels")
+	}
+	m, _ = m.Update(key("r"))
+	m, _ = m.Update(key("enter"))
 	if pending() != 0 {
-		t.Fatal("in the list r discards")
+		t.Fatal("in the list r, then enter, discards")
 	}
 
 	// the actions menu runs what you choose, on the screen you came from
@@ -1601,6 +1640,7 @@ func TestOneKeyModel(t *testing.T) {
 		m, _ = m.Update(key(string(k)))
 	}
 	m, _ = m.Update(key("enter"))
+	m, _ = m.Update(key("enter")) // yes
 	if m.(Model).view != vPkgs || pending() != 0 {
 		t.Fatalf("choosing discard runs it back in the software list: view %v, %d pending", m.(Model).view, pending())
 	}
@@ -1617,6 +1657,7 @@ func TestOneKeyModel(t *testing.T) {
 	}
 	m, _ = m.Update(key("right"))
 	m, _ = m.Update(key("enter"))
+	m, _ = m.Update(key("enter")) // yes
 	if pending() != 0 {
 		t.Fatal("enter on the discard button discards")
 	}
@@ -1679,5 +1720,171 @@ func TestSettingsScreen(t *testing.T) {
 	pick("confirm-readable")
 	if m.(Model).a.ConfirmReadable || settings.Load().ConfirmReadable {
 		t.Fatal("the safety question can be turned off here too")
+	}
+}
+
+// rowOf: the row of a program in a list (not one opened under another).
+func rowOf(m Model, attr string) int {
+	for i, e := range m.entries {
+		if e.kind == ePkg && e.pkg.Attr == attr && !e.nested {
+			return i
+		}
+	}
+	return -1
+}
+
+// TestHistory: u opens the history instead of undoing anything; going back
+// to a version or a generation is a question first, and any other key
+// cancels it (u once undid a version at a single key press).
+func TestHistory(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: {\n}\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: optindex.FromOptions("test", nil), ix: pkgindex.FromPkgs("test", nil)})
+	m, cmd := m.Update(key("u"))
+	if cmd != nil || m.(Model).busy != "" || m.(Model).view != vHistory {
+		t.Fatalf("u opens the history and runs nothing: view %v", m.(Model).view)
+	}
+	// two versions and a generation, as the screen shows them
+	mm := m.(Model)
+	now := time.Now()
+	mm.hist = []histRow{
+		{ver: workspace.Version{ID: "bbbbbbbb", When: now, Message: "LC_TIME → nl_NL"}, first: true},
+		{ver: workspace.Version{ID: "aaaaaaaa", When: now.Add(-time.Hour), Message: "installed: mosh"}},
+		{gen: true, g: deploy.Generation{Number: 7, When: now, NixOS: "26.11", Kernel: "7.3.8"}},
+	}
+	mm.entries = []entry{{kind: eHist, act: 0}, {kind: eHist, act: 1}, {kind: eHist, act: 2}}
+	m = mm
+	hist := m.(Model).hist
+	at := func(i int) {
+		t.Helper()
+		mm := m.(Model)
+		mm.hist = hist
+		mm.entries = []entry{{kind: eHist, act: 0}, {kind: eHist, act: 1}, {kind: eHist, act: 2}}
+		mm.cursor = i
+		m = mm
+		m, _ = m.Update(key("enter"))
+	}
+	choice := func(label, question string) {
+		t.Helper()
+		mm := m.(Model)
+		if mm.view != vActions {
+			t.Fatalf("enter shows the choices, view %v", mm.view)
+		}
+		for i, e := range mm.entries {
+			if e.kind == eAction && strings.HasPrefix(mm.palette[e.act].label, label) {
+				mm.cursor = i
+				m = mm
+				var cmd tea.Cmd
+				m, cmd = m.Update(key("enter"))
+				if cmd != nil || m.(Model).confirmFn == nil || !strings.Contains(m.View(), question) {
+					t.Fatalf("%s must ask %q first:\n%s", label, question, m.View())
+				}
+				m, cmd = m.Update(key("esc"))
+				if cmd != nil || m.(Model).confirmFn != nil || !strings.Contains(m.View(), "Cancelled") {
+					t.Fatal("another key cancels")
+				}
+				return
+			}
+		}
+		t.Fatalf("no choice %q:\n%s", label, m.View())
+	}
+	// the latest version (not running): deploy it or undo it
+	at(0)
+	if v := m.View(); !strings.Contains(v, "Apply it to this machine") || !strings.Contains(v, "Undo it") {
+		t.Fatalf("the latest version offers deploy and undo:\n%s", v)
+	}
+	choice("Undo it", "Undo version bbbbbbbb? Your files become like aaaaaaaa")
+	// any older version: make the files like it
+	at(1)
+	choice("Make my files like this version", "Make your files like version aaaaaaaa?")
+	// a generation: run it
+	at(2)
+	choice("Run generation 7", "Run generation 7 on this machine?")
+}
+
+// TestPopupClick: the question's Yes and No can be clicked; ←→ and enter
+// choose too.
+func TestPopupClick(t *testing.T) {
+	m0, _ := New(&app.App{}, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	ran := 0
+	mm := m.(Model)
+	mm.ask("Do it?", nil, func(*Model) tea.Cmd { ran++; return nil })
+	m = mm
+	g := m.(Model).geom()
+	click := func(x int) {
+		m, _ = m.Update(tea.MouseMsg{X: x, Y: g.btnY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	}
+	click(g.no[0] + 1)
+	if ran != 0 || m.(Model).confirmFn != nil {
+		t.Fatal("clicking No cancels")
+	}
+	mm = m.(Model)
+	mm.ask("Do it?", nil, func(*Model) tea.Cmd { ran++; return nil })
+	m = mm
+	if v := m.View(); !strings.Contains(v, "Are you sure?") || !strings.Contains(v, "Yes") {
+		t.Fatalf("the popup shows:\n%s", v)
+	}
+	click(g.yes[0] + 2)
+	if ran != 1 {
+		t.Fatal("clicking Yes runs it")
+	}
+	mm = m.(Model)
+	mm.ask("Do it?", nil, func(*Model) tea.Cmd { ran++; return nil })
+	m = mm
+	m, _ = m.Update(key("right"))
+	m, _ = m.Update(key("enter"))
+	if ran != 1 {
+		t.Fatal("→ chooses No; enter takes it")
+	}
+}
+
+// TestFocusRoute: the route of k9s and lazygit. A list starts with the focus
+// (letters are commands); / types in the field; enter keeps the search and
+// goes to the results; esc is one step back each time, and finally quits.
+func TestFocusRoute(t *testing.T) {
+	m0, _ := New(&app.App{}, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m, _ = m.Update(loadedMsg{ox: optindex.FromOptions("test", nil), ix: pkgindex.FromPkgs("test", []pkgindex.Pkg{{Attr: "mosh"}, {Attr: "htop"}})})
+	m, _ = m.Update(key("p"))
+	if mm := m.(Model); mm.view != vPkgs || mm.typing() {
+		t.Fatal("Software starts in the list")
+	}
+	m, _ = m.Update(key("/"))
+	for _, k := range "mosh" {
+		m, _ = m.Update(key(string(k)))
+	}
+	if mm := m.(Model); !mm.typing() || mm.search.Value() != "mosh" {
+		t.Fatal("/ types in the field")
+	}
+	m, _ = m.Update(key("enter"))
+	if mm := m.(Model); mm.typing() || mm.search.Value() != "mosh" || mm.entries[mm.cursor].pkg.Attr != "mosh" {
+		t.Fatal("enter keeps the search and goes to the first result")
+	}
+	m, _ = m.Update(key("/"))
+	m, _ = m.Update(key("esc"))
+	if mm := m.(Model); mm.search.Value() != "" || mm.view != vPkgs {
+		t.Fatal("esc in a field with text clears it")
+	}
+	m, _ = m.Update(key("esc"))
+	if mm := m.(Model); mm.typing() || mm.view != vPkgs {
+		t.Fatal("esc in an empty field goes to the list")
+	}
+	m, _ = m.Update(key("esc"))
+	if m.(Model).view == vPkgs {
+		t.Fatal("esc in the list goes back a screen")
+	}
+	_, cmd := m.Update(key("esc"))
+	if cmd == nil {
+		t.Fatal("esc on the first screen quits (nothing waits)")
 	}
 }
