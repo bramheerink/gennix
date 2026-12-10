@@ -577,7 +577,7 @@ remove such a program, turn its module off: in the TUI, `space` on it does
 that for you (as a pending change).
 
 **Is my system up to date?** The top bar says whether the running system is
-what your configuration builds: "system up to date", "restart recommended",
+what your configuration builds: "system up to date", "new kernel at the next restart",
 "rebuild needed · A deploys", … gennix works it out in the background without
 building anything. On the command line: `gennix status`.
 

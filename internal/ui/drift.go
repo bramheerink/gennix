@@ -11,7 +11,7 @@ import (
 )
 
 // The header says whether the running system matches the configuration
-// ("rebuild needed", "restart recommended", …). The check evaluates the
+// ("rebuild needed", "new kernel at the next restart", …). The check evaluates the
 // configuration without building (seconds, then cached) in the background,
 // after loading, applying and deploying.
 
@@ -44,18 +44,18 @@ func (m Model) driftPill() string {
 	case drift.Current:
 		if u := m.drift.Updates; u != nil {
 			if eol, err := time.Parse("2006-01-02", u.EOL); err == nil && time.Now().After(eol.AddDate(0, -1, 0)) {
-				return pill("! NixOS "+strings.TrimPrefix(u.Channel, "nixos-")+" support ends "+eol.Format("2 Jan"), cPeach)
+				return pill("! NixOS "+strings.TrimPrefix(u.Channel, "nixos-")+" support ends "+eol.Format("2 Jan")+" · run: gennix upgrade", cPeach)
 			}
 			if u.Available {
-				return pill("⬆ NixOS update available", cNixLight)
+				return pill("⬆ NixOS update available · run: gennix update", cNixLight)
 			}
 			if u.Next != "" {
-				return pill("⬆ NixOS "+u.Next+" is out", cNixLight)
+				return pill("⬆ NixOS "+u.Next+" is out · run: gennix upgrade", cNixLight)
 			}
 		}
 		return sSubtle.Render("✓ system up to date")
 	case drift.Restart:
-		return pill("↻ restart recommended", cPeach)
+		return pill("↻ new kernel at the next restart", cNixLight)
 	case drift.NextBoot:
 		return pill("↻ starts at next restart", cPeach)
 	case drift.Testing:
@@ -66,4 +66,19 @@ func (m Model) driftPill() string {
 		return sSubtle.Render("runs " + m.drift.RunConfig)
 	}
 	return sSubtle.Render("? system state unknown")
+}
+
+// updateDue: when a newer NixOS is due, a heading and the command for it.
+func (m Model) updateDue() (title, cmd string) {
+	if m.drift == nil || m.drift.State != drift.Current || m.drift.Updates == nil {
+		return "", ""
+	}
+	u := m.drift.Updates
+	switch {
+	case u.Next != "":
+		return "NixOS " + u.Next + " is out: how to upgrade", "gennix upgrade"
+	case u.Available:
+		return "A NixOS update is available: how to update", "gennix update"
+	}
+	return "", ""
 }

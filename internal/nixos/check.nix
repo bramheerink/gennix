@@ -72,4 +72,13 @@ in
   inherit failed;
   paths = map info paths;
   drvPath = if failed == [ ] then cfg.system.build.toplevel.drvPath else null;
+  # what boots: a new kernel or initrd needs a restart after deploying
+  boot =
+    let
+      out = v: let r = builtins.tryEval (toString v); in if r.success then r.value else "";
+    in
+    if failed == [ ] then {
+      kernel = out cfg.boot.kernelPackages.kernel.outPath;
+      initrd = out cfg.system.build.initialRamdisk.outPath;
+    } else { kernel = ""; initrd = ""; };
 }

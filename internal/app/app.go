@@ -1276,6 +1276,9 @@ func (a *App) Verify(ctx context.Context) (report string, ok bool, err error) {
 		fmt.Fprintf(&b, "   FAILED after %.1fs:\n   %s\n", took.Seconds(), strings.ReplaceAll(a.explainErr(ctx, err).Error(), "\n", "\n   "))
 	} else {
 		fmt.Fprintf(&b, "   ok in %.1fs → %s\n", took.Seconds(), drv)
+		if why := res.RestartAfter(); why != "" {
+			fmt.Fprintf(&b, "   ↻ brings %s: it starts at the next restart (nothing forces one)\n", why)
+		}
 		for _, w := range res.Warnings {
 			fmt.Fprintf(&b, "   ! warning: %s\n", w)
 		}

@@ -26,7 +26,12 @@ type CheckResult struct {
 	Warnings []string   `json:"warnings"`
 	Failed   []string   `json:"failed"` // failed assertions
 	Paths    []PathInfo `json:"paths"`
-	Took     time.Duration
+	// Boot: the kernel and initrd the configuration boots (store paths)
+	Boot struct {
+		Kernel string `json:"kernel"`
+		Initrd string `json:"initrd"`
+	} `json:"boot"`
+	Took time.Duration
 }
 
 // Err returns the failed assertions as an error, if any.
@@ -82,4 +87,47 @@ func canonical(p string) string {
 		return r
 	}
 	return filepath.Clean(p)
+}
+
+// BootedLink is the system the machine started with.
+var BootedLink = "/run/booted-system"
+
+// RestartAfter says what the configuration would start differently from the
+// system the machine booted: a new kernel or initrd only takes effect after a
+// restart. Empty when nothing differs or it is unknown.
+func (r *CheckResult) RestartAfter() string {
+	if r == nil || r.Boot.Kernel == "" {
+		return ""
+	}
+	booted := func(name string) string {
+		p, err := os.Readlink(filepath.Join(BootedLink, name))
+		if err != nil {
+			return ""
+		}
+		parts := strings.SplitN(strings.TrimPrefix(p, "/nix/store/"), "/", 2)
+		return "/nix/store/" + parts[0]
+	}
+	k := booted("kernel")
+	if k == "" {
+		return ""
+	}
+	if k != r.Boot.Kernel {
+		if from, to := kernelVersion(k), kernelVersion(r.Boot.Kernel); from != "" && to != "" && from != to {
+			return "a new Linux kernel (" + from + " → " + to + ")"
+		}
+		return "a new build of the Linux kernel"
+	}
+	if i := booted("initrd"); i != "" && r.Boot.Initrd != "" && i != r.Boot.Initrd {
+		return "new early-boot files (initrd)"
+	}
+	return ""
+}
+
+// kernelVersion: "6.12.3" from /nix/store/<hash>-linux-6.12.3.
+func kernelVersion(p string) string {
+	name := filepath.Base(p)
+	if i := strings.Index(name, "-linux-"); i >= 0 {
+		return strings.SplitN(name[i+len("-linux-"):], "-", 2)[0]
+	}
+	return ""
 }

@@ -729,11 +729,18 @@ func TestStoreSetupHint(t *testing.T) {
 func TestDriftPill(t *testing.T) {
 	m := Model{a: &app.App{ConfigName: "laptop"}}
 	m.drift = &drift.Status{State: drift.Current, Updates: &drift.Update{Available: true}}
-	if !strings.Contains(m.driftPill(), "update available") {
-		t.Error("a newer release must show")
+	if !strings.Contains(m.driftPill(), "update available") || !strings.Contains(m.driftPill(), "gennix update") {
+		t.Error("a newer release must show, with the command")
+	}
+	if title, cmd := m.updateDue(); cmd != "gennix update" || !strings.Contains(title, "how to update") {
+		t.Errorf("the steps name the command: %q %q", title, cmd)
+	}
+	m.drift.Updates = &drift.Update{Next: "27.05"}
+	if _, cmd := m.updateDue(); cmd != "gennix upgrade" || !strings.Contains(m.driftPill(), "gennix upgrade") {
+		t.Error("a new release is an upgrade")
 	}
 	for state, want := range map[string]string{
-		drift.Current: "system up to date", drift.Restart: "restart recommended", drift.Testing: "until restart",
+		drift.Current: "system up to date", drift.Restart: "new kernel at the next restart", drift.Testing: "until restart",
 		drift.NextBoot: "next restart", drift.Behind: "rebuild needed", drift.Built: "rebuild needed", drift.Unknown: "unknown",
 	} {
 		m.drift = &drift.Status{State: state}

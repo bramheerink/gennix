@@ -892,6 +892,14 @@ func (m Model) lowerLines(w, h int) []string {
 		lines = append(lines, "")
 		add(sSubtle, "Changes you make are collected here with a live diff. Applying writes them into the configuration, verifies the whole system and saves one version.")
 		lines = append(lines, "", keyHint("u", "undo last version")+"  "+keyHint("V", "try in VM")+"  "+keyHint("A", "deploy"))
+		if title, cmd := m.updateDue(); cmd != "" {
+			lines = append(lines, "")
+			add(sAccent, title)
+			add(sText, "1. Close gennix (q).")
+			add(sText, "2. In the terminal, run:  "+cmd)
+			add(sText, "3. It checks your configuration with the new NixOS first and changes nothing until you type yes.")
+			add(sText, "4. Then it goes like deploying: sudo asks your password, the new system runs on trial, and without your OK it goes back by itself.")
+		}
 	}
 	off := min(m.lowOff, max(0, len(lines)-h))
 	return lines[off:]
