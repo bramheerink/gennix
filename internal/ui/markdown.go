@@ -199,7 +199,8 @@ func (m Model) entryHelp(e entry) (title, body string, links []link) {
 		}
 		key, pairs = "store-group", []string{"count", fmt.Sprintf("%d", n)}
 	case eAppAll:
-		key, pairs = "app-all", []string{"app", m.appTitle(), "count", fmt.Sprintf("%d", m.appSettingsCount(m.app))}
+		ap, name := m.appFor(e)
+		key, pairs = "app-all", []string{"app", name, "count", fmt.Sprintf("%d", m.appSettingsCount(ap))}
 	}
 	if key == "" {
 		return "", "", nil

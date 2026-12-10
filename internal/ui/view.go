@@ -275,11 +275,7 @@ func (m Model) entryLine(e entry, idx, w int, sel bool) string {
 		}
 	case eAppAll:
 		icon, iconSt, labelSt = "＋", sMauve, sMauve
-		a, title := m.app, m.appTitle()
-		if e.pkg.Attr != "" {
-			a, _ = m.appOf(e.pkg.Attr)
-			title = e.pkg.Attr
-		}
+		a, title := m.appFor(e)
 		if a != nil {
 			label = fmt.Sprintf("  search all %d settings of %s…", m.appSettingsCount(a), title)
 		}

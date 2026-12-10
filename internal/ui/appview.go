@@ -159,6 +159,9 @@ func (m *Model) appOptions() []optindex.Option {
 }
 
 func (m *Model) appSettingsCount(a *apps.App) int {
+	if a == nil {
+		return 0
+	}
 	n := 0
 	for _, md := range a.Modules {
 		n += len(md.Options)
@@ -259,4 +262,14 @@ func (m *Model) moduleInstalled() []string {
 // installedCount: everything installed after the pending changes.
 func (m *Model) installedCount() int {
 	return len(m.installed) + len(m.addPkgs) - len(m.rmPkgs) + len(m.moduleInstalled())
+}
+
+// appFor: the program an entry belongs to, with its name: the open program
+// screen, or for a row opened under it in the software list, that program.
+func (m *Model) appFor(e entry) (*apps.App, string) {
+	if e.nested || m.view == vPkgs {
+		a, _ := m.appOf(e.pkg.Attr)
+		return a, e.pkg.Attr
+	}
+	return m.app, m.appTitle()
 }

@@ -1503,6 +1503,17 @@ func TestExpandCollapse(t *testing.T) {
 	if len(m.(Model).entries) <= n {
 		t.Fatal("enter opens the settings")
 	}
+	// every row under it shows its details (the last one crashed: no program screen)
+	for i := range m.(Model).entries {
+		mm := m.(Model)
+		mm.cursor = i
+		if v := mm.View(); i == len(mm.entries)-1 && !strings.Contains(v, "steam") {
+			t.Errorf("row %d: no details\n%s", i, v)
+		}
+	}
+	mm = m.(Model)
+	mm.cursor = 0
+	m = mm
 	m, _ = m.Update(key("enter"))
 	if len(m.(Model).entries) != n || !strings.Contains(m.View(), "▸ steam") {
 		t.Fatalf("enter again closes them\n%s", m.View())
