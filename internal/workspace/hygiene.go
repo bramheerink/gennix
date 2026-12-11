@@ -351,3 +351,107 @@ func Discard(dir string) (restored, untracked []string, err error) {
 	sort.Strings(untracked)
 	return restored, untracked, nil
 }
+
+// Edit is one file that differs from the latest version, with how many
+// lines it adds and removes.
+type Edit struct {
+	Path           string
+	Kind           string // "changed", "new" or "deleted"
+	Added, Removed int
+	Binary         bool
+}
+
+func (e Edit) String() string {
+	switch {
+	case e.Binary:
+		return e.Path + " (" + e.Kind + ", not text)"
+	case e.Kind == "new":
+		return fmt.Sprintf("%s (new, %s)", e.Path, lines(e.Added))
+	case e.Kind == "deleted":
+		return fmt.Sprintf("%s (deleted, %s)", e.Path, lines(e.Removed))
+	}
+	return fmt.Sprintf("%s (+%d −%d)", e.Path, e.Added, e.Removed)
+}
+
+// Edits describes the unsaved files (see Dirty): what kind of change, and
+// the lines added and removed (counted as lines, ignoring their order).
+func Edits(dir string) ([]Edit, error) {
+	d, err := Dirty(dir)
+	if err != nil || len(d) == 0 {
+		return nil, err
+	}
+	r, _, prefix, err := open(dir)
+	if err != nil {
+		return nil, err
+	}
+	var tree *object.Tree
+	if ref, err := r.Head(); err == nil {
+		if c, err := r.CommitObject(ref.Hash()); err == nil {
+			tree, _ = c.Tree()
+		}
+	}
+	var out []Edit
+	for _, rel := range d {
+		e := Edit{Path: rel}
+		var old, cur []byte
+		hasOld := false
+		if tree != nil {
+			if f, err := tree.File(path.Join(prefix, filepath.ToSlash(rel))); err == nil {
+				if s, err := f.Contents(); err == nil {
+					old, hasOld = []byte(s), true
+				}
+			}
+		}
+		b, rerr := readHead(filepath.Join(dir, rel), 4<<20)
+		cur = b
+		switch {
+		case !hasOld:
+			e.Kind = "new"
+		case rerr != nil:
+			e.Kind = "deleted"
+		default:
+			e.Kind = "changed"
+		}
+		if bytes.IndexByte(old, 0) >= 0 || bytes.IndexByte(cur, 0) >= 0 {
+			e.Binary = true
+		} else {
+			e.Added, e.Removed = lineDiff(old, cur)
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// lineDiff counts the lines only in b (added) and only in a (removed).
+func lineDiff(a, b []byte) (added, removed int) {
+	count := map[string]int{}
+	for _, l := range splitLines(a) {
+		count[l]++
+	}
+	for _, l := range splitLines(b) {
+		if count[l] > 0 {
+			count[l]--
+		} else {
+			added++
+		}
+	}
+	for _, n := range count {
+		removed += n
+	}
+	return added, removed
+}
+
+func splitLines(b []byte) []string {
+	s := strings.TrimSuffix(string(b), "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func lines(n int) string {
+	if n == 1 {
+		return "1 line"
+	}
+	return fmt.Sprintf("%d lines", n)
+}

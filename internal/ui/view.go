@@ -84,6 +84,13 @@ func (m Model) header() string {
 	if n := m.pendingCount(); n > 0 {
 		state = pill(fmt.Sprintf("● %d pending", n), cYellow) + sSubtle.Render("  "+m.cmdKey("s")+" to save")
 	}
+	if len(m.outside) > 0 {
+		if m.pendingCount() > 0 {
+			state += sPeach.Render(" · " + m.outsideNote())
+		} else {
+			state = pill("✎ "+m.outsideNote(), cYellow) + sSubtle.Render("  "+m.cmdKey("s")+" saves · "+m.cmdKey("r")+" discards")
+		}
+	}
 	if m.busy != "" {
 		state = pill(spinFrame[m.spin%len(spinFrame)]+" working", cMauve)
 	}
@@ -110,16 +117,64 @@ func (m Model) header() string {
 			right += sPeach.Render(" · ! lists " + m.ox.Age() + " old · R refreshes")
 		}
 	}
-	if d := m.driftPill(); d != "" {
-		state += "  " + d
-	}
+	quiet := m.pendingCount() == 0 && len(m.outside) == 0 && m.busy == "" // state says only "✓ nothing pending"
+	var extra string
 	if m.a.Home {
-		state += " " + pill("HOME · "+m.a.HomeUser(), cMauve)
+		extra += " " + pill("HOME · "+m.a.HomeUser(), cMauve)
 	}
 	if m.advanced {
-		state += " " + pill("ADVANCED", cRed)
+		extra += " " + pill("ADVANCED", cRed)
 	}
-	left := logo + " " + cfg + "  " + state
+	// In a narrow window the header sheds detail in this order: the lists'
+	// details on the right, "nothing pending", the long words of the state
+	// and update pills, and last the update pill itself. Newer NixOS code has
+	// its own pill, whatever the state.
+	type variant struct {
+		right, quietOK, shortDrift, shortUp, noUp bool
+	}
+	render := func(v variant) (string, string) {
+		s := state
+		if quiet && !v.quietOK {
+			s = ""
+		}
+		d := m.driftPill()
+		if v.shortDrift {
+			d = m.driftPillShort()
+		}
+		if d != "" {
+			if s != "" {
+				s += "  "
+			}
+			s += d
+		}
+		up := m.updatePill(v.shortUp)
+		if up != "" && !v.noUp {
+			s += " " + up
+		}
+		r := ""
+		if v.right {
+			r = right
+		}
+		return logo + " " + cfg + "  " + s + extra, r
+	}
+	variants := []variant{
+		{right: true, quietOK: true},
+		{quietOK: true},
+		{},
+		{shortUp: true},
+		{shortUp: true, shortDrift: true},
+		{shortDrift: true, noUp: true},
+	}
+	var left string
+	for _, v := range variants {
+		var r string
+		left, r = render(v)
+		if lipgloss.Width(left)+lipgloss.Width(r)+1 <= m.width {
+			right = r
+			break
+		}
+		right = ""
+	}
 	gap := max(1, m.width-lipgloss.Width(left)-lipgloss.Width(right)-1)
 	return left + strings.Repeat(" ", gap) + right
 }
@@ -1068,10 +1123,13 @@ func (m Model) lowerLines(w, h int) []string {
 		if title, cmd := m.updateDue(); cmd != "" {
 			lines = append(lines, "")
 			add(sAccent, title)
-			add(sText, "1. Close gennix (q).")
-			add(sText, "2. In the terminal, run:  "+cmd)
-			add(sText, "3. It checks your configuration with the new NixOS first and changes nothing until you type yes.")
-			add(sText, "4. Then it goes like deploying: sudo asks your password, the new system runs on trial, and without your OK it goes back by itself.")
+			if m.canUpdate() {
+				add(sText, "1. Press U (or run "+cmd+" in a terminal).")
+			} else {
+				add(sText, "1. First make this machine run your saved configuration (A), then press U (or run "+cmd+" in a terminal).")
+			}
+			add(sText, "2. It checks your configuration with the new NixOS first and changes nothing until you say yes.")
+			add(sText, "3. Then it goes like deploying: root rights are asked for, the new system runs on trial, and without your OK it goes back by itself.")
 		}
 	}
 	off := min(m.lowOff, max(0, len(lines)-h))
@@ -1089,6 +1147,8 @@ func (m Model) footer() string {
 		return sSubtle.Render(" typing in the panel at the top right") + "\n " + keyHint("enter", "add") + "  " + keyHint("esc", "cancel")
 	case m.editing && strings.HasPrefix(m.promptKind, "color:"):
 		return sBold.Render(" "+strings.TrimPrefix(m.promptKind, "color:")+" › ") + m.input.View() + "\n " + keyHint("enter", "save") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   one color for both backgrounds, or light and dark")
+	case m.editing && m.promptKind == "savemsg":
+		return sBold.Render(" What did you change? › ") + m.input.View() + "\n " + keyHint("enter", "check and save") + "  " + keyHint("esc", "cancel") + sSubtle.Render("   the files are listed on the right")
 	case m.editing && m.promptKind == "collname":
 		return sBold.Render(" Name of the collection › ") + m.input.View() + "\n " + keyHint("enter", "next") + "  " + keyHint("esc", "cancel")
 	case m.editing && m.promptKind == "colldesc":

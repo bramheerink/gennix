@@ -12,6 +12,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
 	"gennix/internal/app"
@@ -726,19 +727,37 @@ func TestStoreSetupHint(t *testing.T) {
 	}
 }
 
-// TestDriftPill: the header says whether the running system matches.
+// TestDriftPill: the header says whether the running system matches; newer
+// NixOS code has its own pill, whatever that state is.
 func TestDriftPill(t *testing.T) {
 	m := Model{a: &app.App{ConfigName: "laptop"}}
 	m.drift = &drift.Status{State: drift.Current, Updates: &drift.Update{Available: true}}
-	if !strings.Contains(m.driftPill(), "update available") || !strings.Contains(m.driftPill(), "gennix update") {
-		t.Error("a newer release must show, with the command")
+	if p := m.updatePill(false); !strings.Contains(p, "NixOS update") || !strings.Contains(p, "U") {
+		t.Errorf("a newer revision must show, with its key: %q", p)
+	}
+	if strings.Contains(m.driftPill(), "up to date") {
+		t.Error("the state pill must not say up to date next to an update")
 	}
 	if title, cmd := m.updateDue(); cmd != "gennix update" || !strings.Contains(title, "how to update") {
 		t.Errorf("the steps name the command: %q %q", title, cmd)
 	}
 	m.drift.Updates = &drift.Update{Next: "27.05"}
-	if _, cmd := m.updateDue(); cmd != "gennix upgrade" || !strings.Contains(m.driftPill(), "gennix upgrade") {
+	if _, cmd := m.updateDue(); cmd != "gennix upgrade" || !strings.Contains(m.updatePill(false), "27.05 is out") || !m.updateMajor() {
 		t.Error("a new release is an upgrade")
+	}
+	// the state does not hide it (lamport: a new kernel waits for a restart)
+	m.drift = &drift.Status{State: drift.Restart, Updates: &drift.Update{Available: true}}
+	if !strings.Contains(m.driftPill(), "new kernel") || !strings.Contains(m.updatePill(false), "NixOS update") || !m.canUpdate() {
+		t.Errorf("restart + update: %q / %q", m.driftPill(), m.updatePill(false))
+	}
+	// saved but not running: the pill shows, U waits for A
+	m.drift = &drift.Status{State: drift.Behind, Updates: &drift.Update{Available: true}}
+	if m.canUpdate() || !strings.Contains(m.updatePill(false), "NixOS update") || strings.Contains(m.updatePill(false), "· U") {
+		t.Errorf("behind: U must wait for A: %q", m.updatePill(false))
+	}
+	m.drift = &drift.Status{State: drift.Current, Updates: &drift.Update{EOL: time.Now().AddDate(0, 0, 10).Format("2006-01-02"), Channel: "nixos-26.11", Next: "27.05"}}
+	if p := m.updatePill(false); !strings.Contains(p, "support ends") || !m.canUpdate() || !m.updateMajor() {
+		t.Errorf("end of support: %q", p)
 	}
 	for state, want := range map[string]string{
 		drift.Current: "system up to date", drift.Restart: "new kernel at the next restart", drift.Testing: "until restart",
@@ -748,6 +767,123 @@ func TestDriftPill(t *testing.T) {
 		if got := m.driftPill(); !strings.Contains(got, want) {
 			t.Errorf("%s: %q does not say %q", state, got, want)
 		}
+		if m.updatePill(false) != "" {
+			t.Errorf("%s: no update, no pill", state)
+		}
+	}
+}
+
+// updateModel: a TUI on a configuration, with an update known.
+func updateModel(t *testing.T, width int, st string, u *drift.Update) Model {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("GENNIX_HOME", dir)
+	cfgDir := filepath.Join(dir, "test")
+	os.MkdirAll(cfgDir, 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ ... }: { }\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "t480s"}
+	m0, _ := New(a, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
+	mm := m.(Model)
+	mm.busy = "" // loaded
+	mm.drift = &drift.Status{State: st, Updates: u}
+	return mm
+}
+
+// TestUpdateHeaderAndFooter: at 80 columns the header keeps the update pill
+// (the lists' details on the right go first) and the footer offers U; with
+// no update known, R ("updates?") is offered instead.
+func TestUpdateHeaderAndFooter(t *testing.T) {
+	m := updateModel(t, 80, drift.Restart, &drift.Update{Available: true})
+	h := m.header()
+	if w := lipgloss.Width(h); w > 80 {
+		t.Errorf("header is %d wide:\n%s", w, h)
+	}
+	if !strings.Contains(h, "new kernel") || !strings.Contains(h, "update") {
+		t.Errorf("header at 80 columns:\n%s", h)
+	}
+	f := m.footer()
+	if !strings.Contains(f, "U") || !strings.Contains(f, "update NixOS") {
+		t.Errorf("footer must offer U:\n%s", f)
+	}
+	t.Logf("80 columns, restart + update:\n%s\n%s", ansi.Strip(h), ansi.Strip(f))
+	m = updateModel(t, 80, drift.Current, nil)
+	f = m.footer()
+	if !strings.Contains(f, "updates?") || strings.Contains(f, "update NixOS") {
+		t.Errorf("footer must offer R when no update is known:\n%s", f)
+	}
+	t.Logf("80 columns, up to date:\n%s\n%s", ansi.Strip(m.header()), ansi.Strip(f))
+	// narrow: the update pill is still there, shorter if needed
+	m = updateModel(t, 70, drift.Restart, &drift.Update{Next: "27.05"})
+	if h := m.header(); lipgloss.Width(h) > 70 || !strings.Contains(h, "27.05") {
+		t.Errorf("header at 70 columns (%d):\n%s", lipgloss.Width(h), ansi.Strip(h))
+	}
+}
+
+// TestUpdateInTUI: U runs the update inside the TUI: its question is a
+// yes/no in the panel, then the usual keep question.
+func TestUpdateInTUI(t *testing.T) {
+	old := runUpgrade
+	defer func() { runUpgrade = old }()
+	sudoReady = func() bool { return true }
+	got := make(chan bool, 2)
+	var major bool
+	runUpgrade = func(ctx context.Context, a *app.App, store *configs.Store, mj bool, ui flow.UI) error {
+		major = mj
+		fmt.Fprintln(ui.Out, "NixOS 26.11.1344 → 26.11.1731")
+		if !ui.Ask("Save this and build NixOS 26.11.1731?") {
+			return fmt.Errorf("not confirmed")
+		}
+		got <- true
+		got <- ui.Confirm(time.Now().Add(120 * time.Second))
+		return nil
+	}
+	m := updateModel(t, 120, drift.Restart, &drift.Update{Available: true})
+	var tm tea.Model = m
+	tm, _ = tm.Update(key("U"))
+	if tm.(Model).dep == nil {
+		t.Fatalf("U did not start the update; footer:\n%s", tm.(Model).footer())
+	}
+	pump := func(until func(*deployState) bool) {
+		t.Helper()
+		for i := 0; i < 50; i++ {
+			d := tm.(Model).dep
+			if until(d) {
+				return
+			}
+			select {
+			case msg := <-d.ch:
+				tm, _ = tm.Update(msg)
+			case <-time.After(2 * time.Second):
+				t.Fatalf("stuck in phase %s: %v", d.phase, d.lines)
+			}
+		}
+	}
+	pump(func(d *deployState) bool { return d.phase == "ask" })
+	if v := tm.View(); !strings.Contains(v, "Updating NixOS of t480s") || !strings.Contains(v, "Save this and build") {
+		t.Fatalf("ask screen:\n%s", v)
+	}
+	tm, _ = tm.Update(key("y"))
+	<-got
+	pump(func(d *deployState) bool { return d.phase == "keep" })
+	tm, _ = tm.Update(key("k"))
+	if !<-got || major {
+		t.Error("kept, as an update (not an upgrade)")
+	}
+	pump(func(d *deployState) bool { return d.phase == "done" })
+	if d := tm.(Model).dep; d.err != nil {
+		t.Errorf("done with %v", d.err)
+	}
+	// no: nothing happens
+	m = updateModel(t, 120, drift.Current, &drift.Update{Next: "27.05"})
+	tm = m
+	tm, _ = tm.Update(key("U"))
+	pump(func(d *deployState) bool { return d.phase == "ask" })
+	tm, _ = tm.Update(key("n"))
+	pump(func(d *deployState) bool { return d.phase == "done" })
+	if d := tm.(Model).dep; d.err == nil || !major || !strings.Contains(tm.View(), "Not changed") {
+		t.Errorf("no must stop it, as an upgrade: %v", d.err)
 	}
 }
 
@@ -2069,5 +2205,130 @@ func TestOldListsWarn(t *testing.T) {
 	ox.Updated = time.Now().AddDate(0, 0, -40)
 	if !strings.Contains(m.View(), "lists 40 days old · R refreshes") {
 		t.Fatalf("old lists warn:\n%s", m.View())
+	}
+}
+
+// outsideModel: a versioned configuration with edits made outside gennix
+// (a changed configuration.nix and a new file).
+func outsideModel(t *testing.T, width int) Model {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("GENNIX_HOME", home)
+	src := t.TempDir()
+	os.WriteFile(filepath.Join(src, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = [ ];\n}\n"), 0o644)
+	if err := workspace.EnsureRepo(home); err != nil {
+		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(home, "test")
+	if _, _, err := workspace.Init(src, cfgDir, "start", false); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(cfgDir, "configuration.nix"), []byte("{ pkgs, ... }: {\n  environment.systemPackages = [ (pkgs.callPackage ./pkgs/x.nix { }) ];\n}\n"), 0o644)
+	os.MkdirAll(filepath.Join(cfgDir, "pkgs"), 0o755)
+	os.WriteFile(filepath.Join(cfgDir, "pkgs", "x.nix"), []byte("{ hello }: hello\n"), 0o644)
+	a := &app.App{SystemConfig: filepath.Join(cfgDir, "configuration.nix"), ConfigName: "test"}
+	m0, _ := New(a, configs.Open())
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
+	m, _ = m.Update(loadedMsg{ox: optindex.FromOptions("test", nil), ix: pkgindex.FromPkgs("test", nil)})
+	mm := m.(Model)
+	mm.busy = ""
+	return mm
+}
+
+// TestOutsideEdits: files edited outside gennix show in the header; s asks
+// for a description (one is suggested) after listing the files; r asks
+// before throwing them away; A says to save them first.
+func TestOutsideEdits(t *testing.T) {
+	m := outsideModel(t, 120)
+	if len(m.outside) != 2 {
+		t.Fatalf("outside edits: %v", m.outside)
+	}
+	if h := ansi.Strip(m.header()); !strings.Contains(h, "2 files edited outside gennix") {
+		t.Errorf("header:\n%s", h)
+	}
+	if f := ansi.Strip(m.footer()); !strings.Contains(f, "save edits") || !strings.Contains(f, "discard edits") {
+		t.Errorf("footer:\n%s", f)
+	}
+	// A: save them first
+	var tm tea.Model = m
+	tm, _ = tm.Update(key("A"))
+	if mm := tm.(Model); mm.dep != nil || !strings.Contains(mm.status, "edited outside gennix") {
+		t.Errorf("A must ask to save the edits first: %q", mm.status)
+	}
+	// s: the files, and a suggested description
+	tm, _ = tm.Update(key("s"))
+	mm := tm.(Model)
+	if mm.promptKind != "savemsg" || !mm.editing {
+		t.Fatalf("s must ask for a description: %q", mm.promptKind)
+	}
+	if v := mm.input.Value(); v != "Edit configuration.nix; add pkgs/x.nix" {
+		t.Errorf("suggested description: %q", v)
+	}
+	if !strings.Contains(mm.result, "configuration.nix (+1 −1)") || !strings.Contains(mm.result, "pkgs/x.nix (new, 1 line)") {
+		t.Errorf("the files and their changes:\n%s", mm.result)
+	}
+	if f := ansi.Strip(mm.footer()); !strings.Contains(f, "What did you change?") {
+		t.Errorf("prompt footer:\n%s", f)
+	}
+	tm, _ = tm.Update(key("esc"))
+	// r: asks, naming the files; new files are left alone
+	tm, _ = tm.Update(key("r"))
+	mm = tm.(Model)
+	if mm.confirmFn == nil || !strings.Contains(mm.confirmQ, "configuration.nix") || !strings.Contains(mm.confirmQ, "left alone") {
+		t.Errorf("r must ask first: %q", mm.confirmQ)
+	}
+}
+
+// TestDeployOffersSave: a deploy stopped by edits outside gennix offers to
+// save them right there.
+func TestDeployOffersSave(t *testing.T) {
+	old := runDeploy
+	defer func() { runDeploy = old }()
+	m := outsideModel(t, 120)
+	runDeploy = func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error {
+		return fmt.Errorf("%v\nNothing on your system was changed.", workspace.Clean(a.Dir()))
+	}
+	m.startDeploy()
+	var tm tea.Model = m
+	for i := 0; i < 20 && tm.(Model).dep.phase != "done"; i++ {
+		tm, _ = tm.Update(<-tm.(Model).dep.ch)
+	}
+	if v := ansi.Strip(tm.View()); !strings.Contains(v, "save those edits now") {
+		t.Fatalf("no offer to save:\n%s", v)
+	}
+	tm, _ = tm.Update(key("s"))
+	if mm := tm.(Model); mm.dep != nil || mm.promptKind != "savemsg" {
+		t.Errorf("s must close the deploy and ask for a description")
+	}
+}
+
+// TestDeployViewWraps: every line stays inside the box, also a long error
+// of several lines, at 80 and at 200 columns.
+func TestDeployViewWraps(t *testing.T) {
+	long := "these files changed outside gennix (or by an interrupted change) and are not saved as a version: configuration.nix, pkgs/craft-app.nix, pkgs/craft-apps.nix\n" +
+		"Save them first with: gennix save \"what you changed\"   or throw them away with: gennix discard\nNothing on your system was changed."
+	for _, w := range []int{80, 200} {
+		m := updateModel(t, w, drift.Current, nil)
+		m.dep = &deployState{title: "Deploying t480s", failed: "Not deployed (see above).", phase: "done", err: fmt.Errorf("%s", long),
+			lines: []string{"Deploying configuration \"t480s\"", strings.Repeat("x", 300), "", "✗ " + long}}
+		lines := strings.Split(m.View(), "\n")
+		if len(lines) != 30 {
+			t.Errorf("%d columns: %d lines, want 30", w, len(lines))
+		}
+		joined := ""
+		for i, l := range lines {
+			p := ansi.Strip(l)
+			if lipgloss.Width(l) > w {
+				t.Errorf("%d columns: line %d is %d wide: %q", w, i, lipgloss.Width(l), p)
+			}
+			if i > 0 && i < len(lines)-2 && !strings.HasPrefix(p, "│") && !strings.HasPrefix(p, "╭") && !strings.HasPrefix(p, "╰") {
+				t.Errorf("%d columns: line %d is outside the box: %q", w, i, p)
+			}
+			joined += strings.TrimSpace(strings.Trim(p, "│ ")) + " "
+		}
+		if !strings.Contains(joined, "gennix discard") {
+			t.Errorf("%d columns: the end of the error is missing", w)
+		}
 	}
 }

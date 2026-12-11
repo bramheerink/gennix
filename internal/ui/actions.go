@@ -30,6 +30,10 @@ type action struct {
 	label     string   // what it does, for the menu: "Save the waiting changes"
 	short     string   // the word in the footer: "save"
 	essential bool     // shown in the footer when it can be used
+	// footer: when set, decides instead of essential whether the footer shows it
+	footer func(m *Model) bool
+	// lead: first in the footer (it is cut at the end when narrow)
+	lead bool
 	// confirm: for an action with consequences, the question that is asked
 	// first (the same key again or enter confirms; any other key cancels)
 	confirm func(m *Model) string
@@ -93,11 +97,31 @@ func (m *Model) actions() []action {
 		{key: "D", label: "Remove the whole group the selected setting belongs to", short: "remove group",
 			when: func(m *Model) bool { e, ok := m.selected(); return m.view == vMine && ok && e.kind == eMine },
 			run:  func(m *Model) tea.Cmd { cmd, _ := m.mineKey("D"); return cmd }},
-		{key: "s", alt: []string{"ctrl+s"}, label: "Save the waiting changes: write them into your configuration, check the whole system and keep them as a version (the machine does not change yet)", short: "save", essential: true, when: hasPending,
-			run: func(m *Model) tea.Cmd { return m.applyPending() }},
-		{key: "r", alt: []string{"ctrl+r"}, label: "Discard the pending changes", short: "discard", essential: true, when: hasPending,
-			confirm: func(m *Model) string { return fmt.Sprintf("Discard all %d pending changes?", m.pendingCount()) },
-			run:     func(m *Model) tea.Cmd { m.discardPending(); return nil }},
+		// files edited outside gennix come first: nothing else can be saved
+		// (or applied) until they are a version or thrown away
+		{key: "s", alt: []string{"ctrl+s"}, label: "Save the waiting changes: write them into your configuration, check the whole system and keep them as a version (the machine does not change yet). Files edited outside gennix are saved first, with a description", short: m.saveShort(), essential: true,
+			when: func(m *Model) bool { return hasPending(m) || hasOutside(m) },
+			run: func(m *Model) tea.Cmd {
+				if hasOutside(m) {
+					return m.startSaveOutside()
+				}
+				return m.applyPending()
+			}},
+		{key: "r", alt: []string{"ctrl+r"}, label: "Discard the pending changes (or, with none, your unsaved edits made outside gennix)", short: m.discardShort(), essential: true,
+			when: func(m *Model) bool { return hasPending(m) || hasOutside(m) },
+			confirm: func(m *Model) string {
+				if hasPending(m) {
+					return fmt.Sprintf("Discard all %d pending changes?", m.pendingCount())
+				}
+				return m.discardQuestion()
+			},
+			run: func(m *Model) tea.Cmd {
+				if hasPending(m) {
+					m.discardPending()
+					return nil
+				}
+				return m.discardOutside()
+			}},
 		{key: "/", label: "Search software and settings", short: "search", essential: true, when: func(m *Model) bool { return m.ox != nil },
 			run: func(m *Model) tea.Cmd {
 				if m.searching() {
@@ -116,6 +140,9 @@ func (m *Model) actions() []action {
 			run: func(m *Model) tea.Cmd { return m.runOutside("vm") }},
 		{key: "A", label: "Apply to this machine (deploy): build your saved configuration and run it, with a trial and a way back", short: "apply to machine", essential: true, when: func(m *Model) bool { return hasConfig(m) && !hasPending(m) },
 			run: func(m *Model) tea.Cmd { return m.deployHere() }},
+		{key: "U", label: "Update NixOS: move your configuration to the newer NixOS code (security fixes, or the next release), check it, and run it like A, with a trial and a way back. It asks before saving anything", short: m.updateShort(), essential: true, lead: true,
+			when: func(m *Model) bool { return m.canUpdate() },
+			run:  func(m *Model) tea.Cmd { return m.startUpgrade(m.updateMajor()) }},
 		{key: "a", label: "Show or hide Advanced settings (boot, users, security)", short: "advanced", when: func(m *Model) bool { return m.ox != nil },
 			run: func(m *Model) tea.Cmd { m.toggleAdvanced(); return nil }},
 		{key: "I", label: "Explain this whole configuration in plain words", short: "explain", when: hasConfig,
@@ -142,7 +169,13 @@ func (m *Model) actions() []action {
 				m.open(vStart, nil, nil)
 				return nil
 			}},
-		{key: "R", label: "Refresh: check again for NixOS updates and whether this machine runs your configuration, and refresh the lists of settings and software (nothing on your system changes)", short: "refresh", when: func(m *Model) bool { return m.busy == "" },
+		{key: "R", label: "Refresh: check again for NixOS updates and whether this machine runs your configuration, and refresh the lists of settings and software (nothing on your system changes)", short: "updates?", lead: true, when: func(m *Model) bool { return m.busy == "" },
+			// in the footer when nothing waits to be saved and no update is
+			// known yet (then U is there instead)
+			footer: func(m *Model) bool {
+				k, _ := m.nixosUpdate()
+				return !hasPending(m) && !hasOutside(m) && k == "" && hasConfig(m)
+			},
 			run: func(m *Model) tea.Cmd { return m.refreshCatalogues() }},
 		{key: "K", label: "Collections: copy a named set of software and settings onto this configuration, or save one from it", short: "collections", when: func(m *Model) bool { return hasConfig(m) && !m.a.Home && m.view != vColls },
 			run: func(m *Model) tea.Cmd { m.openColls(); m.cursor = m.firstRow(); return nil }},
@@ -351,16 +384,26 @@ func (m *Model) footerHints() []string {
 		}
 		return append(hints, keyHint("ctrl+p", "all actions"))
 	}
-	var hints []string
+	var hints, lead []string
 	if len(m.buttons()) > 0 {
 		hints = append(hints, keyHint("tab", "to the buttons"))
 	}
 	for _, a := range m.actions() {
-		if !a.essential || !a.when(m) {
+		shown := a.essential
+		if a.footer != nil {
+			shown = a.footer(m)
+		}
+		if !shown || !a.when(m) {
+			continue
+		}
+		if a.lead {
+			lead = append(lead, keyHint(a.key, a.short))
 			continue
 		}
 		hints = append(hints, keyHint(a.key, a.short))
 	}
+	// a narrow footer is cut at the end: what is due comes first
+	hints = append(lead, hints...)
 	return append(hints, keyHint("?", "all actions"))
 }
 
@@ -370,7 +413,7 @@ func (m *Model) footerHints() []string {
 
 func (m *Model) buttons() []action {
 	want := []string{"s", "r"}
-	if !hasPending(m) {
+	if !hasPending(m) && !hasOutside(m) {
 		want = []string{"u", "V", "A"}
 	}
 	var out []action
@@ -601,6 +644,10 @@ func (m *Model) firstRow() int {
 func (m *Model) deployHere() tea.Cmd {
 	if hasPending(m) {
 		m.setStatus(stWarn, "Save ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") your waiting changes first")
+		return nil
+	}
+	if hasOutside(m) {
+		m.setStatus(stWarn, m.outsideNote()+": save ("+m.cmdKey("s")+") or discard ("+m.cmdKey("r")+") them first")
 		return nil
 	}
 	if m.a.SystemConfig == "" {

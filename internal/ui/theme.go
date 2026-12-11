@@ -74,6 +74,12 @@ func panel(title string, body []string, w, h int, focused bool) string {
 		t = ts.Render(" " + ansi.Truncate(title, max(0, inner-4), "…") + " ")
 	}
 	top := bc.Render("╭─") + t + bc.Render(strings.Repeat("─", max(0, inner-1-lipgloss.Width(t)))+"╮")
+	// a line with a line break in it would end up outside the box
+	var flat []string
+	for _, l := range body {
+		flat = append(flat, strings.Split(l, "\n")...)
+	}
+	body = flat
 	var b strings.Builder
 	b.WriteString(top + "\n")
 	for i := 0; i < h-2; i++ {
@@ -212,4 +218,20 @@ func (m Model) flag() string {
 		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Render(string(levels[i])))
 	}
 	return b.String()
+}
+
+// wrapLines wraps possibly styled text lines (which may hold line breaks) to
+// w cells, keeping their spaces.
+func wrapLines(lines []string, w int) []string {
+	var out []string
+	for _, l := range lines {
+		for _, seg := range strings.Split(l, "\n") {
+			if w <= 0 || lipgloss.Width(seg) <= w {
+				out = append(out, seg)
+				continue
+			}
+			out = append(out, strings.Split(ansi.Wrap(seg, w, ""), "\n")...)
+		}
+	}
+	return out
 }

@@ -229,7 +229,8 @@ type Model struct {
 	hostChoices []string
 	hostCursor  int
 	adopted     string
-	promptKind  string // "source", "adoptname" or "trust" while the edit field asks for one
+	promptKind  string   // "source", "adoptname" or "trust" while the edit field asks for one
+	outside     []string // files edited outside gennix, not saved as a version (see outside.go)
 
 	// My machine: which chapters are folded open, and (computed per rebuild)
 	// the settings per chapter and the catalogue option behind each setting
@@ -278,6 +279,7 @@ func New(a *app.App, store *configs.Store) (Model, error) {
 	if err := useChosenTheme(); err != nil {
 		m.setStatus(stErr, "Theme: "+err.Error()+" (using the default)")
 	}
+	m.refreshOutside()
 	m.busy, m.busyStart = "Loading the option and package catalogues…", time.Now()
 	return m, nil
 }
@@ -297,6 +299,7 @@ func (m *Model) reloadConfig() {
 	m.cur = m.a.ConfigValues()
 	m.installed = m.a.Installed()
 	m.recount()
+	m.refreshOutside()
 }
 
 func (m *Model) recount() {
@@ -556,7 +559,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	}
 	if m.dep != nil {
 		switch msg.(type) {
-		case depLineMsg, depPassMsg, depKeepMsg, depDoneMsg, depTickMsg, userPwDoneMsg, tea.KeyMsg:
+		case depLineMsg, depPassMsg, depAskMsg, depKeepMsg, depDoneMsg, depTickMsg, userPwDoneMsg, tea.KeyMsg:
 			return m.updateDeploy(msg)
 		}
 	}
@@ -610,6 +613,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			return loadCatalogues(m)
 		}
 	case driftMsg:
+		m.refreshOutside() // (also edits made in an editor meanwhile)
 		if msg.gen == m.driftGen {
 			m.drift, m.driftBusy = &msg.s, false
 		}
@@ -626,6 +630,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 	case doneMsg:
 		m.busy = ""
+		m.refreshOutside()
 		m.lowOff = 0
 		if msg.err != nil {
 			m.result, m.resultOK = msg.err.Error(), false
@@ -1060,6 +1065,9 @@ func (m *Model) updateEdit(msg tea.KeyMsg) tea.Cmd {
 			m.input.Blur()
 			if k == "collname" || k == "colldesc" { // (the description may stay empty)
 				return m.collPrompt(k, val)
+			}
+			if k == "savemsg" { // (empty: a description is made up)
+				return m.saveOutside(val)
 			}
 			if val == "" {
 				return nil

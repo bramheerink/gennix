@@ -545,19 +545,20 @@ colored border.
 | `D` | in My machine: remove the whole group a setting belongs to |
 | `/` | search: the field on this screen, or all options |
 | `p` | software: search, install, remove |
-| `s` (`ctrl+s` anywhere) | save the waiting changes (checked, kept as one version; the machine does not change yet) |
-| `r` (`ctrl+r` anywhere) | discard all pending changes |
+| `s` (`ctrl+s` anywhere) | save the waiting changes (checked, kept as one version; the machine does not change yet). Files edited outside gennix (the header says *✎ N files edited outside gennix*) are saved first, like `gennix save`: it lists them with the lines they change and suggests a description you can edit |
+| `r` (`ctrl+r` anywhere) | discard all pending changes; with none, throw away the edits made outside gennix, like `gennix discard` (after a question that names the files; new files are left alone) |
 | `u` | history: the versions of your configuration and the NixOS generations (the boot menu); go back to one from there, after a question |
 | `K` | collections: copy a named set of software and settings onto this configuration, or save one from it (§6.11) |
 | `V` | try the configuration in a VM (`gennix vm`) |
 | `A` | apply to this machine (`gennix apply`): build and run it, with a trial and a way back |
+| `U` | update NixOS (`gennix update`, or `gennix upgrade` when only a new release is out), shown when the header says *⬆ NixOS update*: it checks your configuration with the new NixOS code, asks before saving, and then runs it like `A`, with a trial and a way back. It needs this machine to run your saved configuration (a pending restart is fine) |
 | `T` | allow checking an adopted configuration you reviewed (asks in a popup) |
 | `a` | show or hide Advanced settings |
 | `H` | switch between System and Home (after `gennix home init`) |
 | `I` | explain the configuration ("what does this do for me?") |
 | `C` | configurations: switch, create, look at another one |
 | `,` | settings: safety questions, motion, theme and colors |
-| `R` | refresh: check again for NixOS updates and whether this machine runs your configuration, and refresh the lists of settings and software (the header warns, in orange, when the lists are not for your NixOS) |
+| `R` | refresh (in the footer as *updates?*): check again for NixOS updates and whether this machine runs your configuration, and refresh the lists of settings and software (the header warns, in orange, when the lists are not for your NixOS) |
 | `?` | all actions |
 | `tab` | to the buttons of the Changes panel |
 | `ctrl+u` / `ctrl+d` | scroll the lower pane |
@@ -736,7 +737,9 @@ itself (and without internet keeps working with what it has). On a first
 run without internet, gennix reads the options from the NixOS code itself
 (a few seconds); package search then waits for a connection, but adding a
 package still works, since NixOS checks that it exists. The top bar
-shows *⬆ NixOS update available* when a newer version is out (see
+shows *⬆ NixOS update* (or *⬆ NixOS 27.05 is out*) when a newer version is
+out, next to what it says about the running system; press `U` to carry it
+out without leaving gennix (see
 [6.7](#67-keep-nixos-up-to-date-and-move-to-a-new-release)).
 
 ### 6.2 Find a setting
@@ -895,6 +898,10 @@ The rules:
   what `/etc/nixos` builds with, as `nix-channel --update` always did.)
 - **Flake configurations:** the new version goes into `flake.lock` (and the
   release in `flake.nix`), so it is part of the saved version.
+
+In the TUI, `U` runs the same steps: the report scrolls by in a panel
+(read back with ↑↓), it asks before saving, and the trial asks before
+keeping.
 
 `gennix update --check` and `gennix upgrade --check` only show the report.
 They download the new NixOS code (about 50 MB) and change nothing. An agent

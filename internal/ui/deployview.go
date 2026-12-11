@@ -28,18 +28,24 @@ import (
 // stops during the trial, the root watchdog switches back by itself.
 
 type deployState struct {
-	lines    []string
-	phase    string // running, password, keep, done
-	ch       chan tea.Msg
-	pw       textinput.Model
-	pwReply  chan string
-	pwWrong  bool
-	pwUsers  []string // new users still to give a password
-	pwFirst  string   // the new password, until it is repeated
-	deadline time.Time
-	keep     chan bool
-	err      error
-	started  time.Time
+	title     string // the panel's title: "Deploying laptop", "Updating NixOS of laptop"
+	failed    string // what the end says when it did not work
+	lines     []string
+	askQ      string // a yes/no question of the flow (phase "ask")
+	askReply  chan bool
+	scroll    int    // lines scrolled back from the end (↑↓ pgup pgdn)
+	offerSave bool   // it stopped at files edited outside gennix: s saves them
+	phase     string // running, password, keep, done
+	ch        chan tea.Msg
+	pw        textinput.Model
+	pwReply   chan string
+	pwWrong   bool
+	pwUsers   []string // new users still to give a password
+	pwFirst   string   // the new password, until it is repeated
+	deadline  time.Time
+	keep      chan bool
+	err       error
+	started   time.Time
 }
 
 type (
@@ -48,6 +54,10 @@ type (
 		reply chan string
 		wrong bool
 		term  bool // let sudo ask in the terminal itself (fingerprint, security key)
+	}
+	depAskMsg struct {
+		q     string
+		reply chan bool
 	}
 	depKeepMsg struct {
 		deadline time.Time
@@ -104,6 +114,10 @@ var (
 	runDeploy = func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error {
 		return flow.Deploy(ctx, a, store, flow.Options{}, ui)
 	}
+	// runUpgrade: gennix update (major: gennix upgrade) from the TUI
+	runUpgrade = func(ctx context.Context, a *app.App, store *configs.Store, major bool, ui flow.UI) error {
+		return flow.Upgrade(ctx, a, store, flow.UpgradeOptions{Major: major}, ui)
+	}
 	sudoReady = func() bool { return exec.Command("sudo", "-n", "true").Run() == nil }
 	// sudoInTerminal: sudo authenticates with something other than one typed
 	// password (fingerprint, security key, one-time code), so it must talk to
@@ -127,12 +141,31 @@ var (
 
 // startDeploy runs gennix apply's steps in the background.
 func (m *Model) startDeploy() tea.Cmd {
+	return m.startFlow("Deploying "+m.a.ConfigName, "Not deployed (see above).", runDeploy)
+}
+
+// startUpgrade runs gennix update (major: gennix upgrade) the same way: it
+// asks before saving the new NixOS code, then deploys like A.
+func (m *Model) startUpgrade(major bool) tea.Cmd {
+	what := "Updating"
+	if major {
+		what = "Upgrading"
+	}
+	return m.startFlow(what+" NixOS of "+m.a.ConfigName, "Not changed (see above).",
+		func(ctx context.Context, a *app.App, store *configs.Store, ui flow.UI) error {
+			return runUpgrade(ctx, a, store, major, ui)
+		})
+}
+
+// startFlow runs one of the deploying flows in the background: its output in
+// a panel, its questions (sudo password, yes or no, keep it?) on screen.
+func (m *Model) startFlow(title, failed string, run func(context.Context, *app.App, *configs.Store, flow.UI) error) tea.Cmd {
 	ch := make(chan tea.Msg, 256)
 	pw := textinput.New()
 	pw.EchoMode = textinput.EchoPassword
 	pw.EchoCharacter = '•'
 	pw.Prompt = "  sudo password: "
-	m.dep = &deployState{phase: "running", ch: ch, pw: pw, started: time.Now()}
+	m.dep = &deployState{title: title, failed: failed, phase: "running", ch: ch, pw: pw, started: time.Now()}
 	a, store := m.a, m.store
 	out := &lineWriter{ch: ch}
 	ui := flow.UI{
@@ -162,6 +195,11 @@ func (m *Model) startDeploy() tea.Cmd {
 			}
 			return errors.New("sudo did not accept the password. Nothing on your system was changed")
 		},
+		Ask: func(q string) bool {
+			reply := make(chan bool, 1)
+			ch <- depAskMsg{q: q, reply: reply}
+			return <-reply
+		},
 		Confirm: func(deadline time.Time) bool {
 			reply := make(chan bool, 1)
 			ch <- depKeepMsg{deadline: deadline, reply: reply}
@@ -175,7 +213,7 @@ func (m *Model) startDeploy() tea.Cmd {
 		},
 	}
 	go func() {
-		err := runDeploy(context.Background(), a, store, ui)
+		err := run(context.Background(), a, store, ui)
 		out.flush()
 		ch <- depDoneMsg{err}
 	}()
@@ -209,6 +247,9 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 			d.pwReply = nil
 		}
 		return nil
+	case depAskMsg:
+		d.phase, d.askQ, d.askReply = "ask", msg.q, msg.reply
+		return listen(d.ch)
 	case depKeepMsg:
 		d.phase, d.deadline, d.keep = "keep", msg.deadline, msg.reply
 		return listen(d.ch)
@@ -216,6 +257,9 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 		d.phase, d.err = "done", msg.err
 		if msg.err != nil {
 			d.lines = append(d.lines, "", "✗ "+msg.err.Error())
+			// stopped by files edited outside gennix: they can be saved right here
+			m.refreshOutside()
+			d.offerSave = hasOutside(m) && strings.Contains(msg.err.Error(), "changed outside gennix")
 			return nil
 		}
 		// with users.mutableUsers = false NixOS resets passwords at every switch:
@@ -257,6 +301,23 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 		if d.phase == "userpw" {
 			return m.userPasswordKey(msg)
 		}
+		// scroll back through the output (an upgrade's report is long)
+		if d.phase != "password" {
+			switch k {
+			case "up":
+				d.scroll = min(len(d.lines), d.scroll+1)
+				return nil
+			case "pgup":
+				d.scroll = min(len(d.lines), d.scroll+10)
+				return nil
+			case "down":
+				d.scroll = max(0, d.scroll-1)
+				return nil
+			case "pgdown":
+				d.scroll = max(0, d.scroll-10)
+				return nil
+			}
+		}
 		switch d.phase {
 		case "password":
 			switch k {
@@ -281,6 +342,16 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 			var cmd tea.Cmd
 			d.pw, cmd = d.pw.Update(msg)
 			return cmd
+		case "ask":
+			switch k {
+			case "y", "enter":
+				d.phase = "running"
+				d.askReply <- true
+			case "n", "esc", "ctrl+c":
+				d.phase = "running"
+				d.askReply <- false
+			}
+			return nil
 		case "keep":
 			switch k {
 			case "k", "y", "enter":
@@ -292,6 +363,12 @@ func (m *Model) updateDeploy(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		case "done":
+			if k == "s" && d.offerSave {
+				m.dep = nil
+				m.reloadConfig()
+				m.rebuild()
+				return m.startSaveOutside()
+			}
 			if k == "enter" || k == "esc" || k == "q" {
 				m.dep = nil
 				m.reloadConfig()
@@ -320,6 +397,11 @@ func (m Model) deployView() string {
 			note = "That was not accepted; try again."
 		}
 		bottom = []string{sYellow.Render("  " + note), d.pw.View(), sSubtle.Render("  enter confirm · tab let sudo ask itself (fingerprint, key) · esc cancel (nothing changes)")}
+	case "ask":
+		bottom = []string{
+			sText.Render("  " + d.askQ),
+			"  " + keyHint("y", "yes") + "   " + keyHint("n", "no") + sSubtle.Render("   (no: nothing is saved or changed) · ↑↓ pgup pgdn read back"),
+		}
 	case "keep":
 		left := int(time.Until(d.deadline).Seconds()) - 10
 		bottom = []string{
@@ -333,24 +415,26 @@ func (m Model) deployView() string {
 		if d.err == nil {
 			bottom = []string{sGreen.Render("  ✓ Done."), sSubtle.Render("  enter: back to gennix")}
 		} else {
-			bottom = []string{sRed.Render("  ✗ Not deployed (see above)."), sSubtle.Render("  enter: back to gennix")}
+			bottom = []string{sRed.Render("  ✗ " + d.failed), sSubtle.Render("  enter: back to gennix")}
+			if d.offerSave {
+				bottom = []string{sRed.Render("  ✗ " + d.failed), "  " + keyHint("s", "save those edits now (then apply again)") + "   " + keyHint("enter", "back to gennix")}
+			}
 		}
 	}
+	// every line wrapped to the box (an error can be long, or several lines)
+	bottom = wrapLines(bottom, w-4)
 	room := h - 2 - len(bottom) - 1
-	lines := d.lines
-	if len(lines) > room {
-		lines = lines[len(lines)-room:]
-	}
+	lines := wrapLines(d.lines, w-4)
+	end := len(lines) - min(d.scroll, max(0, len(lines)-room))
+	lines = lines[max(0, end-room):end]
 	var body []string
-	for _, l := range lines {
-		body = append(body, fitANSI(l, w-4))
-	}
+	body = append(body, lines...)
 	for len(body) < room {
 		body = append(body, "")
 	}
 	body = append(body, "")
 	body = append(body, bottom...)
-	return lipgloss.JoinVertical(lipgloss.Left, m.header(), panel("Deploying "+m.a.ConfigName, body, w, h, true), m.footer())
+	return lipgloss.JoinVertical(lipgloss.Left, m.header(), panel(d.title, body, w, h, true), m.footer())
 }
 
 // userExists: the account exists on this machine now.
